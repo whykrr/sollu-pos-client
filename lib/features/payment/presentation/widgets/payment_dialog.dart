@@ -167,9 +167,11 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
           : 0.0;
 
       final repository = ref.read(transactionRepositoryProvider);
+      final customer = ref.read(selectedCustomerProvider);
       final tx = await repository.createTransaction(
         shiftId: activeShift?.id,
         cashierId: activeEmployee?['id']?.toString(),
+        customerId: customer?.id,
         items: cart,
         subtotal: subtotal,
         discountAmount: discountAmount,
@@ -191,6 +193,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
       // Bersihkan keranjang, promo, dan filter katalog produk
       ref.read(cartProvider.notifier).clearCart();
       ref.read(appliedDiscountProvider.notifier).clearDiscount();
+      ref.read(selectedCustomerProvider.notifier).clearCustomer();
       ref.read(posSelectedCategoryProvider.notifier).setCategory(null);
       ref.read(posSearchQueryProvider.notifier).setQuery('');
 

@@ -269,7 +269,7 @@ void main() {
   });
 
   group('Adversarial Challenge 4: Feature Gating Shortcuts Enforcement (CRM & Drawer)', () {
-    testWidgets('CRM card shows warning when CRM is disabled', (tester) async {
+    testWidgets('CRM card is completely hidden (0px silent gating) when CRM is disabled', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -289,14 +289,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Tap CRM card in Fast Retail Cockpit
-      await tester.tap(find.text('Pelanggan'));
-      await tester.pumpAndSettle();
-
-      // CustomerDialog must NOT open
+      // Silent CRM Gating: Customer card must NOT appear in Cockpit (0px)
+      expect(find.text('Pelanggan'), findsNothing);
       expect(find.byType(CustomerDialog), findsNothing);
-      // SnackBar warning must appear
-      expect(find.text('Fitur CRM / Pelanggan tidak aktif pada paket langganan ini.'), findsOneWidget);
     });
 
     testWidgets('Space key is ignored when Cash Drawer feature is disabled', (tester) async {

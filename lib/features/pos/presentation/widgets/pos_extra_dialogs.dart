@@ -10,6 +10,7 @@ import 'package:sollu_pos_client/features/pos/presentation/providers/transaction
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/utils/currency_input_formatter.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/cart_provider.dart';
+import 'package:sollu_pos_client/features/pos/presentation/services/pos_keyboard_manager.dart';
 
 class DiscountDialog extends ConsumerStatefulWidget {
   const DiscountDialog({super.key});
@@ -834,12 +835,51 @@ class CustomerDialog extends ConsumerStatefulWidget {
 
 class _CustomerDialogState extends ConsumerState<CustomerDialog> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final FocusNode _listFocusNode = FocusNode();
   String _searchQuery = '';
+  int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(posKeyboardManagerProvider.notifier).pushScope(PosKeyboardScope.modalDialog);
+      }
+    });
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocusNode.dispose();
+    _listFocusNode.dispose();
     super.dispose();
+  }
+
+  void _selectWalkIn() {
+    ref.read(selectedCustomerProvider.notifier).clearCustomer();
+    Navigator.of(context).pop(null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Mode Pelanggan Umum (Walk-in) dipilih'),
+        backgroundColor: SolluColors.info,
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
+  void _selectCustomer(Customer cust) {
+    ref.read(selectedCustomerProvider.notifier).selectCustomer(cust);
+    Navigator.of(context).pop(cust);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Pelanggan "${cust.name}" dipilih'),
+        backgroundColor: SolluColors.success,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -847,154 +887,278 @@ class _CustomerDialogState extends ConsumerState<CustomerDialog> {
     final customersAsync = ref.watch(customersProvider);
     final selectedCustomer = ref.watch(selectedCustomerProvider);
 
-    return AlertDialog(
-      title: const Text(
-        'Pilih Pelanggan / Member',
-        style: TextStyle(
-          fontWeight: FontWeight.bold,
-          color: SolluColors.textDark,
-        ),
-      ),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _searchController,
-              autofocus: true,
-              onChanged: (v) =>
-                  setState(() => _searchQuery = v.trim().toLowerCase()),
-              decoration: InputDecoration(
-                hintText: 'Cari nama atau no HP pelanggan...',
-                prefixIcon: const Icon(Icons.person_search),
-                contentPadding: SolluSpacing.inputPadding,
-                border: OutlineInputBorder(borderRadius: SolluSpacing.radiusSm),
-              ),
-            ),
-            const SizedBox(height: SolluSpacing.lg),
-            SizedBox(
-              height: 260,
-              child: customersAsync.when(
-                data: (customers) {
-                  final filtered = customers.where((c) {
-                    if (_searchQuery.isEmpty) return true;
-                    return c.name.toLowerCase().contains(_searchQuery) ||
-                        (c.phone != null && c.phone!.contains(_searchQuery));
-                  }).toList();
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          ref.read(posKeyboardManagerProvider.notifier).popScope();
+        }
+      },
+      child: Focus(
+        focusNode: _listFocusNode,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
-                  return ListView.separated(
-                    itemCount: filtered.length + 1,
-                    separatorBuilder: (context, index) =>
-                        const Divider(height: 1, color: SolluColors.neutral),
-                    itemBuilder: (context, index) {
-                      if (index == 0) {
-                        final isSelected = selectedCustomer == null;
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          leading: const Icon(
-                            Icons.people_outline,
-                            color: SolluColors.primary,
-                          ),
-                          title: const Text(
-                            'Pelanggan Umum (Walk-in)',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          subtitle: const Text(
-                            'Tanpa data member khusus',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: SolluColors.textMuted,
-                            ),
-                          ),
-                          trailing: isSelected
-                              ? const Icon(
-                                  Icons.check_circle,
-                                  color: SolluColors.primary,
-                                  size: 20,
-                                )
-                              : null,
-                          onTap: () {
-                            ref
-                                .read(selectedCustomerProvider.notifier)
-                                .clearCustomer();
-                            Navigator.of(context).pop(null);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Mode Pelanggan Umum dipilih'),
-                                backgroundColor: SolluColors.info,
-                                duration: Duration(seconds: 1),
-                              ),
-                            );
-                          },
-                        );
+          final customers = customersAsync.asData?.value ?? [];
+          final filtered = customers.where((c) {
+            if (_searchQuery.isEmpty) return true;
+            return c.name.toLowerCase().contains(_searchQuery) ||
+                (c.phone != null && c.phone!.contains(_searchQuery));
+          }).toList();
+          final totalCount = filtered.length + 1; // index 0 is walk-in
+
+          final key = event.logicalKey;
+
+          if (key == LogicalKeyboardKey.escape) {
+            Navigator.of(context).pop();
+            return KeyEventResult.handled;
+          }
+
+          // If search text field has focus
+          if (_searchFocusNode.hasFocus) {
+            if (key == LogicalKeyboardKey.arrowDown) {
+              _listFocusNode.requestFocus();
+              setState(() {
+                _selectedIndex = (_selectedIndex + 1).clamp(0, totalCount - 1);
+              });
+              return KeyEventResult.handled;
+            }
+
+            if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+              if (_selectedIndex == 0 && _searchQuery.isEmpty) {
+                _selectWalkIn();
+              } else if (filtered.isNotEmpty) {
+                final target = (_selectedIndex == 0) ? filtered.first : filtered[(_selectedIndex - 1).clamp(0, filtered.length - 1)];
+                _selectCustomer(target);
+              } else if (_selectedIndex == 0) {
+                _selectWalkIn();
+              }
+              return KeyEventResult.handled;
+            }
+
+            // Let normal typing (including digit 0) pass to the TextField
+            return KeyEventResult.ignored;
+          }
+
+          // When focus is on the list (outside search field)
+          if (key == LogicalKeyboardKey.arrowDown) {
+            setState(() {
+              _selectedIndex = (_selectedIndex + 1).clamp(0, totalCount - 1);
+            });
+            return KeyEventResult.handled;
+          }
+
+          if (key == LogicalKeyboardKey.arrowUp) {
+            if (_selectedIndex == 0) {
+              _searchFocusNode.requestFocus();
+            } else {
+              setState(() {
+                _selectedIndex = (_selectedIndex - 1).clamp(0, totalCount - 1);
+              });
+            }
+            return KeyEventResult.handled;
+          }
+
+          if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+            if (_selectedIndex == 0) {
+              _selectWalkIn();
+            } else if (_selectedIndex - 1 < filtered.length) {
+              _selectCustomer(filtered[_selectedIndex - 1]);
+            }
+            return KeyEventResult.handled;
+          }
+
+          // Direct pick 0: Walk-in (only when list is active, not typing in search)
+          if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
+            _selectWalkIn();
+            return KeyEventResult.handled;
+          }
+
+          // If user starts typing alphanumeric while in list, refocus search field
+          if (event.character != null && event.character!.isNotEmpty && event.character!.codeUnitAt(0) >= 32) {
+            _searchFocusNode.requestFocus();
+            _searchController.text += event.character!;
+            _searchController.selection = TextSelection.collapsed(offset: _searchController.text.length);
+            setState(() {
+              _searchQuery = _searchController.text.trim().toLowerCase();
+              _selectedIndex = 0;
+            });
+            return KeyEventResult.handled;
+          }
+
+          return KeyEventResult.ignored;
+        },
+        child: AlertDialog(
+          title: const Text(
+            'Pilih Pelanggan / Member',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: SolluColors.textDark,
+            ),
+          ),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  autofocus: true,
+                  onChanged: (v) {
+                    setState(() {
+                      _searchQuery = v.trim().toLowerCase();
+                      _selectedIndex = 0;
+                    });
+                  },
+                  onSubmitted: (_) {
+                    final customers = customersAsync.asData?.value ?? [];
+                    final filtered = customers.where((c) {
+                      if (_searchQuery.isEmpty) return true;
+                      return c.name.toLowerCase().contains(_searchQuery) ||
+                          (c.phone != null && c.phone!.contains(_searchQuery));
+                    }).toList();
+                    if (_selectedIndex == 0 && _searchQuery.isEmpty) {
+                      _selectWalkIn();
+                    } else if (filtered.isNotEmpty) {
+                      final target = (_selectedIndex == 0) ? filtered.first : filtered[(_selectedIndex - 1).clamp(0, filtered.length - 1)];
+                      _selectCustomer(target);
+                    } else if (_selectedIndex == 0) {
+                      _selectWalkIn();
+                    }
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Cari nama atau no HP pelanggan...',
+                    prefixIcon: const Icon(Icons.person_search),
+                    contentPadding: SolluSpacing.inputPadding,
+                    border: OutlineInputBorder(borderRadius: SolluSpacing.radiusSm),
+                  ),
+                ),
+                const SizedBox(height: SolluSpacing.lg),
+                SizedBox(
+                  height: 260,
+                  child: customersAsync.when(
+                    data: (customers) {
+                      final filtered = customers.where((c) {
+                        if (_searchQuery.isEmpty) return true;
+                        return c.name.toLowerCase().contains(_searchQuery) ||
+                            (c.phone != null && c.phone!.contains(_searchQuery));
+                      }).toList();
+
+                      final totalCount = filtered.length + 1;
+                      if (_selectedIndex >= totalCount) {
+                        _selectedIndex = totalCount - 1;
                       }
 
-                      final cust = filtered[index - 1];
-                      final isSelected = selectedCustomer?.id == cust.id;
-                      return ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        leading: const Icon(
-                          Icons.person,
-                          color: SolluColors.primary,
-                        ),
-                        title: Text(
-                          cust.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          cust.phone ?? cust.code ?? 'Member',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: SolluColors.textMuted,
-                          ),
-                        ),
-                        trailing: isSelected
-                            ? const Icon(
-                                Icons.check_circle,
+                      return ListView.separated(
+                        itemCount: totalCount,
+                        separatorBuilder: (context, index) =>
+                            const Divider(height: 1, color: SolluColors.neutral),
+                        itemBuilder: (context, index) {
+                          final isHighlighted = index == _selectedIndex;
+
+                          if (index == 0) {
+                            final isSelected = selectedCustomer == null;
+                            return Material(
+                              color: isHighlighted ? SolluColors.primary.withValues(alpha: 0.08) : Colors.transparent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6),
+                                side: isHighlighted
+                                    ? const BorderSide(color: SolluColors.primary, width: 1.5)
+                                    : BorderSide.none,
+                              ),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
+                                ),
+                                leading: const Icon(
+                                  Icons.people_outline,
+                                  color: SolluColors.primary,
+                                ),
+                                title: const Text(
+                                  '[0] Pelanggan Umum (Walk-in)',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                                subtitle: const Text(
+                                  'Tanpa data member khusus (Tekan 0)',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: SolluColors.textMuted,
+                                  ),
+                                ),
+                                trailing: isSelected
+                                    ? const Icon(
+                                        Icons.check_circle,
+                                        color: SolluColors.primary,
+                                        size: 20,
+                                      )
+                                    : null,
+                                onTap: _selectWalkIn,
+                              ),
+                            );
+                          }
+
+                          final cust = filtered[index - 1];
+                          final isSelected = selectedCustomer?.id == cust.id;
+                          return Material(
+                            color: isHighlighted ? SolluColors.primary.withValues(alpha: 0.08) : Colors.transparent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6),
+                              side: isHighlighted
+                                  ? const BorderSide(color: SolluColors.primary, width: 1.5)
+                                  : BorderSide.none,
+                            ),
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              leading: const Icon(
+                                Icons.person,
                                 color: SolluColors.primary,
-                                size: 20,
-                              )
-                            : null,
-                        onTap: () {
-                          ref
-                              .read(selectedCustomerProvider.notifier)
-                              .selectCustomer(cust);
-                          Navigator.of(context).pop(cust);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Pelanggan "${cust.name}" dipilih'),
-                              backgroundColor: SolluColors.success,
-                              duration: const Duration(seconds: 2),
+                              ),
+                              title: Text(
+                                cust.name,
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                cust.phone ?? cust.code ?? 'Member',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: SolluColors.textMuted,
+                                ),
+                              ),
+                              trailing: isSelected
+                                  ? const Icon(
+                                      Icons.check_circle,
+                                      color: SolluColors.primary,
+                                      size: 20,
+                                    )
+                                  : null,
+                              onTap: () => _selectCustomer(cust),
                             ),
                           );
                         },
                       );
                     },
-                  );
-                },
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, _) => Center(child: Text('Error: $err')),
+                    loading: () => const Center(child: CircularProgressIndicator()),
+                    error: (err, _) => Center(child: Text('Error: $err')),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text(
+                'Batal (Esc)',
+                style: TextStyle(color: SolluColors.textMuted),
               ),
             ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text(
-            'Batal (Esc)',
-            style: TextStyle(color: SolluColors.textMuted),
-          ),
-        ),
-      ],
     );
   }
 }

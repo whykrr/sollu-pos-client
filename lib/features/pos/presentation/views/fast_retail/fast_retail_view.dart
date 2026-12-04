@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,10 +17,13 @@ import 'package:sollu_pos_client/features/pos/presentation/providers/shortcut_pr
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/hardware_scanner_listener.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/held_bills_drawer.dart';
-import 'package:sollu_pos_client/features/pos/presentation/widgets/insufficient_stock_dialog.dart';
+import 'package:sollu_pos_client/features/pos/presentation/widgets/pos_stock_supervisor_dialog.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/pos_extra_dialogs.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/supervisor_challenge_dialog.dart';
-import 'package:sollu_pos_client/features/pos/presentation/widgets/variant_dialog.dart';
+import 'package:sollu_pos_client/features/pos/presentation/widgets/transaction_history_dialog.dart';
+import 'package:sollu_pos_client/features/shift/presentation/widgets/cash_movement_dialog.dart';
+import 'package:sollu_pos_client/features/pos/presentation/services/pos_keyboard_manager.dart';
+import 'fast_retail_cancel_cart_dialog.dart';
 import 'fast_retail_checkout_dialog.dart';
 import 'fast_retail_cockpit.dart';
 import 'fast_retail_header.dart';
@@ -41,14 +45,24 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
   final FocusNode _tableFocusNode = FocusNode();
   final TextEditingController _omniSearchController = TextEditingController();
 
+  DateTime? _lastBarcodeTimestamp;
+  PosKeyboardManager? _keyboardManager;
+
   @override
   void initState() {
     super.initState();
+    _keyboardManager = ref.read(posKeyboardManagerProvider.notifier);
+    _keyboardManager?.registerOmniFocusCallback(_ensureOmniFocused);
+    _omniSearchFocusNode.addListener(_onOmniFocusChanged);
+    _tableFocusNode.addListener(_onTableFocusChanged);
     _ensureOmniFocused();
   }
 
   @override
   void dispose() {
+    _omniSearchFocusNode.removeListener(_onOmniFocusChanged);
+    _tableFocusNode.removeListener(_onTableFocusChanged);
+    _keyboardManager?.registerOmniFocusCallback(null);
     _keyboardFocusNode.dispose();
     _omniSearchFocusNode.dispose();
     _tableFocusNode.dispose();
@@ -56,10 +70,23 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     super.dispose();
   }
 
+  void _onOmniFocusChanged() {
+    if (_omniSearchFocusNode.hasFocus) {
+      ref.read(posKeyboardManagerProvider.notifier).setBaseScope(PosKeyboardScope.omniSearch);
+    }
+  }
+
+  void _onTableFocusChanged() {
+    if (_tableFocusNode.hasFocus) {
+      ref.read(posKeyboardManagerProvider.notifier).setBaseScope(PosKeyboardScope.cartTable);
+    }
+  }
+
   void _ensureOmniFocused() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _omniSearchFocusNode.canRequestFocus) {
         _omniSearchFocusNode.requestFocus();
+        ref.read(posKeyboardManagerProvider.notifier).setBaseScope(PosKeyboardScope.omniSearch);
       }
     });
   }
@@ -126,6 +153,46 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
       return;
     }
 
+    final now = clock.now();
+    _lastBarcodeTimestamp = now;
+    if (mounted) setState(() {});
+
+    final canUseCrm = ref.read(featureGatingProvider).canUseCrm();
+    if (canUseCrm) {
+      final isPhoneNumber = RegExp(r'^08\d{8,11}$').hasMatch(query);
+      if (isPhoneNumber || query.toUpperCase().startsWith('MBR')) {
+        final txRepo = ref.read(transactionRepositoryProvider);
+        final customer = await txRepo.findCustomerByPhoneOrCode(query);
+        if (!mounted) return;
+        if (customer != null) {
+          ref.read(selectedCustomerProvider.notifier).selectCustomer(customer);
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Pelanggan "${customer.name}" berhasil dihubungkan'),
+              backgroundColor: SolluColors.success,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+          _omniSearchController.clear();
+          _ensureOmniFocused();
+          return;
+        } else if (isPhoneNumber) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Pelanggan dengan nomor "$query" tidak terdaftar.'),
+              backgroundColor: SolluColors.warning,
+              duration: const Duration(milliseconds: 1500),
+            ),
+          );
+          _omniSearchController.clear();
+          _ensureOmniFocused();
+          return;
+        }
+      }
+    }
+
     final repository = ref.read(posRepositoryProvider);
     final matchedItem = await repository.findItemByBarcodeOrSku(query);
 
@@ -137,7 +204,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
         SnackBar(
           content: Text('Barcode/SKU "$query" tidak ditemukan dalam katalog'),
           backgroundColor: SolluColors.danger,
-          duration: const Duration(seconds: 2),
+          duration: const Duration(milliseconds: 1500),
         ),
       );
       _omniSearchController.clear();
@@ -151,7 +218,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
         SnackBar(
           content: Text('${matchedItem.name} sedang dinonaktifkan dari kasir.'),
           backgroundColor: SolluColors.danger,
-          duration: const Duration(seconds: 2),
+          duration: const Duration(milliseconds: 1500),
         ),
       );
       _omniSearchController.clear();
@@ -159,77 +226,43 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
       return;
     }
 
-    final isVariantBarcode = matchedItem.barcode == query || matchedItem.sku == query;
-    final isParentScan = matchedItem.hasVariants && !isVariantBarcode;
+    // Kasir Cepat selalu beroperasi pada level Variant / ProductItem / SKU diskrit (Tanpa VariantDialog)
+    final cartItem = CartItem(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      productId: matchedItem.product?.id ??
+          (matchedItem.isProductMode
+              ? matchedItem.id
+              : (matchedItem.inventory?.productId ?? matchedItem.id)),
+      productItemId: matchedItem.productItemId ?? matchedItem.id,
+      inventoryItemId: matchedItem.inventory?.id ??
+          (matchedItem.isProductMode ? '' : matchedItem.id),
+      name: matchedItem.name,
+      variantCombination: matchedItem.variantCombination,
+      trackInventory: matchedItem.trackInventory,
+      price: matchedItem.price,
+      qty: multiplier > 0 ? multiplier : 1,
+      barcode: matchedItem.barcode,
+      sku: matchedItem.sku,
+    );
 
-    if (isParentScan) {
-      final parentPosItem = PosItem(
-        id: matchedItem.product?.id ?? matchedItem.id,
-        name: matchedItem.product?.name ?? matchedItem.name,
-        categoryId: matchedItem.categoryId,
-        price: matchedItem.price,
-        stock: matchedItem.stock,
-        unit: matchedItem.unit,
-        productType: matchedItem.productType,
-        isActive: matchedItem.isActive,
-        hasVariants: true,
-        hasModifiers: matchedItem.hasModifiers,
-        isProductMode: true,
-        product: matchedItem.product,
-        trackInventory: matchedItem.trackInventory,
-      );
+    ref.read(cartProvider.notifier).addItem(cartItem);
 
-      _omniSearchController.clear();
-      await VariantDialog.show(context, parentPosItem);
-      _ensureOmniFocused();
-    } else {
-      final cartItem = CartItem(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        productId: matchedItem.product?.id ??
-            (matchedItem.isProductMode
-                ? matchedItem.id
-                : (matchedItem.inventory?.productId ?? matchedItem.id)),
-        productItemId: matchedItem.productItemId ?? matchedItem.id,
-        inventoryItemId: matchedItem.isProductMode ? '' : matchedItem.id,
-        name: matchedItem.name,
-        variantCombination: matchedItem.variantCombination,
-        trackInventory: matchedItem.trackInventory,
-        price: matchedItem.price,
-        qty: multiplier > 0 ? multiplier : 1,
-        barcode: matchedItem.barcode,
-        sku: matchedItem.sku,
-      );
-
-      ref.read(cartProvider.notifier).addItem(cartItem);
-
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Item ditambahkan: ${matchedItem.name} (${cartItem.qty}x)'),
-          backgroundColor: SolluColors.success,
-          duration: const Duration(seconds: 1),
-        ),
-      );
-
-      _omniSearchController.clear();
-      _ensureOmniFocused();
-    }
+    // Sukses scan: mengandalkan feedback visual di tabel keranjang & cockpit pole display tanpa SnackBar
+    _omniSearchController.clear();
+    _ensureOmniFocused();
   }
 
   void _handleItemPickedFromDropdown(PosItem item) {
-    // Check if parent product with variants
-    if (item.hasVariants && item.variantCombination == null) {
-      _omniSearchController.clear();
-      VariantDialog.show(context, item);
-      _ensureOmniFocused();
-      return;
-    }
-
+    // Kasir Cepat selalu menambahkan item diskrit langsung ke keranjang tanpa VariantDialog
     final cartItem = CartItem(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
-      productId: item.product?.id ?? item.id,
+      productId: item.product?.id ??
+          (item.isProductMode
+              ? item.id
+              : (item.inventory?.productId ?? item.id)),
       productItemId: item.productItemId ?? item.id,
-      inventoryItemId: item.inventory?.id ?? '',
+      inventoryItemId: item.inventory?.id ??
+          (item.isProductMode ? '' : item.id),
       name: item.name,
       variantCombination: item.variantCombination,
       trackInventory: item.trackInventory,
@@ -245,6 +278,10 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
   }
 
   void _handleBarcodeScanned(String barcode) {
+    if (ref.read(posKeyboardManagerProvider).isModalActive) return;
+
+    final now = clock.now();
+    _lastBarcodeTimestamp = now;
     // Extract multiplier from omni-bar if typed prior to scan (e.g. '3*')
     final currentText = _omniSearchController.text.trim();
     int multiplier = 1;
@@ -254,6 +291,17 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     }
 
     _handleBarcodeOrSearchSubmit(barcode, multiplier);
+    _omniSearchController.clear();
+  }
+
+  void _handleEmptyEnterCheckout() {
+    final now = clock.now();
+    if (_lastBarcodeTimestamp != null &&
+        now.difference(_lastBarcodeTimestamp!) < const Duration(milliseconds: 150)) {
+      // Cooldown mikro dari scan barcode untuk mencegah false checkout dari suffix Enter scanner
+      return;
+    }
+    _handleCheckout(initialMethodType: 'cash');
   }
 
   Future<void> _handleCheckout({String? initialMethodType}) async {
@@ -263,17 +311,13 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
       return;
     }
 
-    final allowNegativeStock = ref.read(allowNegativeStockProvider);
-    if (!allowNegativeStock) {
-      final posRepo = ref.read(posRepositoryProvider);
-      final outOfStockItems = await posRepo.checkCartStockAvailability(cart);
-      if (outOfStockItems.isNotEmpty && mounted) {
-        await InsufficientStockDialog.show(
-          context,
-          outOfStockItemNames: outOfStockItems,
-        );
-        return;
-      }
+    final stockPassed = await PosStockSupervisorDialog.checkAndAuthorizeIfNeeded(
+      context,
+      ref: ref,
+      cart: cart,
+    );
+    if (!stockPassed) {
+      return;
     }
 
     if (mounted) {
@@ -324,6 +368,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
             TextField(
               controller: labelController,
               autofocus: true,
+              onSubmitted: (val) => Navigator.of(ctx).pop(val.trim()),
               decoration: const InputDecoration(
                 hintText: 'Contoh: Meja 5 / Budi',
                 border: OutlineInputBorder(),
@@ -373,48 +418,21 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) return;
 
+    // 1. Tampilkan dialog konfirmasi kasir ramah keyboard terlebih dahulu
+    final confirm = await FastRetailCancelCartDialog.show(context);
+    if (confirm != true || !mounted) return;
+
+    // 2. Jika kasir memilih Ya, baru minta otorisasi supervisor jika diproteksi
     final authorized = await _ensureAuthorized(
       'transaction.void',
       'Void Seluruh Transaksi',
     );
     if (!authorized || !mounted) return;
 
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: SolluColors.neutral, width: 1.5),
-        ),
-        title: const Text(
-          'Kosongkan Keranjang?',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Apakah Anda yakin ingin membatalkan dan mengosongkan seluruh item dalam keranjang?',
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal (Esc)'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SolluColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Ya, Kosongkan', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true && mounted) {
-      ref.read(cartProvider.notifier).clearCart();
-      ref.read(appliedDiscountProvider.notifier).clearDiscount();
-      _ensureOmniFocused();
-    }
+    // 3. Otorisasi disetujui -> kosongkan keranjang dan diskon
+    ref.read(cartProvider.notifier).clearCart();
+    ref.read(appliedDiscountProvider.notifier).clearDiscount();
+    _ensureOmniFocused();
   }
 
   Future<void> _handleBackToDashboard() async {
@@ -494,8 +512,12 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardManager = ref.watch(posKeyboardManagerProvider);
+    final isModalActive = keyboardManager.isModalActive;
+
     // Listen for shortcutProvider triggers
     ref.listen<String?>(shortcutProvider, (prev, next) {
+      if (ref.read(posKeyboardManagerProvider).isModalActive) return;
       if (next == '?') {
         FastRetailKeyboardGuideDialog.show(context);
       } else if (next == 'Space') {
@@ -504,20 +526,57 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     });
 
     return HardwareScannerListener(
+      enabled: !isModalActive,
       onBarcodeScanned: _handleBarcodeScanned,
       child: Focus(
         focusNode: _keyboardFocusNode,
         autofocus: true,
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (ref.read(posKeyboardManagerProvider).isModalActive) {
+            return KeyEventResult.ignored;
+          }
 
           final logicalKey = event.logicalKey;
           final isCtrl = HardwareKeyboard.instance.isControlPressed ||
               HardwareKeyboard.instance.isMetaPressed;
+          final isAlt = HardwareKeyboard.instance.isAltPressed;
 
           // Ctrl + P: Cetak ulang struk terakhir
           if (isCtrl && logicalKey == LogicalKeyboardKey.keyP) {
             _handleReprintLastReceipt();
+            return KeyEventResult.handled;
+          }
+
+          // Ctrl + S: Tahan / Simpan Pesanan (Hold Bill)
+          if (isCtrl && logicalKey == LogicalKeyboardKey.keyS) {
+            _handleHoldOrder();
+            return KeyEventResult.handled;
+          }
+
+          // Ctrl + R: Panggil Pesanan Ditahan (Recall Bill)
+          if (isCtrl && logicalKey == LogicalKeyboardKey.keyR) {
+            HeldBillsDrawer.showAsDialog(context);
+            return KeyEventResult.handled;
+          }
+
+          // Ctrl + H: Riwayat Transaksi Shift Berjalan
+          if (isCtrl && logicalKey == LogicalKeyboardKey.keyH) {
+            TransactionHistoryDialog.show(context);
+            return KeyEventResult.handled;
+          }
+
+          // Ctrl + M: Kas Masuk / Kas Keluar (Mutasi Kas)
+          if (isCtrl && logicalKey == LogicalKeyboardKey.keyM) {
+            CashMovementDialog.show(context);
+            return KeyEventResult.handled;
+          }
+
+          // Alt + C: Buka Dialog Pelanggan / Member CRM
+          if (isAlt && logicalKey == LogicalKeyboardKey.keyC) {
+            if (ref.read(featureGatingProvider).canUseCrm()) {
+              CustomerDialog.show(context);
+            }
             return KeyEventResult.handled;
           }
 
@@ -548,9 +607,10 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
             onFocusTable: () => _tableFocusNode.requestFocus(),
             onBarcodeOrSearchSubmit: _handleBarcodeOrSearchSubmit,
             onItemPickedFromDropdown: _handleItemPickedFromDropdown,
-            onEmptyEnterCheckout: () => _handleCheckout(initialMethodType: 'cash'),
+            onEmptyEnterCheckout: _handleEmptyEnterCheckout,
             onClearCartRequested: _handleClearCartConfirmation,
             onBackToDashboard: _handleBackToDashboard,
+            lastBarcodeProcessedAt: _lastBarcodeTimestamp,
           ),
           body: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -562,6 +622,12 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
                   focusNode: _tableFocusNode,
                   omniFocusNode: _omniSearchFocusNode,
                   onFocusOmni: _ensureOmniFocused,
+                  onCharacterHandoff: (char) {
+                    _omniSearchController.text += char;
+                    _omniSearchController.selection = TextSelection.collapsed(
+                      offset: _omniSearchController.text.length,
+                    );
+                  },
                   onOpenDiscount: () => DiscountDialog.show(context),
                   onHoldBill: _handleHoldOrder,
                   onRecallBills: () => HeldBillsDrawer.showAsDialog(context),

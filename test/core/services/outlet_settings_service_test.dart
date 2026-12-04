@@ -54,4 +54,82 @@ void main() {
       expect(container.read(enableSupervisorPinProvider), true);
     });
   });
+
+  group('OutletSettingsService allowSellNegativeStock Tests', () {
+    test('allowSellNegativeStock returns correct boolean from unified key in outlet_settings list', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final service = OutletSettingsService(prefs);
+
+      final payload = {
+        'settings': {},
+        'outlet_settings': [
+          {'key': 'allow_sell_negative_stock', 'value': false},
+        ],
+        'outlet': {'id': 'outlet-1', 'name': 'Outlet Test'},
+      };
+
+      await service.syncSettingsPayload(data: payload);
+
+      expect(service.allowSellNegativeStock, false);
+      expect(service.allowNegativeStock, false);
+
+      final container = ProviderContainer(
+        overrides: [
+          outletSettingsServiceProvider.overrideWithValue(service),
+        ],
+      );
+      expect(container.read(allowNegativeStockProvider), false);
+      expect(container.read(allowSellNegativeStockProvider), false);
+    });
+
+    test('allowSellNegativeStock returns correct boolean from structured settings', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final service = OutletSettingsService(prefs);
+
+      final payload = {
+        'settings': {
+          'allow_sell_negative_stock': false,
+        },
+        'outlet_settings': [],
+        'outlet': {'id': 'outlet-1'},
+      };
+
+      await service.syncSettingsPayload(data: payload);
+
+      expect(service.allowSellNegativeStock, false);
+      expect(service.allowNegativeStock, false);
+    });
+
+    test('allowSellNegativeStock falls back safely when key is not present (defaults to true)', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final service = OutletSettingsService(prefs);
+
+      expect(service.allowSellNegativeStock, true);
+      expect(service.allowNegativeStock, true);
+
+      final payload = {
+        'settings': {
+          'tax_percentage': 11.0,
+        },
+        'outlet_settings': [],
+        'outlet': {'id': 'outlet-1'},
+      };
+
+      await service.syncSettingsPayload(data: payload);
+
+      expect(service.allowSellNegativeStock, true);
+      expect(service.allowNegativeStock, true);
+
+      final container = ProviderContainer(
+        overrides: [
+          outletSettingsServiceProvider.overrideWithValue(service),
+        ],
+      );
+      expect(container.read(allowNegativeStockProvider), true);
+      expect(container.read(allowSellNegativeStockProvider), true);
+    });
+  });
 }

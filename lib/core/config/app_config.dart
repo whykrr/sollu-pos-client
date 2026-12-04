@@ -121,4 +121,16 @@ class AppConfig {
   static String get reverbScheme =>
       dotenv.env['REVERB_SCHEME'] ??
       const String.fromEnvironment('REVERB_SCHEME', defaultValue: 'http');
+
+  /// URL Manifest Auto-Update (R2 latest.json) untuk Windows
+  static String get appUpdateManifestUrl {
+    if (dotenv.isInitialized) {
+      final envUrl = dotenv.env['APP_UPDATE_MANIFEST_URL'];
+      if (envUrl != null && envUrl.isNotEmpty) return envUrl;
+    }
+    return const String.fromEnvironment(
+      'APP_UPDATE_MANIFEST_URL',
+      defaultValue: '',
+    );
+  }
 }

@@ -57,7 +57,6 @@ void main() {
             sku: const Value('KSS-REG-HOT'),
             trackInventory: const Value(true),
             isActive: const Value(true),
-            sellable: const Value(true),
           ),
         );
     await db.into(db.productPrices).insert(
@@ -98,7 +97,6 @@ void main() {
             name: 'Cuci Sepatu Premium',
             trackInventory: const Value(false),
             isActive: const Value(true),
-            sellable: const Value(true),
           ),
         );
     await db.into(db.productPrices).insert(

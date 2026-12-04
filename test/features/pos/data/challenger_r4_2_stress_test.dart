@@ -71,7 +71,6 @@ void main() {
               productId: 'prod-to-delete',
               name: 'Produk Hapus Uji - Besar',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -147,7 +146,6 @@ void main() {
               productId: 'prod-coffee-combo',
               name: 'Kopi Kombo - Large Ice',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -195,7 +193,6 @@ void main() {
               productId: 'prod-coexist',
               name: 'Item B (2 opts)',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productItemVariantGroupOptions).insert(
@@ -218,7 +215,6 @@ void main() {
               productId: 'prod-coexist',
               name: 'Item A (1 opt)',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productItemVariantGroupOptions).insert(

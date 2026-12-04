@@ -10,6 +10,7 @@ import 'package:sollu_pos_client/core/network/api_endpoints.dart';
 import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
+import 'package:sollu_pos_client/features/pos/data/pos_repository.dart';
 import 'package:sollu_pos_client/features/pos/data/sync/delta_sync_service.dart';
 import 'package:sollu_pos_client/features/pos/data/sync/initial_sync_service.dart';
 
@@ -163,7 +164,7 @@ void main() {
       expect(items.first.variantCombination, 'Manis');
       expect(items.first.sku, 'SKU-KOP-MNS');
       expect(items.first.barcode, '123456-MNS');
-      expect(items.first.sellable, true);
+      expect(items.first.isActive, true);
 
       // Verify Pivot
       final pivots = await db.select(db.productItemVariantGroupOptions).get();
@@ -200,7 +201,6 @@ void main() {
               productId: 'prod-delta-1',
               name: 'Teh Hijau Panas',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -260,6 +260,131 @@ void main() {
       expect(newItem!.name, 'Teh Hijau Dingin');
       expect(newItem.variantCombination, 'Dingin');
       expect(newItem.barcode, '7770001');
+    });
+
+    test('InitialSyncService & DeltaSyncService ignore sellable=0 and activate based on is_active && is_show', () async {
+      final posRepository = PosRepository(db);
+
+      dioClient.dio.interceptors.insert(
+        0,
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path == ApiEndpoints.syncInitial) {
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'success': true,
+                    'data': {
+                      'synced_at': '2026-10-22T10:00:00Z',
+                      'products': [
+                        {
+                          'id': 'prod-kasir-only',
+                          'name': 'Produk Kasir Saja',
+                          'price': 15000,
+                          'is_show': 1,
+                          'sellable': 0,
+                          'product_type': 'basic',
+                          'unit': 'Pcs',
+                        },
+                        {
+                          'id': 'prod-faktur-only',
+                          'name': 'Produk Faktur Saja',
+                          'price': 20000,
+                          'is_show': 0,
+                          'sellable': 1,
+                          'product_type': 'basic',
+                          'unit': 'Pcs',
+                        },
+                      ],
+                      'product_items': [
+                        {
+                          'id': 'item-kasir-only',
+                          'product_id': 'prod-kasir-only',
+                          'name': 'Produk Kasir Saja',
+                          'is_active': 1,
+                          'is_show': 1,
+                          'sellable': 0,
+                          'unit': 'Pcs',
+                        },
+                        {
+                          'id': 'item-faktur-only',
+                          'product_id': 'prod-faktur-only',
+                          'name': 'Produk Faktur Saja',
+                          'is_active': 1,
+                          'is_show': 0,
+                          'sellable': 1,
+                          'unit': 'Pcs',
+                        },
+                      ],
+                    },
+                  },
+                ),
+              );
+            }
+            if (options.path == ApiEndpoints.syncDelta) {
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'success': true,
+                    'data': {
+                      'synced_at': '2026-10-22T10:30:00Z',
+                      'updated_products': [
+                        {
+                          'id': 'prod-faktur-only',
+                          'name': 'Produk Faktur Kini Tampil di Kasir',
+                          'price': 20000,
+                          'is_show': 1,
+                          'sellable': 0,
+                          'product_type': 'basic',
+                          'unit': 'Pcs',
+                        },
+                      ],
+                      'updated_product_items': [
+                        {
+                          'id': 'item-faktur-only',
+                          'product_id': 'prod-faktur-only',
+                          'name': 'Produk Faktur Kini Tampil di Kasir',
+                          'is_active': 1,
+                          'is_show': 1,
+                          'sellable': 0,
+                          'unit': 'Pcs',
+                        },
+                      ],
+                    },
+                  },
+                ),
+              );
+            }
+            return handler.next(options);
+          },
+        ),
+      );
+
+      final initialSyncService = InitialSyncService(
+        dioClient,
+        db,
+        outletSettingsService,
+        prefs,
+      );
+      await initialSyncService.syncInitialSnapshot();
+
+      var catalog = await posRepository.getCatalogProducts().get();
+      var catalogIds = catalog.map((e) => e.productItemId).toList();
+      expect(catalogIds, contains('item-kasir-only'));
+      expect(catalogIds, isNot(contains('item-faktur-only')));
+
+      // Now delta sync enables is_show=1 while sellable=0
+      final deltaSyncService = DeltaSyncService(dioClient, db, prefs);
+      await deltaSyncService.syncDeltaCatalog(since: DateTime.parse('2026-10-22T10:00:00Z'));
+
+      catalog = await posRepository.getCatalogProducts().get();
+      catalogIds = catalog.map((e) => e.productItemId).toList();
+      expect(catalogIds, contains('item-kasir-only'));
+      expect(catalogIds, contains('item-faktur-only'));
     });
   });
 }

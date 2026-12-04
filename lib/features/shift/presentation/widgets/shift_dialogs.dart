@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/theme/sollu_spacing.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
-import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
+import 'package:sollu_pos_client/core/utils/currency_input_formatter.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/shift/data/shift_repository.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
-import 'package:sollu_pos_client/core/utils/currency_input_formatter.dart';
-import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 
 class OpenShiftDialog extends ConsumerStatefulWidget {
   const OpenShiftDialog({super.key});
@@ -18,7 +20,7 @@ class OpenShiftDialog extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context) {
     return showDialog(
       context: context,
-      barrierDismissible: true,
+      barrierDismissible: false,
       builder: (context) => const OpenShiftDialog(),
     );
   }
@@ -29,17 +31,80 @@ class OpenShiftDialog extends ConsumerStatefulWidget {
 
 class _OpenShiftDialogState extends ConsumerState<OpenShiftDialog> {
   final TextEditingController _cashController = TextEditingController();
-  String? _selectedEmployeeId;
+  final TextEditingController _openingNoteController = TextEditingController();
+
   bool _isLoading = false;
+  bool _prefilledFromLastShift = false;
+  bool _isProgrammaticCashUpdate = false;
+  bool _userEditedCash = false;
+
+  String? _previousShiftId;
+  double? _expectedOpeningCash;
+  double _openingCash = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _cashController.addListener(_onOpeningCashChanged);
+  }
+
+  void _onOpeningCashChanged() {
+    final parsed = CurrencyInputFormatter.parse(_cashController.text);
+    if (!_isProgrammaticCashUpdate) {
+      _userEditedCash = true;
+    }
+    if (mounted) {
+      setState(() {
+        _openingCash = parsed;
+      });
+    }
+  }
+
+  void _applyCarryOverIfNeeded(Shift? lastShift) {
+    if (lastShift == null) return;
+    _previousShiftId = lastShift.id;
+    _expectedOpeningCash = lastShift.retainedCash;
+
+    if (!_prefilledFromLastShift && !_userEditedCash) {
+      _prefilledFromLastShift = true;
+      if (lastShift.retainedCash > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _userEditedCash) return;
+          _isProgrammaticCashUpdate = true;
+          _cashController.text = CurrencyInputFormatter.format(
+            lastShift.retainedCash.toInt(),
+          );
+          _openingCash = lastShift.retainedCash;
+          _isProgrammaticCashUpdate = false;
+          setState(() {});
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
+    _cashController.removeListener(_onOpeningCashChanged);
     _cashController.dispose();
+    _openingNoteController.dispose();
     super.dispose();
+  }
+
+  void _cancel() {
+    if (_isLoading) return;
+    final router = GoRouter.of(context);
+    final currentPath = router.routerDelegate.currentConfiguration.uri.path;
+    Navigator.of(context).pop();
+    if (currentPath != '/dashboard') {
+      router.go('/dashboard');
+    }
   }
 
   Future<void> _submit() async {
     final openingCash = CurrencyInputFormatter.parse(_cashController.text);
+    final activeEmployee = ref.read(activeEmployeeProvider);
+    final userId = activeEmployee?['id']?.toString() ?? 'default-cashier';
+    final note = _openingNoteController.text.trim();
 
     setState(() {
       _isLoading = true;
@@ -49,7 +114,10 @@ class _OpenShiftDialogState extends ConsumerState<OpenShiftDialog> {
       final repository = ref.read(shiftRepositoryProvider);
       await repository.openShift(
         openingCash: openingCash,
-        userId: _selectedEmployeeId ?? 'default-cashier',
+        userId: userId,
+        previousShiftId: _previousShiftId,
+        expectedOpeningCash: _expectedOpeningCash,
+        openingNote: note.isNotEmpty ? note : null,
       );
 
       if (mounted) {
@@ -84,171 +152,321 @@ class _OpenShiftDialogState extends ConsumerState<OpenShiftDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final employeesAsync = ref.watch(employeeListProvider);
+    final activeEmployee = ref.watch(activeEmployeeProvider);
+    final lastClosedShiftAsync = ref.watch(lastClosedShiftProvider);
+    final lastClosedShift = lastClosedShiftAsync.maybeWhen(
+      data: (s) => s,
+      orElse: () => null,
+    );
+    _applyCarryOverIfNeeded(lastClosedShift);
 
-    return AlertDialog(
-      title: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: SolluColors.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(
-              Icons.wb_sunny_outlined,
-              color: SolluColors.primary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Text(
-            'Buka Shift Kasir',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: SolluColors.textDark,
-            ),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Silakan pilih kasir yang bertugas dan masukkan modal awal (kas) di laci untuk memulai shift.',
-              style: TextStyle(color: SolluColors.textMuted, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
+    final cashierName =
+        activeEmployee?['name']?.toString() ?? 'Kasir Default';
+    final isRoot = activeEmployee?.isRootUser ?? false;
+    final cashierRole = isRoot
+        ? 'Akun Utama'
+        : (activeEmployee?['role']?.toString() ?? 'Kasir');
 
-            // Pilihan Karyawan Kasir
-            const Text(
-              'Kasir yang Bertugas',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: SolluColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            employeesAsync.when(
-              data: (employees) {
-                if (employees.isEmpty) {
-                  return const Text(
-                    'Kasir Default',
-                    style: TextStyle(color: SolluColors.textMuted),
-                  );
-                }
-                _selectedEmployeeId ??= employees.first.id;
+    final double handoverDiscrepancy = _expectedOpeningCash != null
+        ? (_openingCash - _expectedOpeningCash!)
+        : 0.0;
+    final bool hasCarryOverMismatch =
+        _expectedOpeningCash != null &&
+        _expectedOpeningCash! > 0 &&
+        handoverDiscrepancy != 0;
 
-                return DropdownButtonFormField<String>(
-                  initialValue: _selectedEmployeeId,
-                  decoration: InputDecoration(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  items: employees.map((emp) {
-                    final roleLabel =
-                        (emp.isRootUser || emp.role == 'Akun Utama')
-                        ? 'Akun Utama'
-                        : (emp.role ?? 'Kasir');
-                    return DropdownMenuItem(
-                      value: emp.id,
-                      child: Text('${emp.name} ($roleLabel)'),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    setState(() {
-                      _selectedEmployeeId = val;
-                    });
-                  },
-                );
-              },
-              loading: () => const LinearProgressIndicator(),
-              error: (_, _) => const Text(
-                'Kasir Default',
-                style: TextStyle(color: SolluColors.textMuted),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-            const Text(
-              'Modal Awal (Kas di Laci)',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: SolluColors.textDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _cashController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [CurrencyInputFormatter()],
-              autofocus: true,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: SolluColors.primary,
-              ),
-              decoration: InputDecoration(
-                prefixText: 'Rp ',
-                hintText: '0',
-                contentPadding: SolluSpacing.inputPadding,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          _cancel();
+        }
+      },
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.escape) {
+            _cancel();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: AlertDialog(
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: SolluColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.wb_sunny_outlined,
+                  color: SolluColors.primary,
+                  size: 22,
                 ),
               ),
-              onSubmitted: (_) => _submit(),
+              const SizedBox(width: 12),
+              const Text(
+                'Buka Shift Kasir',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: SolluColors.textDark,
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Masukkan modal awal (kas) di laci untuk memulai shift dengan akun kasir yang sedang aktif.',
+                    style: TextStyle(
+                      color: SolluColors.textMuted,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Kasir yang Bertugas (Read-Only sesuai user login)
+                  const Text(
+                    'Kasir yang Bertugas',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: SolluColors.background,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: SolluColors.neutral),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.person_outline,
+                          size: 18,
+                          color: SolluColors.primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '$cashierName ($cashierRole)',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: SolluColors.textDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  if (lastClosedShift != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: lastClosedShift.retainedCash > 0
+                            ? SolluColors.primary.withValues(alpha: 0.06)
+                            : SolluColors.background,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: lastClosedShift.retainedCash > 0
+                              ? SolluColors.primary.withValues(alpha: 0.25)
+                              : SolluColors.neutral,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 18,
+                            color: lastClosedShift.retainedCash > 0
+                                ? SolluColors.primary
+                                : SolluColors.textMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              lastClosedShift.retainedCash > 0
+                                  ? 'Modal bawaan dari saldo ditahan Shift #${lastClosedShift.shiftNumber}: ${CurrencyFormatter.format(lastClosedShift.retainedCash.toInt())}'
+                                  : 'Shift #${lastClosedShift.shiftNumber} sebelumnya mengosongkan laci (Rp 0 ditahan).',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Modal Awal (Kas di Laci)',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _cashController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [CurrencyInputFormatter()],
+                    autofocus: true,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: SolluColors.primary,
+                    ),
+                    decoration: InputDecoration(
+                      prefixText: 'Rp ',
+                      hintText: '0',
+                      contentPadding: SolluSpacing.inputPadding,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onSubmitted: (_) => _submit(),
+                  ),
+
+                  if (hasCarryOverMismatch) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: handoverDiscrepancy > 0
+                            ? SolluColors.warning.withValues(alpha: 0.1)
+                            : SolluColors.danger.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: handoverDiscrepancy > 0
+                              ? SolluColors.warning
+                              : SolluColors.danger,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Selisih Serah-Terima Modal:',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: SolluColors.textDark,
+                            ),
+                          ),
+                          Text(
+                            handoverDiscrepancy > 0
+                                ? '+${CurrencyFormatter.format(handoverDiscrepancy.toInt())}'
+                                : CurrencyFormatter.format(
+                                    handoverDiscrepancy.toInt(),
+                                  ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: handoverDiscrepancy > 0
+                                  ? SolluColors.warning
+                                  : SolluColors.danger,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (hasCarryOverMismatch ||
+                      _openingNoteController.text.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Catatan Serah-Terima (Opsional)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _openingNoteController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        hintText:
+                            'Contoh: Tambah uang receh Rp 50rb atau selisih fisik...',
+                        contentPadding: SolluSpacing.inputPadding,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: _isLoading ? null : _cancel,
+              child: const Text(
+                'Batal (Ke Dashboard)',
+                style: TextStyle(
+                  color: SolluColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: _isLoading ? null : _submit,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: SolluColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Mulai Shift'),
             ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _isLoading
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                },
-          child: const Text(
-            'Batal',
-            style: TextStyle(
-              color: SolluColors.textMuted,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        ElevatedButton(
-          onPressed: _isLoading ? null : _submit,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: SolluColors.primary,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          child: _isLoading
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : const Text('Mulai Shift'),
-        ),
-      ],
     );
   }
 }
@@ -269,36 +487,194 @@ class CloseShiftDialog extends ConsumerStatefulWidget {
 
 class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
   final TextEditingController _actualCashController = TextEditingController();
+  final TextEditingController _retainedCashController = TextEditingController();
+  final TextEditingController _depositedCashController =
+      TextEditingController();
+  final TextEditingController _closingNoteController = TextEditingController();
+
   bool _isLoading = false;
+  bool _isSyncingAllocation = false;
+  bool _userEditedAllocation = false;
+  bool _initializedPolicyTarget = false;
+
   double _actualCash = 0.0;
+  double _retainedCash = 0.0;
+  double _policyTargetRetained = 0.0;
 
   @override
   void initState() {
     super.initState();
-    _actualCashController.addListener(() {
-      setState(() {
-        _actualCash = CurrencyInputFormatter.parse(_actualCashController.text);
-      });
+    _actualCashController.addListener(_onActualCashChanged);
+    _retainedCashController.addListener(_onRetainedCashChanged);
+    _depositedCashController.addListener(_onDepositedCashChanged);
+  }
+
+  void _initPolicyTargetIfNeeded({
+    required ShiftSummary summary,
+    required String policy,
+    required double fixedAmount,
+  }) {
+    if (_initializedPolicyTarget) return;
+    _initializedPolicyTarget = true;
+    switch (policy) {
+      case 'follow_opening':
+        _policyTargetRetained = summary.openingCash;
+        break;
+      case 'fixed':
+        _policyTargetRetained = fixedAmount;
+        break;
+      case 'zero':
+      default:
+        _policyTargetRetained = 0.0;
+        break;
+    }
+  }
+
+  void _syncAllocationControllers({
+    required double retained,
+    required double deposited,
+    bool updateRetainedText = true,
+    bool updateDepositedText = true,
+  }) {
+    _isSyncingAllocation = true;
+    if (updateRetainedText) {
+      final text = retained > 0
+          ? CurrencyInputFormatter.format(retained.toInt())
+          : '0';
+      if (_retainedCashController.text != text) {
+        _retainedCashController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    }
+    if (updateDepositedText) {
+      final text = deposited > 0
+          ? CurrencyInputFormatter.format(deposited.toInt())
+          : '0';
+      if (_depositedCashController.text != text) {
+        _depositedCashController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    }
+    _isSyncingAllocation = false;
+  }
+
+  void _onActualCashChanged() {
+    if (_isSyncingAllocation) return;
+    final parsedActual = CurrencyInputFormatter.parse(
+      _actualCashController.text,
+    );
+    final double targetRetained = _userEditedAllocation
+        ? _retainedCash
+        : _policyTargetRetained;
+    final double nextRetained = targetRetained.clamp(0.0, parsedActual);
+    final double nextDeposited = (parsedActual - nextRetained).clamp(
+      0.0,
+      parsedActual,
+    );
+
+    setState(() {
+      _actualCash = parsedActual;
+      _retainedCash = nextRetained;
     });
+    _syncAllocationControllers(
+      retained: nextRetained,
+      deposited: nextDeposited,
+    );
+  }
+
+  void _onRetainedCashChanged() {
+    if (_isSyncingAllocation) return;
+    _userEditedAllocation = true;
+    final raw = CurrencyInputFormatter.parse(_retainedCashController.text);
+    final double clampedRetained = raw.clamp(0.0, _actualCash);
+    final double nextDeposited = (_actualCash - clampedRetained).clamp(
+      0.0,
+      _actualCash,
+    );
+
+    setState(() {
+      _retainedCash = clampedRetained;
+    });
+    _syncAllocationControllers(
+      retained: clampedRetained,
+      deposited: nextDeposited,
+      updateRetainedText: raw > _actualCash,
+      updateDepositedText: true,
+    );
+  }
+
+  void _onDepositedCashChanged() {
+    if (_isSyncingAllocation) return;
+    _userEditedAllocation = true;
+    final raw = CurrencyInputFormatter.parse(_depositedCashController.text);
+    final double clampedDeposited = raw.clamp(0.0, _actualCash);
+    final double nextRetained = (_actualCash - clampedDeposited).clamp(
+      0.0,
+      _actualCash,
+    );
+
+    setState(() {
+      _retainedCash = nextRetained;
+    });
+    _syncAllocationControllers(
+      retained: nextRetained,
+      deposited: clampedDeposited,
+      updateRetainedText: true,
+      updateDepositedText: raw > _actualCash,
+    );
+  }
+
+  void _applyRetainedPreset(double targetAmount) {
+    _userEditedAllocation = true;
+    final double nextRetained = targetAmount.clamp(0.0, _actualCash);
+    final double nextDeposited = (_actualCash - nextRetained).clamp(
+      0.0,
+      _actualCash,
+    );
+    setState(() {
+      _retainedCash = nextRetained;
+    });
+    _syncAllocationControllers(
+      retained: nextRetained,
+      deposited: nextDeposited,
+    );
   }
 
   @override
   void dispose() {
+    _actualCashController.removeListener(_onActualCashChanged);
+    _retainedCashController.removeListener(_onRetainedCashChanged);
+    _depositedCashController.removeListener(_onDepositedCashChanged);
     _actualCashController.dispose();
+    _retainedCashController.dispose();
+    _depositedCashController.dispose();
+    _closingNoteController.dispose();
     super.dispose();
   }
 
   Future<void> _processCloseShift(Shift shift, ShiftSummary summary) async {
     try {
       final repository = ref.read(shiftRepositoryProvider);
+      final double clampedRetained = _retainedCash.clamp(0.0, _actualCash);
+      final double resolvedDeposited =
+          (_actualCash - clampedRetained).clamp(0.0, _actualCash);
+      final String closingNote = _closingNoteController.text.trim();
+
       await repository.closeShift(
         shiftId: shift.id,
         closingCash: _actualCash,
         expectedCash: summary.expectedCash,
         totalSales: summary.totalSales,
+        retainedCash: clampedRetained,
+        depositedCash: resolvedDeposited,
+        closingNote: closingNote.isNotEmpty ? closingNote : null,
       );
 
-      // --- Cetak otomatis laporan shift jika printer diset ---
+      // --- Cetak otomatis laporan shift (Z-Report lengkap dengan data aktual) ---
       final printerConfig = ref.read(selectedPrinterProvider);
       if (printerConfig != null) {
         final cashierName = await ref.read(
@@ -310,6 +686,11 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
               summary: summary,
               config: printerConfig,
               cashierName: cashierName,
+              closingCash: _actualCash,
+              retainedCash: clampedRetained,
+              depositedCash: resolvedDeposited,
+              closingNote: closingNote.isNotEmpty ? closingNote : null,
+              hideExpected: false,
             )
             .then((result) {
               if (!result.success && mounted) {
@@ -434,6 +815,11 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
   @override
   Widget build(BuildContext context) {
     final activeShiftAsync = ref.watch(activeShiftProvider);
+    final bool blindCloseShift = ref.watch(blindCloseShiftProvider);
+    final String retainedPolicy = ref.watch(retainedCashPolicyProvider);
+    final double defaultRetainedAmount = ref.watch(
+      defaultRetainedCashAmountProvider,
+    );
 
     return activeShiftAsync.when(
       data: (shift) {
@@ -478,9 +864,14 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
             ],
           ),
           content: SizedBox(
-            width: 440,
+            width: 480,
             child: summaryAsync.when(
               data: (summary) {
+                _initPolicyTargetIfNeeded(
+                  summary: summary,
+                  policy: retainedPolicy,
+                  fixedAmount: defaultRetainedAmount,
+                );
                 final double variance = _actualCash - summary.expectedCash;
 
                 return SingleChildScrollView(
@@ -519,12 +910,44 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                         ),
                       ),
                       const Divider(height: 24, color: SolluColors.neutral),
-                      _SummaryRow(
-                        'Ekspektasi Kas di Laci',
-                        CurrencyFormatter.format(summary.expectedCash.toInt()),
-                        isBold: true,
-                      ),
-                      const SizedBox(height: 20),
+                      if (!blindCloseShift) ...[
+                        _SummaryRow(
+                          'Ekspektasi Kas di Laci',
+                          CurrencyFormatter.format(summary.expectedCash.toInt()),
+                          isBold: true,
+                        ),
+                        const SizedBox(height: 16),
+                      ] else ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: SolluColors.background,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: SolluColors.neutral),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.visibility_off_outlined,
+                                size: 16,
+                                color: SolluColors.textMuted,
+                              ),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Mode Blind Close aktif: hitung dan masukkan jumlah kas fisik di laci secara objektif.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: SolluColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const Text(
                         'Kas Aktual di Laci',
                         style: TextStyle(
@@ -552,35 +975,225 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Selisih Kas:',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: SolluColors.textDark,
+                      if (!blindCloseShift) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Selisih Kas:',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: SolluColors.textDark,
+                              ),
                             ),
-                          ),
-                          Text(
-                            variance == 0
-                                ? 'Rp 0 (Pas)'
-                                : (variance > 0
-                                      ? '+${CurrencyFormatter.format(variance.toInt())} (Lebih)'
-                                      : '${CurrencyFormatter.format(variance.toInt())} (Kurang)'),
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: variance == 0
-                                  ? SolluColors.success
+                            Text(
+                              variance == 0
+                                  ? 'Rp 0 (Pas)'
                                   : (variance > 0
-                                        ? SolluColors.warning
-                                        : SolluColors.danger),
+                                        ? '+${CurrencyFormatter.format(variance.toInt())} (Lebih)'
+                                        : '${CurrencyFormatter.format(variance.toInt())} (Kurang)'),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: variance == 0
+                                    ? SolluColors.success
+                                    : (variance > 0
+                                          ? SolluColors.warning
+                                          : SolluColors.danger),
+                              ),
                             ),
+                          ],
+                        ),
+                      ],
+
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: SolluColors.background,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: SolluColors.neutral),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Alokasi Kas Akhir Laci',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Tentukan saldo kas yang ditinggal di laci untuk modal shift berikutnya.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: SolluColors.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                ActionChip(
+                                  label: const Text(
+                                    'Kosongkan (Rp 0)',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                  onPressed: _actualCash >= 0
+                                      ? () => _applyRetainedPreset(0)
+                                      : null,
+                                ),
+                                if (summary.openingCash > 0)
+                                  ActionChip(
+                                    label: Text(
+                                      'Sama dgn Modal Awal (${CurrencyFormatter.format(summary.openingCash.toInt())})',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    onPressed: _actualCash > 0
+                                        ? () => _applyRetainedPreset(
+                                            summary.openingCash,
+                                          )
+                                        : null,
+                                  ),
+                                if (retainedPolicy == 'fixed' &&
+                                    defaultRetainedAmount > 0)
+                                  ActionChip(
+                                    label: Text(
+                                      'Default Outlet (${CurrencyFormatter.format(defaultRetainedAmount.toInt())})',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    onPressed: _actualCash > 0
+                                        ? () => _applyRetainedPreset(
+                                            defaultRetainedAmount,
+                                          )
+                                        : null,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Ditahan (Modal Next)',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 12,
+                                          color: SolluColors.textDark,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      TextField(
+                                        key: const Key('retained_cash_field'),
+                                        controller: _retainedCashController,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          CurrencyInputFormatter(),
+                                        ],
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: SolluColors.primary,
+                                        ),
+                                        decoration: InputDecoration(
+                                          prefixText: 'Rp ',
+                                          hintText: '0',
+                                          filled: true,
+                                          fillColor: Colors.white,
+                                          contentPadding:
+                                              SolluSpacing.inputPadding,
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Kas Disetor / Diambil',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 12,
+                                          color: SolluColors.textDark,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      TextField(
+                                        key: const Key('deposited_cash_field'),
+                                        controller: _depositedCashController,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          CurrencyInputFormatter(),
+                                        ],
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: SolluColors.success,
+                                        ),
+                                        decoration: InputDecoration(
+                                          prefixText: 'Rp ',
+                                          hintText: '0',
+                                          filled: true,
+                                          fillColor: Colors.white,
+                                          contentPadding:
+                                              SolluSpacing.inputPadding,
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Catatan Tutup Shift (Opsional)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        key: const Key('closing_note_field'),
+                        controller: _closingNoteController,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          hintText:
+                              'Catatan selisih kas atau serah-terima laci...',
+                          contentPadding: SolluSpacing.inputPadding,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
@@ -612,10 +1225,28 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                     cashierNameProvider(shift.userId).future,
                   );
                   final printerService = ref.read(printerServiceProvider);
+                  final double clampedRetained = _retainedCash.clamp(
+                    0.0,
+                    _actualCash,
+                  );
+                  final double resolvedDeposited =
+                      (_actualCash - clampedRetained).clamp(0.0, _actualCash);
+                  final String note = _closingNoteController.text.trim();
                   final result = await printerService.printShiftReport(
                     summary: summary,
                     config: printerConfig,
                     cashierName: cashierName,
+                    closingCash: _actualCashController.text.trim().isNotEmpty
+                        ? _actualCash
+                        : null,
+                    retainedCash: _actualCashController.text.trim().isNotEmpty
+                        ? clampedRetained
+                        : null,
+                    depositedCash: _actualCashController.text.trim().isNotEmpty
+                        ? resolvedDeposited
+                        : null,
+                    closingNote: note.isNotEmpty ? note : null,
+                    hideExpected: blindCloseShift,
                   );
 
                   if (context.mounted) {

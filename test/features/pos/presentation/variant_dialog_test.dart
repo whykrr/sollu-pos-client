@@ -160,7 +160,6 @@ void main() {
               barcode: const Value('8990001'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -205,7 +204,6 @@ void main() {
               barcode: const Value('8990002'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -250,7 +248,6 @@ void main() {
               barcode: const Value('8990003'),
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -362,7 +359,6 @@ void main() {
               name: 'Konsultasi Kopi',
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -587,7 +583,6 @@ void main() {
               name: 'Donat Cokelat',
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 

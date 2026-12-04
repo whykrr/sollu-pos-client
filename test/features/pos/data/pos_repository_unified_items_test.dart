@@ -68,7 +68,6 @@ void main() {
               barcode: const Value('8880001'),
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
               unit: const Value('Sesi'),
             ),
           );
@@ -108,7 +107,6 @@ void main() {
               barcode: const Value('8880002'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
               unit: const Value('Cup'),
             ),
           );
@@ -148,7 +146,6 @@ void main() {
               barcode: const Value('8880003'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
               unit: const Value('Cup'),
             ),
           );
@@ -233,7 +230,6 @@ void main() {
               barcode: const Value('999111001'),
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
               unit: const Value('Bks'),
             ),
           );
@@ -347,7 +343,6 @@ void main() {
               name: 'Caffe Latte - Regular - Hot',
               variantCombination: const Value('Regular - Hot'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productItemVariantGroupOptions).insert(
@@ -371,7 +366,6 @@ void main() {
               name: 'Caffe Latte - Large - Ice',
               variantCombination: const Value('Large - Ice'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productItemVariantGroupOptions).insert(
@@ -430,7 +424,6 @@ void main() {
               productId: 'prod-tea',
               name: 'Teh Manis Hangat',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -450,7 +443,6 @@ void main() {
               productId: 'prod-espresso',
               name: 'Single Espresso',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -470,7 +462,6 @@ void main() {
               productId: 'prod-rice',
               name: 'Nasi Goreng Spesial',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
     });

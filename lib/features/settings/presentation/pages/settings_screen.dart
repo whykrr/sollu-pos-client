@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sollu_pos_client/core/config/app_config.dart';
+import 'package:sollu_pos_client/core/update/app_update_provider.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 
@@ -455,6 +456,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                 ),
+                if (Platform.isWindows) const _WindowsUpdateStatusTile(),
                 if (hasDevicePermission) ...[
                   const Divider(height: 24),
                   ListTile(
@@ -632,6 +634,101 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _WindowsUpdateStatusTile extends ConsumerWidget {
+  const _WindowsUpdateStatusTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final updateState = ref.watch(appUpdateProvider);
+    final notifier = ref.read(appUpdateProvider.notifier);
+
+    String subtitle;
+    switch (updateState.status) {
+      case AppUpdateStatus.idle:
+        subtitle = 'Pembaruan otomatis aktif melalui Cloudflare R2';
+        break;
+      case AppUpdateStatus.checking:
+        subtitle = 'Memeriksa pembaruan terbaru...';
+        break;
+      case AppUpdateStatus.upToDate:
+        subtitle = 'Aplikasi sudah menggunakan versi terbaru';
+        break;
+      case AppUpdateStatus.downloading:
+        final percent = (updateState.progress * 100).toStringAsFixed(0);
+        subtitle =
+            'Mengunduh ${updateState.manifest?.tag ?? "pembaruan"} ($percent%)...';
+        break;
+      case AppUpdateStatus.readyToInstall:
+        subtitle =
+            'Versi ${updateState.manifest?.tag ?? ""} siap dipasang';
+        break;
+      case AppUpdateStatus.error:
+        subtitle = updateState.errorMessage ?? 'Gagal memeriksa pembaruan';
+        break;
+    }
+
+    return Column(
+      children: [
+        const Divider(height: 24),
+        ListTile(
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: SolluColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.system_update_alt_rounded,
+              color: SolluColors.primary,
+            ),
+          ),
+          title: const Text(
+            'Pembaruan Aplikasi (Windows)',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(subtitle),
+              if (updateState.status == AppUpdateStatus.downloading) ...[
+                const SizedBox(height: 6),
+                LinearProgressIndicator(value: updateState.progress),
+              ],
+            ],
+          ),
+          trailing: _buildTrailingAction(updateState, notifier),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTrailingAction(
+    AppUpdateState state,
+    AppUpdateNotifier notifier,
+  ) {
+    if (state.status == AppUpdateStatus.checking ||
+        state.status == AppUpdateStatus.downloading) {
+      return const SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+
+    if (state.status == AppUpdateStatus.readyToInstall) {
+      return ElevatedButton(
+        onPressed: notifier.restartAndInstall,
+        child: const Text('Restart & Update'),
+      );
+    }
+
+    return OutlinedButton(
+      onPressed: () => notifier.checkForUpdates(silentOnError: false),
+      child: const Text('Cek Pembaruan'),
     );
   }
 }

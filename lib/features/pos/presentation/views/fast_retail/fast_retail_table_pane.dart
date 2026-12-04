@@ -16,6 +16,7 @@ class FastRetailTablePane extends ConsumerStatefulWidget {
   final VoidCallback? onHoldBill;
   final VoidCallback? onRecallBills;
   final ValueChanged<CartItem>? onEditItem;
+  final ValueChanged<String>? onCharacterHandoff;
   final Future<bool> Function(String permission, String title)? ensureAuthorized;
 
   const FastRetailTablePane({
@@ -27,6 +28,7 @@ class FastRetailTablePane extends ConsumerStatefulWidget {
     this.onHoldBill,
     this.onRecallBills,
     this.onEditItem,
+    this.onCharacterHandoff,
     this.ensureAuthorized,
   });
 
@@ -162,6 +164,23 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
       return KeyEventResult.handled;
     }
 
+    final isModifier = HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isAltPressed;
+    if (isModifier) return KeyEventResult.ignored;
+
+    // Auto-handoff: Karakter alfanumerik biasa (misal ketikan/scan barcode saat tabel aktif)
+    final char = event.character;
+    if (char != null &&
+        char.isNotEmpty &&
+        event.logicalKey != LogicalKeyboardKey.space &&
+        event.logicalKey != LogicalKeyboardKey.tab) {
+      widget.onCharacterHandoff?.call(char);
+      widget.onFocusOmni?.call();
+      widget.omniFocusNode?.requestFocus();
+      return KeyEventResult.handled;
+    }
+
     return KeyEventResult.ignored;
   }
 
@@ -280,8 +299,7 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
                 children: [
                   _buildHeaderCell('No', width: 44, alignment: Alignment.center),
                   _buildHeaderCell('Barcode / SKU', width: 130),
-                  _buildHeaderCell('Nama Produk', flex: 4),
-                  _buildHeaderCell('Varian / Modifier', flex: 3),
+                  _buildHeaderCell('Nama Produk', flex: 7),
                   _buildHeaderCell('Qty', width: 120, alignment: Alignment.center),
                   _buildHeaderCell('Harga', width: 110, alignment: Alignment.centerRight),
                   _buildHeaderCell('Diskon', width: 100, alignment: Alignment.centerRight),
@@ -360,7 +378,7 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
 
                                   // 3. Nama Produk
                                   Expanded(
-                                    flex: 4,
+                                    flex: 7,
                                     child: Column(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,13 +408,7 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
                                     ),
                                   ),
 
-                                  // 4. Varian / Modifier
-                                  Expanded(
-                                    flex: 3,
-                                    child: _buildVariantModifierBadges(item),
-                                  ),
-
-                                  // 5. Qty Controls (- / Qty / +)
+                                  // 4. Qty Controls (- / Qty / +)
                                   SizedBox(
                                     width: 120,
                                     child: Row(
@@ -525,43 +537,6 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
     return SizedBox(
       width: width,
       child: Container(alignment: alignment, child: text),
-    );
-  }
-
-  Widget _buildVariantModifierBadges(CartItem item) {
-    final parts = <String>[];
-    if (item.variantCombination != null && item.variantCombination!.isNotEmpty) {
-      parts.add(item.variantCombination!);
-    }
-    for (final modEntry in item.selectedModifiers.entries) {
-      if (modEntry.value.isNotEmpty) {
-        parts.addAll(modEntry.value);
-      }
-    }
-
-    if (parts.isEmpty) {
-      return const Text('-', style: TextStyle(color: SolluColors.neutralDark, fontSize: 12));
-    }
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: parts.map((part) {
-          return Container(
-            margin: const EdgeInsets.only(right: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: SolluColors.background,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: SolluColors.neutral, width: 0.5),
-            ),
-            child: Text(
-              part,
-              style: const TextStyle(fontSize: 11, color: SolluColors.textMuted),
-            ),
-          );
-        }).toList(),
-      ),
     );
   }
 

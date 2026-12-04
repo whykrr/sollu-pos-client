@@ -1,19 +1,33 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/providers/preferences_provider.dart';
 import '../../../auth/providers/auth_provider.dart';
+import '../../../settings/presentation/providers/outlet_settings_provider.dart';
 import '../../data/shift_repository.dart';
 
 final shiftRepositoryProvider = Provider<ShiftRepository>((ref) {
   final dioClient = ref.watch(dioClientProvider);
   final database = ref.watch(databaseProvider);
-  return ShiftRepository(dioClient, database);
+  final outletSettingsService = ref.watch(outletSettingsServiceProvider);
+  return ShiftRepository(dioClient, database, outletSettingsService);
 });
 
 /// StreamProvider untuk memantau shift aktif di UI secara live
 final activeShiftProvider = StreamProvider<Shift?>((ref) {
   final repository = ref.watch(shiftRepositoryProvider);
   return repository.watchActiveShift();
+});
+
+/// Provider shift terakhir yang sudah ditutup (carry-over saldo kas ditahan)
+final lastClosedShiftProvider = FutureProvider.autoDispose<Shift?>((ref) async {
+  try {
+    final repository = ref.watch(shiftRepositoryProvider);
+    final outletId = ref.watch(currentOutletIdProvider);
+    return await repository.getLastClosedShift(outletId: outletId);
+  } catch (_) {
+    return null;
+  }
 });
 
 /// Provider ringkasan finansial shift

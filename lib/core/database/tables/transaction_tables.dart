@@ -6,12 +6,20 @@ class Shifts extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get outletId => text()();
   TextColumn get userId => text()();
+  TextColumn get previousShiftId => text().nullable()();
   IntColumn get shiftNumber => integer()();
   RealColumn get openingCash => real()();
+  RealColumn get expectedOpeningCash => real().nullable()();
+  RealColumn get openingDiscrepancy =>
+      real().withDefault(const Constant(0.0))();
   RealColumn get closingCash => real().nullable()();
+  RealColumn get retainedCash => real().withDefault(const Constant(0.0))();
+  RealColumn get depositedCash => real().withDefault(const Constant(0.0))();
   RealColumn get expectedCash => real().nullable()();
   RealColumn get totalSales => real().nullable()();
   TextColumn get status => text()(); // 'open', 'closed'
+  TextColumn get openingNote => text().nullable()();
+  TextColumn get closingNote => text().nullable()();
   DateTimeColumn get openedAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get closedAt => dateTime().nullable()();
 
@@ -102,6 +110,7 @@ class TransactionItems extends Table {
   TextColumn get promoName => text().nullable()();
   RealColumn get subtotal => real()();
   TextColumn get notes => text().nullable()();
+  TextColumn get metadata => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   @override

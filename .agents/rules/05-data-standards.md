@@ -56,3 +56,27 @@
     ```
 - **Pengecekan di Antarmuka Kasir:**
   - Sebelum menampilkan modal challenge/dialog supervisor, antarmuka kasir wajib memeriksa provider pengaturan terlebih dahulu. Jika fitur supervisor guard dimatikan merchant, kasir berhak memproses aksi tanpa pemblokiran PIN.
+
+---
+
+## Standar Kueri Defensif Drift SQLite & Integritas Relasi
+
+- **Mandatory `..limit(1)` pada `.getSingleOrNull()`:**
+  - Method `SelectStatement.getSingleOrNull()` melempar fatal exception `StateError: Bad state: Too many elements` jika kueri mengembalikan lebih dari 1 baris.
+  - Kecuali tabel memiliki database `UNIQUE` constraint mutlak pada seluruh field filter, seluruh kueri single-row **WAJIB menambahkan `..limit(1)`**:
+    ```dart
+    // BENAR: Kebal terhadap multi-row collision
+    final inventory = await (select(inventories)
+      ..where((t) => t.id.equals(inventoryItemId))
+      ..limit(1))
+      .getSingleOrNull();
+
+    // SALAH: Crash jika ada duplikasi atau left join multi-baris
+    final inventory = await (select(inventories)
+      ..where((t) => t.id.equals(inventoryItemId)))
+      .getSingleOrNull();
+    ```
+
+- **Invarian Pemetaan `inventoryItemId` Keranjang Kasir:**
+  - Pada mode produk (`isProductMode = true`), `inventoryItemId` wajib diambil dari `item.inventory?.id` atau lookup inventori yang sah.
+  - **DILARANG KERAS** me-fallback `inventoryItemId` ke `matchedItem.id` (`product_item_id`). Menggunakan `product_item_id` sebagai `inventoryItemId` menyebabkan kueri saldo lokal SQLite gagal dan mengirimkan ID invalid ke API transaksi backend.

@@ -41,12 +41,21 @@ final currentOutletIdProvider = Provider<String>((ref) {
 /// Computed provider for allow negative stock setting (defaults to true)
 final allowNegativeStockProvider = Provider<bool>((ref) {
   final settings = ref.watch(outletSettingsProvider);
-  if (settings != null && settings.containsKey('allowNegativeStock')) {
-    final val = settings['allowNegativeStock'];
-    return val == true || val == 1 || val == '1' || val == 'true';
+  if (settings != null) {
+    if (settings.containsKey('allowSellNegativeStock')) {
+      final val = settings['allowSellNegativeStock'];
+      return val == true || val == 1 || val == '1' || val == 'true';
+    }
+    if (settings.containsKey('allowNegativeStock')) {
+      final val = settings['allowNegativeStock'];
+      return val == true || val == 1 || val == '1' || val == 'true';
+    }
   }
   return true;
 });
+
+/// Alias provider for unified allowSellNegativeStock key
+final allowSellNegativeStockProvider = allowNegativeStockProvider;
 
 /// Computed provider for active POS order types (walk_in, dine_in, take_away)
 final posOrderTypesProvider = Provider<List<String>>((ref) {
@@ -108,6 +117,39 @@ final roundingModeProvider = Provider<String>((ref) {
   final settings = ref.watch(outletSettingsProvider);
   return (settings?['roundingMode'] ?? settings?['rounding_mode'])?.toString() ??
       'nearest';
+});
+
+/// Kebijakan default saldo kas ditahan ('zero', 'follow_opening', 'fixed')
+final retainedCashPolicyProvider = Provider<String>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw = (settings?['retainedCashPolicy'] ??
+          settings?['retained_cash_policy'])
+      ?.toString();
+  if (raw == 'follow_opening' || raw == 'fixed' || raw == 'zero') {
+    return raw!;
+  }
+  return 'zero';
+});
+
+/// Nominal default saldo kas ditahan saat kebijakan 'fixed' dipilih
+final defaultRetainedCashAmountProvider = Provider<double>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw = settings?['defaultRetainedCashAmount'] ??
+      settings?['default_retained_cash_amount'];
+  final amount = (raw as num?)?.toDouble() ??
+      double.tryParse(raw?.toString() ?? '') ??
+      0.0;
+  return amount < 0 ? 0.0 : amount;
+});
+
+/// Mode Blind Close (default false jika belum diaktifkan atau belum diset)
+final blindCloseShiftProvider = Provider<bool>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  if (settings == null) return false;
+  final raw =
+      settings['blindCloseShift'] ?? settings['blind_close_shift'];
+  if (raw == null) return false;
+  return raw == true || raw == 1 || raw == '1' || raw == 'true';
 });
 
 /// Helper domain kalkulasi pajak (inklusif vs eksklusif)

@@ -1712,21 +1712,6 @@ class $ProductItemsTable extends ProductItems
     ),
     defaultValue: const Constant(true),
   );
-  static const VerificationMeta _sellableMeta = const VerificationMeta(
-    'sellable',
-  );
-  @override
-  late final GeneratedColumn<bool> sellable = GeneratedColumn<bool>(
-    'sellable',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("sellable" IN (0, 1))',
-    ),
-    defaultValue: const Constant(true),
-  );
   static const VerificationMeta _unitMeta = const VerificationMeta('unit');
   @override
   late final GeneratedColumn<String> unit = GeneratedColumn<String>(
@@ -1747,7 +1732,6 @@ class $ProductItemsTable extends ProductItems
     barcode,
     trackInventory,
     isActive,
-    sellable,
     unit,
   ];
   @override
@@ -1819,12 +1803,6 @@ class $ProductItemsTable extends ProductItems
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
       );
     }
-    if (data.containsKey('sellable')) {
-      context.handle(
-        _sellableMeta,
-        sellable.isAcceptableOrUnknown(data['sellable']!, _sellableMeta),
-      );
-    }
     if (data.containsKey('unit')) {
       context.handle(
         _unitMeta,
@@ -1872,10 +1850,6 @@ class $ProductItemsTable extends ProductItems
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
-      sellable: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}sellable'],
-      )!,
       unit: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}unit'],
@@ -1898,7 +1872,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
   final String? barcode;
   final bool trackInventory;
   final bool isActive;
-  final bool sellable;
   final String unit;
   const ProductItem({
     required this.id,
@@ -1909,7 +1882,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
     this.barcode,
     required this.trackInventory,
     required this.isActive,
-    required this.sellable,
     required this.unit,
   });
   @override
@@ -1929,7 +1901,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
     }
     map['track_inventory'] = Variable<bool>(trackInventory);
     map['is_active'] = Variable<bool>(isActive);
-    map['sellable'] = Variable<bool>(sellable);
     map['unit'] = Variable<String>(unit);
     return map;
   }
@@ -1948,7 +1919,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
           : Value(barcode),
       trackInventory: Value(trackInventory),
       isActive: Value(isActive),
-      sellable: Value(sellable),
       unit: Value(unit),
     );
   }
@@ -1969,7 +1939,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
       barcode: serializer.fromJson<String?>(json['barcode']),
       trackInventory: serializer.fromJson<bool>(json['trackInventory']),
       isActive: serializer.fromJson<bool>(json['isActive']),
-      sellable: serializer.fromJson<bool>(json['sellable']),
       unit: serializer.fromJson<String>(json['unit']),
     );
   }
@@ -1985,7 +1954,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
       'barcode': serializer.toJson<String?>(barcode),
       'trackInventory': serializer.toJson<bool>(trackInventory),
       'isActive': serializer.toJson<bool>(isActive),
-      'sellable': serializer.toJson<bool>(sellable),
       'unit': serializer.toJson<String>(unit),
     };
   }
@@ -1999,7 +1967,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
     Value<String?> barcode = const Value.absent(),
     bool? trackInventory,
     bool? isActive,
-    bool? sellable,
     String? unit,
   }) => ProductItem(
     id: id ?? this.id,
@@ -2012,7 +1979,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
     barcode: barcode.present ? barcode.value : this.barcode,
     trackInventory: trackInventory ?? this.trackInventory,
     isActive: isActive ?? this.isActive,
-    sellable: sellable ?? this.sellable,
     unit: unit ?? this.unit,
   );
   ProductItem copyWithCompanion(ProductItemsCompanion data) {
@@ -2029,7 +1995,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
           ? data.trackInventory.value
           : this.trackInventory,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
-      sellable: data.sellable.present ? data.sellable.value : this.sellable,
       unit: data.unit.present ? data.unit.value : this.unit,
     );
   }
@@ -2045,7 +2010,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
           ..write('barcode: $barcode, ')
           ..write('trackInventory: $trackInventory, ')
           ..write('isActive: $isActive, ')
-          ..write('sellable: $sellable, ')
           ..write('unit: $unit')
           ..write(')'))
         .toString();
@@ -2061,7 +2025,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
     barcode,
     trackInventory,
     isActive,
-    sellable,
     unit,
   );
   @override
@@ -2076,7 +2039,6 @@ class ProductItem extends DataClass implements Insertable<ProductItem> {
           other.barcode == this.barcode &&
           other.trackInventory == this.trackInventory &&
           other.isActive == this.isActive &&
-          other.sellable == this.sellable &&
           other.unit == this.unit);
 }
 
@@ -2089,7 +2051,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
   final Value<String?> barcode;
   final Value<bool> trackInventory;
   final Value<bool> isActive;
-  final Value<bool> sellable;
   final Value<String> unit;
   final Value<int> rowid;
   const ProductItemsCompanion({
@@ -2101,7 +2062,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
     this.barcode = const Value.absent(),
     this.trackInventory = const Value.absent(),
     this.isActive = const Value.absent(),
-    this.sellable = const Value.absent(),
     this.unit = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2114,7 +2074,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
     this.barcode = const Value.absent(),
     this.trackInventory = const Value.absent(),
     this.isActive = const Value.absent(),
-    this.sellable = const Value.absent(),
     this.unit = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -2129,7 +2088,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
     Expression<String>? barcode,
     Expression<bool>? trackInventory,
     Expression<bool>? isActive,
-    Expression<bool>? sellable,
     Expression<String>? unit,
     Expression<int>? rowid,
   }) {
@@ -2142,7 +2100,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
       if (barcode != null) 'barcode': barcode,
       if (trackInventory != null) 'track_inventory': trackInventory,
       if (isActive != null) 'is_active': isActive,
-      if (sellable != null) 'sellable': sellable,
       if (unit != null) 'unit': unit,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2157,7 +2114,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
     Value<String?>? barcode,
     Value<bool>? trackInventory,
     Value<bool>? isActive,
-    Value<bool>? sellable,
     Value<String>? unit,
     Value<int>? rowid,
   }) {
@@ -2170,7 +2126,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
       barcode: barcode ?? this.barcode,
       trackInventory: trackInventory ?? this.trackInventory,
       isActive: isActive ?? this.isActive,
-      sellable: sellable ?? this.sellable,
       unit: unit ?? this.unit,
       rowid: rowid ?? this.rowid,
     );
@@ -2203,9 +2158,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
-    if (sellable.present) {
-      map['sellable'] = Variable<bool>(sellable.value);
-    }
     if (unit.present) {
       map['unit'] = Variable<String>(unit.value);
     }
@@ -2226,7 +2178,6 @@ class ProductItemsCompanion extends UpdateCompanion<ProductItem> {
           ..write('barcode: $barcode, ')
           ..write('trackInventory: $trackInventory, ')
           ..write('isActive: $isActive, ')
-          ..write('sellable: $sellable, ')
           ..write('unit: $unit, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -5431,6 +5382,17 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _previousShiftIdMeta = const VerificationMeta(
+    'previousShiftId',
+  );
+  @override
+  late final GeneratedColumn<String> previousShiftId = GeneratedColumn<String>(
+    'previous_shift_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _shiftNumberMeta = const VerificationMeta(
     'shiftNumber',
   );
@@ -5453,6 +5415,29 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _expectedOpeningCashMeta =
+      const VerificationMeta('expectedOpeningCash');
+  @override
+  late final GeneratedColumn<double> expectedOpeningCash =
+      GeneratedColumn<double>(
+        'expected_opening_cash',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _openingDiscrepancyMeta =
+      const VerificationMeta('openingDiscrepancy');
+  @override
+  late final GeneratedColumn<double> openingDiscrepancy =
+      GeneratedColumn<double>(
+        'opening_discrepancy',
+        aliasedName,
+        false,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(0.0),
+      );
   static const VerificationMeta _closingCashMeta = const VerificationMeta(
     'closingCash',
   );
@@ -5463,6 +5448,30 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     true,
     type: DriftSqlType.double,
     requiredDuringInsert: false,
+  );
+  static const VerificationMeta _retainedCashMeta = const VerificationMeta(
+    'retainedCash',
+  );
+  @override
+  late final GeneratedColumn<double> retainedCash = GeneratedColumn<double>(
+    'retained_cash',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _depositedCashMeta = const VerificationMeta(
+    'depositedCash',
+  );
+  @override
+  late final GeneratedColumn<double> depositedCash = GeneratedColumn<double>(
+    'deposited_cash',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
   );
   static const VerificationMeta _expectedCashMeta = const VerificationMeta(
     'expectedCash',
@@ -5494,6 +5503,28 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _openingNoteMeta = const VerificationMeta(
+    'openingNote',
+  );
+  @override
+  late final GeneratedColumn<String> openingNote = GeneratedColumn<String>(
+    'opening_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _closingNoteMeta = const VerificationMeta(
+    'closingNote',
+  );
+  @override
+  late final GeneratedColumn<String> closingNote = GeneratedColumn<String>(
+    'closing_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _openedAtMeta = const VerificationMeta(
     'openedAt',
@@ -5538,12 +5569,19 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     id,
     outletId,
     userId,
+    previousShiftId,
     shiftNumber,
     openingCash,
+    expectedOpeningCash,
+    openingDiscrepancy,
     closingCash,
+    retainedCash,
+    depositedCash,
     expectedCash,
     totalSales,
     status,
+    openingNote,
+    closingNote,
     openedAt,
     closedAt,
     isOffline,
@@ -5581,6 +5619,15 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     } else if (isInserting) {
       context.missing(_userIdMeta);
     }
+    if (data.containsKey('previous_shift_id')) {
+      context.handle(
+        _previousShiftIdMeta,
+        previousShiftId.isAcceptableOrUnknown(
+          data['previous_shift_id']!,
+          _previousShiftIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('shift_number')) {
       context.handle(
         _shiftNumberMeta,
@@ -5603,12 +5650,48 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
     } else if (isInserting) {
       context.missing(_openingCashMeta);
     }
+    if (data.containsKey('expected_opening_cash')) {
+      context.handle(
+        _expectedOpeningCashMeta,
+        expectedOpeningCash.isAcceptableOrUnknown(
+          data['expected_opening_cash']!,
+          _expectedOpeningCashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('opening_discrepancy')) {
+      context.handle(
+        _openingDiscrepancyMeta,
+        openingDiscrepancy.isAcceptableOrUnknown(
+          data['opening_discrepancy']!,
+          _openingDiscrepancyMeta,
+        ),
+      );
+    }
     if (data.containsKey('closing_cash')) {
       context.handle(
         _closingCashMeta,
         closingCash.isAcceptableOrUnknown(
           data['closing_cash']!,
           _closingCashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('retained_cash')) {
+      context.handle(
+        _retainedCashMeta,
+        retainedCash.isAcceptableOrUnknown(
+          data['retained_cash']!,
+          _retainedCashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('deposited_cash')) {
+      context.handle(
+        _depositedCashMeta,
+        depositedCash.isAcceptableOrUnknown(
+          data['deposited_cash']!,
+          _depositedCashMeta,
         ),
       );
     }
@@ -5634,6 +5717,24 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
       );
     } else if (isInserting) {
       context.missing(_statusMeta);
+    }
+    if (data.containsKey('opening_note')) {
+      context.handle(
+        _openingNoteMeta,
+        openingNote.isAcceptableOrUnknown(
+          data['opening_note']!,
+          _openingNoteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('closing_note')) {
+      context.handle(
+        _closingNoteMeta,
+        closingNote.isAcceptableOrUnknown(
+          data['closing_note']!,
+          _closingNoteMeta,
+        ),
+      );
     }
     if (data.containsKey('opened_at')) {
       context.handle(
@@ -5674,6 +5775,10 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
         DriftSqlType.string,
         data['${effectivePrefix}user_id'],
       )!,
+      previousShiftId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}previous_shift_id'],
+      ),
       shiftNumber: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}shift_number'],
@@ -5682,10 +5787,26 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
         DriftSqlType.double,
         data['${effectivePrefix}opening_cash'],
       )!,
+      expectedOpeningCash: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}expected_opening_cash'],
+      ),
+      openingDiscrepancy: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}opening_discrepancy'],
+      )!,
       closingCash: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}closing_cash'],
       ),
+      retainedCash: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}retained_cash'],
+      )!,
+      depositedCash: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}deposited_cash'],
+      )!,
       expectedCash: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}expected_cash'],
@@ -5698,6 +5819,14 @@ class $ShiftsTable extends Shifts with TableInfo<$ShiftsTable, Shift> {
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
+      openingNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}opening_note'],
+      ),
+      closingNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}closing_note'],
+      ),
       openedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}opened_at'],
@@ -5723,12 +5852,19 @@ class Shift extends DataClass implements Insertable<Shift> {
   final String id;
   final String outletId;
   final String userId;
+  final String? previousShiftId;
   final int shiftNumber;
   final double openingCash;
+  final double? expectedOpeningCash;
+  final double openingDiscrepancy;
   final double? closingCash;
+  final double retainedCash;
+  final double depositedCash;
   final double? expectedCash;
   final double? totalSales;
   final String status;
+  final String? openingNote;
+  final String? closingNote;
   final DateTime openedAt;
   final DateTime? closedAt;
   final bool isOffline;
@@ -5736,12 +5872,19 @@ class Shift extends DataClass implements Insertable<Shift> {
     required this.id,
     required this.outletId,
     required this.userId,
+    this.previousShiftId,
     required this.shiftNumber,
     required this.openingCash,
+    this.expectedOpeningCash,
+    required this.openingDiscrepancy,
     this.closingCash,
+    required this.retainedCash,
+    required this.depositedCash,
     this.expectedCash,
     this.totalSales,
     required this.status,
+    this.openingNote,
+    this.closingNote,
     required this.openedAt,
     this.closedAt,
     required this.isOffline,
@@ -5752,11 +5895,20 @@ class Shift extends DataClass implements Insertable<Shift> {
     map['id'] = Variable<String>(id);
     map['outlet_id'] = Variable<String>(outletId);
     map['user_id'] = Variable<String>(userId);
+    if (!nullToAbsent || previousShiftId != null) {
+      map['previous_shift_id'] = Variable<String>(previousShiftId);
+    }
     map['shift_number'] = Variable<int>(shiftNumber);
     map['opening_cash'] = Variable<double>(openingCash);
+    if (!nullToAbsent || expectedOpeningCash != null) {
+      map['expected_opening_cash'] = Variable<double>(expectedOpeningCash);
+    }
+    map['opening_discrepancy'] = Variable<double>(openingDiscrepancy);
     if (!nullToAbsent || closingCash != null) {
       map['closing_cash'] = Variable<double>(closingCash);
     }
+    map['retained_cash'] = Variable<double>(retainedCash);
+    map['deposited_cash'] = Variable<double>(depositedCash);
     if (!nullToAbsent || expectedCash != null) {
       map['expected_cash'] = Variable<double>(expectedCash);
     }
@@ -5764,6 +5916,12 @@ class Shift extends DataClass implements Insertable<Shift> {
       map['total_sales'] = Variable<double>(totalSales);
     }
     map['status'] = Variable<String>(status);
+    if (!nullToAbsent || openingNote != null) {
+      map['opening_note'] = Variable<String>(openingNote);
+    }
+    if (!nullToAbsent || closingNote != null) {
+      map['closing_note'] = Variable<String>(closingNote);
+    }
     map['opened_at'] = Variable<DateTime>(openedAt);
     if (!nullToAbsent || closedAt != null) {
       map['closed_at'] = Variable<DateTime>(closedAt);
@@ -5777,11 +5935,20 @@ class Shift extends DataClass implements Insertable<Shift> {
       id: Value(id),
       outletId: Value(outletId),
       userId: Value(userId),
+      previousShiftId: previousShiftId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousShiftId),
       shiftNumber: Value(shiftNumber),
       openingCash: Value(openingCash),
+      expectedOpeningCash: expectedOpeningCash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expectedOpeningCash),
+      openingDiscrepancy: Value(openingDiscrepancy),
       closingCash: closingCash == null && nullToAbsent
           ? const Value.absent()
           : Value(closingCash),
+      retainedCash: Value(retainedCash),
+      depositedCash: Value(depositedCash),
       expectedCash: expectedCash == null && nullToAbsent
           ? const Value.absent()
           : Value(expectedCash),
@@ -5789,6 +5956,12 @@ class Shift extends DataClass implements Insertable<Shift> {
           ? const Value.absent()
           : Value(totalSales),
       status: Value(status),
+      openingNote: openingNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(openingNote),
+      closingNote: closingNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(closingNote),
       openedAt: Value(openedAt),
       closedAt: closedAt == null && nullToAbsent
           ? const Value.absent()
@@ -5806,12 +5979,23 @@ class Shift extends DataClass implements Insertable<Shift> {
       id: serializer.fromJson<String>(json['id']),
       outletId: serializer.fromJson<String>(json['outletId']),
       userId: serializer.fromJson<String>(json['userId']),
+      previousShiftId: serializer.fromJson<String?>(json['previousShiftId']),
       shiftNumber: serializer.fromJson<int>(json['shiftNumber']),
       openingCash: serializer.fromJson<double>(json['openingCash']),
+      expectedOpeningCash: serializer.fromJson<double?>(
+        json['expectedOpeningCash'],
+      ),
+      openingDiscrepancy: serializer.fromJson<double>(
+        json['openingDiscrepancy'],
+      ),
       closingCash: serializer.fromJson<double?>(json['closingCash']),
+      retainedCash: serializer.fromJson<double>(json['retainedCash']),
+      depositedCash: serializer.fromJson<double>(json['depositedCash']),
       expectedCash: serializer.fromJson<double?>(json['expectedCash']),
       totalSales: serializer.fromJson<double?>(json['totalSales']),
       status: serializer.fromJson<String>(json['status']),
+      openingNote: serializer.fromJson<String?>(json['openingNote']),
+      closingNote: serializer.fromJson<String?>(json['closingNote']),
       openedAt: serializer.fromJson<DateTime>(json['openedAt']),
       closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
       isOffline: serializer.fromJson<bool>(json['isOffline']),
@@ -5824,12 +6008,19 @@ class Shift extends DataClass implements Insertable<Shift> {
       'id': serializer.toJson<String>(id),
       'outletId': serializer.toJson<String>(outletId),
       'userId': serializer.toJson<String>(userId),
+      'previousShiftId': serializer.toJson<String?>(previousShiftId),
       'shiftNumber': serializer.toJson<int>(shiftNumber),
       'openingCash': serializer.toJson<double>(openingCash),
+      'expectedOpeningCash': serializer.toJson<double?>(expectedOpeningCash),
+      'openingDiscrepancy': serializer.toJson<double>(openingDiscrepancy),
       'closingCash': serializer.toJson<double?>(closingCash),
+      'retainedCash': serializer.toJson<double>(retainedCash),
+      'depositedCash': serializer.toJson<double>(depositedCash),
       'expectedCash': serializer.toJson<double?>(expectedCash),
       'totalSales': serializer.toJson<double?>(totalSales),
       'status': serializer.toJson<String>(status),
+      'openingNote': serializer.toJson<String?>(openingNote),
+      'closingNote': serializer.toJson<String?>(closingNote),
       'openedAt': serializer.toJson<DateTime>(openedAt),
       'closedAt': serializer.toJson<DateTime?>(closedAt),
       'isOffline': serializer.toJson<bool>(isOffline),
@@ -5840,12 +6031,19 @@ class Shift extends DataClass implements Insertable<Shift> {
     String? id,
     String? outletId,
     String? userId,
+    Value<String?> previousShiftId = const Value.absent(),
     int? shiftNumber,
     double? openingCash,
+    Value<double?> expectedOpeningCash = const Value.absent(),
+    double? openingDiscrepancy,
     Value<double?> closingCash = const Value.absent(),
+    double? retainedCash,
+    double? depositedCash,
     Value<double?> expectedCash = const Value.absent(),
     Value<double?> totalSales = const Value.absent(),
     String? status,
+    Value<String?> openingNote = const Value.absent(),
+    Value<String?> closingNote = const Value.absent(),
     DateTime? openedAt,
     Value<DateTime?> closedAt = const Value.absent(),
     bool? isOffline,
@@ -5853,12 +6051,23 @@ class Shift extends DataClass implements Insertable<Shift> {
     id: id ?? this.id,
     outletId: outletId ?? this.outletId,
     userId: userId ?? this.userId,
+    previousShiftId: previousShiftId.present
+        ? previousShiftId.value
+        : this.previousShiftId,
     shiftNumber: shiftNumber ?? this.shiftNumber,
     openingCash: openingCash ?? this.openingCash,
+    expectedOpeningCash: expectedOpeningCash.present
+        ? expectedOpeningCash.value
+        : this.expectedOpeningCash,
+    openingDiscrepancy: openingDiscrepancy ?? this.openingDiscrepancy,
     closingCash: closingCash.present ? closingCash.value : this.closingCash,
+    retainedCash: retainedCash ?? this.retainedCash,
+    depositedCash: depositedCash ?? this.depositedCash,
     expectedCash: expectedCash.present ? expectedCash.value : this.expectedCash,
     totalSales: totalSales.present ? totalSales.value : this.totalSales,
     status: status ?? this.status,
+    openingNote: openingNote.present ? openingNote.value : this.openingNote,
+    closingNote: closingNote.present ? closingNote.value : this.closingNote,
     openedAt: openedAt ?? this.openedAt,
     closedAt: closedAt.present ? closedAt.value : this.closedAt,
     isOffline: isOffline ?? this.isOffline,
@@ -5868,15 +6077,30 @@ class Shift extends DataClass implements Insertable<Shift> {
       id: data.id.present ? data.id.value : this.id,
       outletId: data.outletId.present ? data.outletId.value : this.outletId,
       userId: data.userId.present ? data.userId.value : this.userId,
+      previousShiftId: data.previousShiftId.present
+          ? data.previousShiftId.value
+          : this.previousShiftId,
       shiftNumber: data.shiftNumber.present
           ? data.shiftNumber.value
           : this.shiftNumber,
       openingCash: data.openingCash.present
           ? data.openingCash.value
           : this.openingCash,
+      expectedOpeningCash: data.expectedOpeningCash.present
+          ? data.expectedOpeningCash.value
+          : this.expectedOpeningCash,
+      openingDiscrepancy: data.openingDiscrepancy.present
+          ? data.openingDiscrepancy.value
+          : this.openingDiscrepancy,
       closingCash: data.closingCash.present
           ? data.closingCash.value
           : this.closingCash,
+      retainedCash: data.retainedCash.present
+          ? data.retainedCash.value
+          : this.retainedCash,
+      depositedCash: data.depositedCash.present
+          ? data.depositedCash.value
+          : this.depositedCash,
       expectedCash: data.expectedCash.present
           ? data.expectedCash.value
           : this.expectedCash,
@@ -5884,6 +6108,12 @@ class Shift extends DataClass implements Insertable<Shift> {
           ? data.totalSales.value
           : this.totalSales,
       status: data.status.present ? data.status.value : this.status,
+      openingNote: data.openingNote.present
+          ? data.openingNote.value
+          : this.openingNote,
+      closingNote: data.closingNote.present
+          ? data.closingNote.value
+          : this.closingNote,
       openedAt: data.openedAt.present ? data.openedAt.value : this.openedAt,
       closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
       isOffline: data.isOffline.present ? data.isOffline.value : this.isOffline,
@@ -5896,12 +6126,19 @@ class Shift extends DataClass implements Insertable<Shift> {
           ..write('id: $id, ')
           ..write('outletId: $outletId, ')
           ..write('userId: $userId, ')
+          ..write('previousShiftId: $previousShiftId, ')
           ..write('shiftNumber: $shiftNumber, ')
           ..write('openingCash: $openingCash, ')
+          ..write('expectedOpeningCash: $expectedOpeningCash, ')
+          ..write('openingDiscrepancy: $openingDiscrepancy, ')
           ..write('closingCash: $closingCash, ')
+          ..write('retainedCash: $retainedCash, ')
+          ..write('depositedCash: $depositedCash, ')
           ..write('expectedCash: $expectedCash, ')
           ..write('totalSales: $totalSales, ')
           ..write('status: $status, ')
+          ..write('openingNote: $openingNote, ')
+          ..write('closingNote: $closingNote, ')
           ..write('openedAt: $openedAt, ')
           ..write('closedAt: $closedAt, ')
           ..write('isOffline: $isOffline')
@@ -5914,12 +6151,19 @@ class Shift extends DataClass implements Insertable<Shift> {
     id,
     outletId,
     userId,
+    previousShiftId,
     shiftNumber,
     openingCash,
+    expectedOpeningCash,
+    openingDiscrepancy,
     closingCash,
+    retainedCash,
+    depositedCash,
     expectedCash,
     totalSales,
     status,
+    openingNote,
+    closingNote,
     openedAt,
     closedAt,
     isOffline,
@@ -5931,12 +6175,19 @@ class Shift extends DataClass implements Insertable<Shift> {
           other.id == this.id &&
           other.outletId == this.outletId &&
           other.userId == this.userId &&
+          other.previousShiftId == this.previousShiftId &&
           other.shiftNumber == this.shiftNumber &&
           other.openingCash == this.openingCash &&
+          other.expectedOpeningCash == this.expectedOpeningCash &&
+          other.openingDiscrepancy == this.openingDiscrepancy &&
           other.closingCash == this.closingCash &&
+          other.retainedCash == this.retainedCash &&
+          other.depositedCash == this.depositedCash &&
           other.expectedCash == this.expectedCash &&
           other.totalSales == this.totalSales &&
           other.status == this.status &&
+          other.openingNote == this.openingNote &&
+          other.closingNote == this.closingNote &&
           other.openedAt == this.openedAt &&
           other.closedAt == this.closedAt &&
           other.isOffline == this.isOffline);
@@ -5946,12 +6197,19 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
   final Value<String> id;
   final Value<String> outletId;
   final Value<String> userId;
+  final Value<String?> previousShiftId;
   final Value<int> shiftNumber;
   final Value<double> openingCash;
+  final Value<double?> expectedOpeningCash;
+  final Value<double> openingDiscrepancy;
   final Value<double?> closingCash;
+  final Value<double> retainedCash;
+  final Value<double> depositedCash;
   final Value<double?> expectedCash;
   final Value<double?> totalSales;
   final Value<String> status;
+  final Value<String?> openingNote;
+  final Value<String?> closingNote;
   final Value<DateTime> openedAt;
   final Value<DateTime?> closedAt;
   final Value<bool> isOffline;
@@ -5960,12 +6218,19 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     this.id = const Value.absent(),
     this.outletId = const Value.absent(),
     this.userId = const Value.absent(),
+    this.previousShiftId = const Value.absent(),
     this.shiftNumber = const Value.absent(),
     this.openingCash = const Value.absent(),
+    this.expectedOpeningCash = const Value.absent(),
+    this.openingDiscrepancy = const Value.absent(),
     this.closingCash = const Value.absent(),
+    this.retainedCash = const Value.absent(),
+    this.depositedCash = const Value.absent(),
     this.expectedCash = const Value.absent(),
     this.totalSales = const Value.absent(),
     this.status = const Value.absent(),
+    this.openingNote = const Value.absent(),
+    this.closingNote = const Value.absent(),
     this.openedAt = const Value.absent(),
     this.closedAt = const Value.absent(),
     this.isOffline = const Value.absent(),
@@ -5975,12 +6240,19 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     required String id,
     required String outletId,
     required String userId,
+    this.previousShiftId = const Value.absent(),
     required int shiftNumber,
     required double openingCash,
+    this.expectedOpeningCash = const Value.absent(),
+    this.openingDiscrepancy = const Value.absent(),
     this.closingCash = const Value.absent(),
+    this.retainedCash = const Value.absent(),
+    this.depositedCash = const Value.absent(),
     this.expectedCash = const Value.absent(),
     this.totalSales = const Value.absent(),
     required String status,
+    this.openingNote = const Value.absent(),
+    this.closingNote = const Value.absent(),
     this.openedAt = const Value.absent(),
     this.closedAt = const Value.absent(),
     this.isOffline = const Value.absent(),
@@ -5995,12 +6267,19 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     Expression<String>? id,
     Expression<String>? outletId,
     Expression<String>? userId,
+    Expression<String>? previousShiftId,
     Expression<int>? shiftNumber,
     Expression<double>? openingCash,
+    Expression<double>? expectedOpeningCash,
+    Expression<double>? openingDiscrepancy,
     Expression<double>? closingCash,
+    Expression<double>? retainedCash,
+    Expression<double>? depositedCash,
     Expression<double>? expectedCash,
     Expression<double>? totalSales,
     Expression<String>? status,
+    Expression<String>? openingNote,
+    Expression<String>? closingNote,
     Expression<DateTime>? openedAt,
     Expression<DateTime>? closedAt,
     Expression<bool>? isOffline,
@@ -6010,12 +6289,20 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
       if (id != null) 'id': id,
       if (outletId != null) 'outlet_id': outletId,
       if (userId != null) 'user_id': userId,
+      if (previousShiftId != null) 'previous_shift_id': previousShiftId,
       if (shiftNumber != null) 'shift_number': shiftNumber,
       if (openingCash != null) 'opening_cash': openingCash,
+      if (expectedOpeningCash != null)
+        'expected_opening_cash': expectedOpeningCash,
+      if (openingDiscrepancy != null) 'opening_discrepancy': openingDiscrepancy,
       if (closingCash != null) 'closing_cash': closingCash,
+      if (retainedCash != null) 'retained_cash': retainedCash,
+      if (depositedCash != null) 'deposited_cash': depositedCash,
       if (expectedCash != null) 'expected_cash': expectedCash,
       if (totalSales != null) 'total_sales': totalSales,
       if (status != null) 'status': status,
+      if (openingNote != null) 'opening_note': openingNote,
+      if (closingNote != null) 'closing_note': closingNote,
       if (openedAt != null) 'opened_at': openedAt,
       if (closedAt != null) 'closed_at': closedAt,
       if (isOffline != null) 'is_offline': isOffline,
@@ -6027,12 +6314,19 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     Value<String>? id,
     Value<String>? outletId,
     Value<String>? userId,
+    Value<String?>? previousShiftId,
     Value<int>? shiftNumber,
     Value<double>? openingCash,
+    Value<double?>? expectedOpeningCash,
+    Value<double>? openingDiscrepancy,
     Value<double?>? closingCash,
+    Value<double>? retainedCash,
+    Value<double>? depositedCash,
     Value<double?>? expectedCash,
     Value<double?>? totalSales,
     Value<String>? status,
+    Value<String?>? openingNote,
+    Value<String?>? closingNote,
     Value<DateTime>? openedAt,
     Value<DateTime?>? closedAt,
     Value<bool>? isOffline,
@@ -6042,12 +6336,19 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
       id: id ?? this.id,
       outletId: outletId ?? this.outletId,
       userId: userId ?? this.userId,
+      previousShiftId: previousShiftId ?? this.previousShiftId,
       shiftNumber: shiftNumber ?? this.shiftNumber,
       openingCash: openingCash ?? this.openingCash,
+      expectedOpeningCash: expectedOpeningCash ?? this.expectedOpeningCash,
+      openingDiscrepancy: openingDiscrepancy ?? this.openingDiscrepancy,
       closingCash: closingCash ?? this.closingCash,
+      retainedCash: retainedCash ?? this.retainedCash,
+      depositedCash: depositedCash ?? this.depositedCash,
       expectedCash: expectedCash ?? this.expectedCash,
       totalSales: totalSales ?? this.totalSales,
       status: status ?? this.status,
+      openingNote: openingNote ?? this.openingNote,
+      closingNote: closingNote ?? this.closingNote,
       openedAt: openedAt ?? this.openedAt,
       closedAt: closedAt ?? this.closedAt,
       isOffline: isOffline ?? this.isOffline,
@@ -6067,14 +6368,31 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     if (userId.present) {
       map['user_id'] = Variable<String>(userId.value);
     }
+    if (previousShiftId.present) {
+      map['previous_shift_id'] = Variable<String>(previousShiftId.value);
+    }
     if (shiftNumber.present) {
       map['shift_number'] = Variable<int>(shiftNumber.value);
     }
     if (openingCash.present) {
       map['opening_cash'] = Variable<double>(openingCash.value);
     }
+    if (expectedOpeningCash.present) {
+      map['expected_opening_cash'] = Variable<double>(
+        expectedOpeningCash.value,
+      );
+    }
+    if (openingDiscrepancy.present) {
+      map['opening_discrepancy'] = Variable<double>(openingDiscrepancy.value);
+    }
     if (closingCash.present) {
       map['closing_cash'] = Variable<double>(closingCash.value);
+    }
+    if (retainedCash.present) {
+      map['retained_cash'] = Variable<double>(retainedCash.value);
+    }
+    if (depositedCash.present) {
+      map['deposited_cash'] = Variable<double>(depositedCash.value);
     }
     if (expectedCash.present) {
       map['expected_cash'] = Variable<double>(expectedCash.value);
@@ -6084,6 +6402,12 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
+    }
+    if (openingNote.present) {
+      map['opening_note'] = Variable<String>(openingNote.value);
+    }
+    if (closingNote.present) {
+      map['closing_note'] = Variable<String>(closingNote.value);
     }
     if (openedAt.present) {
       map['opened_at'] = Variable<DateTime>(openedAt.value);
@@ -6106,12 +6430,19 @@ class ShiftsCompanion extends UpdateCompanion<Shift> {
           ..write('id: $id, ')
           ..write('outletId: $outletId, ')
           ..write('userId: $userId, ')
+          ..write('previousShiftId: $previousShiftId, ')
           ..write('shiftNumber: $shiftNumber, ')
           ..write('openingCash: $openingCash, ')
+          ..write('expectedOpeningCash: $expectedOpeningCash, ')
+          ..write('openingDiscrepancy: $openingDiscrepancy, ')
           ..write('closingCash: $closingCash, ')
+          ..write('retainedCash: $retainedCash, ')
+          ..write('depositedCash: $depositedCash, ')
           ..write('expectedCash: $expectedCash, ')
           ..write('totalSales: $totalSales, ')
           ..write('status: $status, ')
+          ..write('openingNote: $openingNote, ')
+          ..write('closingNote: $closingNote, ')
           ..write('openedAt: $openedAt, ')
           ..write('closedAt: $closedAt, ')
           ..write('isOffline: $isOffline, ')
@@ -8270,6 +8601,17 @@ class $TransactionItemsTable extends TransactionItems
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _metadataMeta = const VerificationMeta(
+    'metadata',
+  );
+  @override
+  late final GeneratedColumn<String> metadata = GeneratedColumn<String>(
+    'metadata',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -8299,6 +8641,7 @@ class $TransactionItemsTable extends TransactionItems
     promoName,
     subtotal,
     notes,
+    metadata,
     createdAt,
   ];
   @override
@@ -8436,6 +8779,12 @@ class $TransactionItemsTable extends TransactionItems
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('metadata')) {
+      context.handle(
+        _metadataMeta,
+        metadata.isAcceptableOrUnknown(data['metadata']!, _metadataMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -8511,6 +8860,10 @@ class $TransactionItemsTable extends TransactionItems
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      metadata: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metadata'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -8540,6 +8893,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
   final String? promoName;
   final double subtotal;
   final String? notes;
+  final String? metadata;
   final DateTime createdAt;
   const TransactionItem({
     required this.id,
@@ -8557,6 +8911,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
     this.promoName,
     required this.subtotal,
     this.notes,
+    this.metadata,
     required this.createdAt,
   });
   @override
@@ -8592,6 +8947,9 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
     map['subtotal'] = Variable<double>(subtotal);
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || metadata != null) {
+      map['metadata'] = Variable<String>(metadata);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -8630,6 +8988,9 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
+      metadata: metadata == null && nullToAbsent
+          ? const Value.absent()
+          : Value(metadata),
       createdAt: Value(createdAt),
     );
   }
@@ -8657,6 +9018,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
       promoName: serializer.fromJson<String?>(json['promoName']),
       subtotal: serializer.fromJson<double>(json['subtotal']),
       notes: serializer.fromJson<String?>(json['notes']),
+      metadata: serializer.fromJson<String?>(json['metadata']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -8679,6 +9041,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
       'promoName': serializer.toJson<String?>(promoName),
       'subtotal': serializer.toJson<double>(subtotal),
       'notes': serializer.toJson<String?>(notes),
+      'metadata': serializer.toJson<String?>(metadata),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -8699,6 +9062,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
     Value<String?> promoName = const Value.absent(),
     double? subtotal,
     Value<String?> notes = const Value.absent(),
+    Value<String?> metadata = const Value.absent(),
     DateTime? createdAt,
   }) => TransactionItem(
     id: id ?? this.id,
@@ -8724,6 +9088,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
     promoName: promoName.present ? promoName.value : this.promoName,
     subtotal: subtotal ?? this.subtotal,
     notes: notes.present ? notes.value : this.notes,
+    metadata: metadata.present ? metadata.value : this.metadata,
     createdAt: createdAt ?? this.createdAt,
   );
   TransactionItem copyWithCompanion(TransactionItemsCompanion data) {
@@ -8759,6 +9124,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
       promoName: data.promoName.present ? data.promoName.value : this.promoName,
       subtotal: data.subtotal.present ? data.subtotal.value : this.subtotal,
       notes: data.notes.present ? data.notes.value : this.notes,
+      metadata: data.metadata.present ? data.metadata.value : this.metadata,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -8781,6 +9147,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
           ..write('promoName: $promoName, ')
           ..write('subtotal: $subtotal, ')
           ..write('notes: $notes, ')
+          ..write('metadata: $metadata, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -8803,6 +9170,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
     promoName,
     subtotal,
     notes,
+    metadata,
     createdAt,
   );
   @override
@@ -8824,6 +9192,7 @@ class TransactionItem extends DataClass implements Insertable<TransactionItem> {
           other.promoName == this.promoName &&
           other.subtotal == this.subtotal &&
           other.notes == this.notes &&
+          other.metadata == this.metadata &&
           other.createdAt == this.createdAt);
 }
 
@@ -8843,6 +9212,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
   final Value<String?> promoName;
   final Value<double> subtotal;
   final Value<String?> notes;
+  final Value<String?> metadata;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const TransactionItemsCompanion({
@@ -8861,6 +9231,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
     this.promoName = const Value.absent(),
     this.subtotal = const Value.absent(),
     this.notes = const Value.absent(),
+    this.metadata = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -8880,6 +9251,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
     this.promoName = const Value.absent(),
     required double subtotal,
     this.notes = const Value.absent(),
+    this.metadata = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -8904,6 +9276,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
     Expression<String>? promoName,
     Expression<double>? subtotal,
     Expression<String>? notes,
+    Expression<String>? metadata,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -8924,6 +9297,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
       if (promoName != null) 'promo_name': promoName,
       if (subtotal != null) 'subtotal': subtotal,
       if (notes != null) 'notes': notes,
+      if (metadata != null) 'metadata': metadata,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -8945,6 +9319,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
     Value<String?>? promoName,
     Value<double>? subtotal,
     Value<String?>? notes,
+    Value<String?>? metadata,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -8964,6 +9339,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
       promoName: promoName ?? this.promoName,
       subtotal: subtotal ?? this.subtotal,
       notes: notes ?? this.notes,
+      metadata: metadata ?? this.metadata,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -9019,6 +9395,9 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (metadata.present) {
+      map['metadata'] = Variable<String>(metadata.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -9046,6 +9425,7 @@ class TransactionItemsCompanion extends UpdateCompanion<TransactionItem> {
           ..write('promoName: $promoName, ')
           ..write('subtotal: $subtotal, ')
           ..write('notes: $notes, ')
+          ..write('metadata: $metadata, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -15007,7 +15387,6 @@ typedef $$ProductItemsTableCreateCompanionBuilder =
       Value<String?> barcode,
       Value<bool> trackInventory,
       Value<bool> isActive,
-      Value<bool> sellable,
       Value<String> unit,
       Value<int> rowid,
     });
@@ -15021,7 +15400,6 @@ typedef $$ProductItemsTableUpdateCompanionBuilder =
       Value<String?> barcode,
       Value<bool> trackInventory,
       Value<bool> isActive,
-      Value<bool> sellable,
       Value<String> unit,
       Value<int> rowid,
     });
@@ -15152,11 +15530,6 @@ class $$ProductItemsTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get sellable => $composableBuilder(
-    column: $table.sellable,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15312,11 +15685,6 @@ class $$ProductItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<bool> get sellable => $composableBuilder(
-    column: $table.sellable,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<String> get unit => $composableBuilder(
     column: $table.unit,
     builder: (column) => ColumnOrderings(column),
@@ -15379,9 +15747,6 @@ class $$ProductItemsTableAnnotationComposer
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
-
-  GeneratedColumn<bool> get sellable =>
-      $composableBuilder(column: $table.sellable, builder: (column) => column);
 
   GeneratedColumn<String> get unit =>
       $composableBuilder(column: $table.unit, builder: (column) => column);
@@ -15530,7 +15895,6 @@ class $$ProductItemsTableTableManager
                 Value<String?> barcode = const Value.absent(),
                 Value<bool> trackInventory = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
-                Value<bool> sellable = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductItemsCompanion(
@@ -15542,7 +15906,6 @@ class $$ProductItemsTableTableManager
                 barcode: barcode,
                 trackInventory: trackInventory,
                 isActive: isActive,
-                sellable: sellable,
                 unit: unit,
                 rowid: rowid,
               ),
@@ -15556,7 +15919,6 @@ class $$ProductItemsTableTableManager
                 Value<String?> barcode = const Value.absent(),
                 Value<bool> trackInventory = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
-                Value<bool> sellable = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProductItemsCompanion.insert(
@@ -15568,7 +15930,6 @@ class $$ProductItemsTableTableManager
                 barcode: barcode,
                 trackInventory: trackInventory,
                 isActive: isActive,
-                sellable: sellable,
                 unit: unit,
                 rowid: rowid,
               ),
@@ -19324,12 +19685,19 @@ typedef $$ShiftsTableCreateCompanionBuilder =
       required String id,
       required String outletId,
       required String userId,
+      Value<String?> previousShiftId,
       required int shiftNumber,
       required double openingCash,
+      Value<double?> expectedOpeningCash,
+      Value<double> openingDiscrepancy,
       Value<double?> closingCash,
+      Value<double> retainedCash,
+      Value<double> depositedCash,
       Value<double?> expectedCash,
       Value<double?> totalSales,
       required String status,
+      Value<String?> openingNote,
+      Value<String?> closingNote,
       Value<DateTime> openedAt,
       Value<DateTime?> closedAt,
       Value<bool> isOffline,
@@ -19340,12 +19708,19 @@ typedef $$ShiftsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> outletId,
       Value<String> userId,
+      Value<String?> previousShiftId,
       Value<int> shiftNumber,
       Value<double> openingCash,
+      Value<double?> expectedOpeningCash,
+      Value<double> openingDiscrepancy,
       Value<double?> closingCash,
+      Value<double> retainedCash,
+      Value<double> depositedCash,
       Value<double?> expectedCash,
       Value<double?> totalSales,
       Value<String> status,
+      Value<String?> openingNote,
+      Value<String?> closingNote,
       Value<DateTime> openedAt,
       Value<DateTime?> closedAt,
       Value<bool> isOffline,
@@ -19417,6 +19792,11 @@ class $$ShiftsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get previousShiftId => $composableBuilder(
+    column: $table.previousShiftId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get shiftNumber => $composableBuilder(
     column: $table.shiftNumber,
     builder: (column) => ColumnFilters(column),
@@ -19427,8 +19807,28 @@ class $$ShiftsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get expectedOpeningCash => $composableBuilder(
+    column: $table.expectedOpeningCash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get openingDiscrepancy => $composableBuilder(
+    column: $table.openingDiscrepancy,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get closingCash => $composableBuilder(
     column: $table.closingCash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get retainedCash => $composableBuilder(
+    column: $table.retainedCash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get depositedCash => $composableBuilder(
+    column: $table.depositedCash,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19444,6 +19844,16 @@ class $$ShiftsTableFilterComposer
 
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get openingNote => $composableBuilder(
+    column: $table.openingNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get closingNote => $composableBuilder(
+    column: $table.closingNote,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19537,6 +19947,11 @@ class $$ShiftsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get previousShiftId => $composableBuilder(
+    column: $table.previousShiftId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get shiftNumber => $composableBuilder(
     column: $table.shiftNumber,
     builder: (column) => ColumnOrderings(column),
@@ -19547,8 +19962,28 @@ class $$ShiftsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get expectedOpeningCash => $composableBuilder(
+    column: $table.expectedOpeningCash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get openingDiscrepancy => $composableBuilder(
+    column: $table.openingDiscrepancy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get closingCash => $composableBuilder(
     column: $table.closingCash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get retainedCash => $composableBuilder(
+    column: $table.retainedCash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get depositedCash => $composableBuilder(
+    column: $table.depositedCash,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -19564,6 +19999,16 @@ class $$ShiftsTableOrderingComposer
 
   ColumnOrderings<String> get status => $composableBuilder(
     column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get openingNote => $composableBuilder(
+    column: $table.openingNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get closingNote => $composableBuilder(
+    column: $table.closingNote,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -19601,6 +20046,11 @@ class $$ShiftsTableAnnotationComposer
   GeneratedColumn<String> get userId =>
       $composableBuilder(column: $table.userId, builder: (column) => column);
 
+  GeneratedColumn<String> get previousShiftId => $composableBuilder(
+    column: $table.previousShiftId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get shiftNumber => $composableBuilder(
     column: $table.shiftNumber,
     builder: (column) => column,
@@ -19611,8 +20061,28 @@ class $$ShiftsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get expectedOpeningCash => $composableBuilder(
+    column: $table.expectedOpeningCash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get openingDiscrepancy => $composableBuilder(
+    column: $table.openingDiscrepancy,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get closingCash => $composableBuilder(
     column: $table.closingCash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get retainedCash => $composableBuilder(
+    column: $table.retainedCash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get depositedCash => $composableBuilder(
+    column: $table.depositedCash,
     builder: (column) => column,
   );
 
@@ -19628,6 +20098,16 @@ class $$ShiftsTableAnnotationComposer
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get openingNote => $composableBuilder(
+    column: $table.openingNote,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get closingNote => $composableBuilder(
+    column: $table.closingNote,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get openedAt =>
       $composableBuilder(column: $table.openedAt, builder: (column) => column);
@@ -19723,12 +20203,19 @@ class $$ShiftsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> outletId = const Value.absent(),
                 Value<String> userId = const Value.absent(),
+                Value<String?> previousShiftId = const Value.absent(),
                 Value<int> shiftNumber = const Value.absent(),
                 Value<double> openingCash = const Value.absent(),
+                Value<double?> expectedOpeningCash = const Value.absent(),
+                Value<double> openingDiscrepancy = const Value.absent(),
                 Value<double?> closingCash = const Value.absent(),
+                Value<double> retainedCash = const Value.absent(),
+                Value<double> depositedCash = const Value.absent(),
                 Value<double?> expectedCash = const Value.absent(),
                 Value<double?> totalSales = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<String?> openingNote = const Value.absent(),
+                Value<String?> closingNote = const Value.absent(),
                 Value<DateTime> openedAt = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
                 Value<bool> isOffline = const Value.absent(),
@@ -19737,12 +20224,19 @@ class $$ShiftsTableTableManager
                 id: id,
                 outletId: outletId,
                 userId: userId,
+                previousShiftId: previousShiftId,
                 shiftNumber: shiftNumber,
                 openingCash: openingCash,
+                expectedOpeningCash: expectedOpeningCash,
+                openingDiscrepancy: openingDiscrepancy,
                 closingCash: closingCash,
+                retainedCash: retainedCash,
+                depositedCash: depositedCash,
                 expectedCash: expectedCash,
                 totalSales: totalSales,
                 status: status,
+                openingNote: openingNote,
+                closingNote: closingNote,
                 openedAt: openedAt,
                 closedAt: closedAt,
                 isOffline: isOffline,
@@ -19753,12 +20247,19 @@ class $$ShiftsTableTableManager
                 required String id,
                 required String outletId,
                 required String userId,
+                Value<String?> previousShiftId = const Value.absent(),
                 required int shiftNumber,
                 required double openingCash,
+                Value<double?> expectedOpeningCash = const Value.absent(),
+                Value<double> openingDiscrepancy = const Value.absent(),
                 Value<double?> closingCash = const Value.absent(),
+                Value<double> retainedCash = const Value.absent(),
+                Value<double> depositedCash = const Value.absent(),
                 Value<double?> expectedCash = const Value.absent(),
                 Value<double?> totalSales = const Value.absent(),
                 required String status,
+                Value<String?> openingNote = const Value.absent(),
+                Value<String?> closingNote = const Value.absent(),
                 Value<DateTime> openedAt = const Value.absent(),
                 Value<DateTime?> closedAt = const Value.absent(),
                 Value<bool> isOffline = const Value.absent(),
@@ -19767,12 +20268,19 @@ class $$ShiftsTableTableManager
                 id: id,
                 outletId: outletId,
                 userId: userId,
+                previousShiftId: previousShiftId,
                 shiftNumber: shiftNumber,
                 openingCash: openingCash,
+                expectedOpeningCash: expectedOpeningCash,
+                openingDiscrepancy: openingDiscrepancy,
                 closingCash: closingCash,
+                retainedCash: retainedCash,
+                depositedCash: depositedCash,
                 expectedCash: expectedCash,
                 totalSales: totalSales,
                 status: status,
+                openingNote: openingNote,
+                closingNote: closingNote,
                 openedAt: openedAt,
                 closedAt: closedAt,
                 isOffline: isOffline,
@@ -21316,6 +21824,7 @@ typedef $$TransactionItemsTableCreateCompanionBuilder =
       Value<String?> promoName,
       required double subtotal,
       Value<String?> notes,
+      Value<String?> metadata,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -21336,6 +21845,7 @@ typedef $$TransactionItemsTableUpdateCompanionBuilder =
       Value<String?> promoName,
       Value<double> subtotal,
       Value<String?> notes,
+      Value<String?> metadata,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -21477,6 +21987,11 @@ class $$TransactionItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get metadata => $composableBuilder(
+    column: $table.metadata,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
@@ -21612,6 +22127,11 @@ class $$TransactionItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get metadata => $composableBuilder(
+    column: $table.metadata,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -21705,6 +22225,9 @@ class $$TransactionItemsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get metadata =>
+      $composableBuilder(column: $table.metadata, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -21808,6 +22331,7 @@ class $$TransactionItemsTableTableManager
                 Value<String?> promoName = const Value.absent(),
                 Value<double> subtotal = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String?> metadata = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TransactionItemsCompanion(
@@ -21826,6 +22350,7 @@ class $$TransactionItemsTableTableManager
                 promoName: promoName,
                 subtotal: subtotal,
                 notes: notes,
+                metadata: metadata,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -21846,6 +22371,7 @@ class $$TransactionItemsTableTableManager
                 Value<String?> promoName = const Value.absent(),
                 required double subtotal,
                 Value<String?> notes = const Value.absent(),
+                Value<String?> metadata = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TransactionItemsCompanion.insert(
@@ -21864,6 +22390,7 @@ class $$TransactionItemsTableTableManager
                 promoName: promoName,
                 subtotal: subtotal,
                 notes: notes,
+                metadata: metadata,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

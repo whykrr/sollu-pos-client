@@ -51,7 +51,9 @@ class PosRepository {
 
   PosRepository(this._database);
 
-  Stream<List<PosItem>> watchVariantModeItems() {
+  /// Mengambil kueri katalog produk kasir POS.
+  /// Secara ketat memfilter: p.is_available = 1 AND pi.is_active = 1.
+  Selectable<PosItem> getCatalogProducts([String? outletId]) {
     return _database
         .customSelect(
           '''
@@ -64,7 +66,6 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        pi.sellable as item_sellable,
         COALESCE(i.stock, 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
@@ -99,7 +100,7 @@ class PosRepository {
       LEFT JOIN product_prices pp_item ON pp_item.product_item_id = pi.id
       LEFT JOIN product_prices pp_inv ON pp_inv.inventory_item_id = i.id
       LEFT JOIN product_prices pp_prod ON pp_prod.product_id = p.id AND pp_prod.product_item_id IS NULL AND pp_prod.inventory_item_id IS NULL
-      WHERE p.is_available = 1 AND pi.is_active = 1 AND pi.sellable = 1
+      WHERE p.is_available = 1 AND pi.is_active = 1
       ORDER BY pi.name COLLATE NOCASE ASC
       ''',
           readsFrom: {
@@ -111,81 +112,82 @@ class PosRepository {
             _database.productPrices,
           },
         )
-        .watch()
-        .map((rows) {
-          return rows.map((row) {
-            final id = row.read<String>('id');
-            final productId = row.read<String>('product_id');
-            final name = row.read<String>('name');
-            final variantCombination = row.read<String?>('variant_combination');
-            final sku = row.read<String?>('sku');
-            final barcode = row.read<String?>('barcode');
-            final trackInventory = row.read<bool>('track_inventory');
-            final isItemActive = row.read<bool>('item_is_active');
-            final isProductAvailable = row.read<bool>('product_is_available');
-            final stock = row.read<double>('stock');
-            final unit = row.read<String>('unit');
-            final categoryId = row.read<String?>('category_id');
-            final productType = row.read<String>('product_type');
-            final variantCount = row.read<int>('variant_count');
-            final modifierCount = row.read<int>('modifier_count');
-            final itemPrice = row.read<double>('item_price');
-            final inventoryId = row.read<String?>('inventory_id');
-            final hasVariants = row.read<bool?>('product_has_variants') ?? (variantCount > 0);
-            final hasModifiers = row.read<bool?>('product_has_modifiers') ?? (modifierCount > 0);
-            final hasRecipe = row.read<bool?>('product_has_recipe') ?? false;
+        .map((row) {
+          final id = row.read<String>('id');
+          final productId = row.read<String>('product_id');
+          final name = row.read<String>('name');
+          final variantCombination = row.read<String?>('variant_combination');
+          final sku = row.read<String?>('sku');
+          final barcode = row.read<String?>('barcode');
+          final trackInventory = row.read<bool>('track_inventory');
+          final isItemActive = row.read<bool>('item_is_active');
+          final isProductAvailable = row.read<bool>('product_is_available');
+          final stock = row.read<double>('stock');
+          final unit = row.read<String>('unit');
+          final categoryId = row.read<String?>('category_id');
+          final productType = row.read<String>('product_type');
+          final variantCount = row.read<int>('variant_count');
+          final modifierCount = row.read<int>('modifier_count');
+          final itemPrice = row.read<double>('item_price');
+          final inventoryId = row.read<String?>('inventory_id');
+          final hasVariants = row.read<bool?>('product_has_variants') ?? (variantCount > 0);
+          final hasModifiers = row.read<bool?>('product_has_modifiers') ?? (modifierCount > 0);
+          final hasRecipe = row.read<bool?>('product_has_recipe') ?? false;
 
-            final effectiveActive = isItemActive && isProductAvailable;
+          final effectiveActive = isItemActive && isProductAvailable;
 
-            return PosItem(
-              id: id,
+          return PosItem(
+            id: id,
+            name: name,
+            categoryId: categoryId,
+            price: itemPrice,
+            stock: stock,
+            unit: unit,
+            productType: productType,
+            isActive: effectiveActive,
+            hasVariants: hasVariants,
+            hasModifiers: hasModifiers,
+            isProductMode: false,
+            productItemId: id,
+            variantCombination: variantCombination,
+            sku: sku,
+            barcode: barcode,
+            trackInventory: trackInventory,
+            inventory: inventoryId != null
+                ? Inventory(
+                    id: inventoryId,
+                    productId: productId,
+                    productItemId: id,
+                    name: name,
+                    sku: sku,
+                    barcode: barcode,
+                    trackInventory: trackInventory,
+                    isActive: effectiveActive,
+                    stock: stock,
+                    unit: unit,
+                  )
+                : null,
+            product: Product(
+              id: productId,
               name: name,
               categoryId: categoryId,
-              price: itemPrice,
-              stock: stock,
-              unit: unit,
-              productType: productType,
-              isActive: effectiveActive,
-              hasVariants: hasVariants,
-              hasModifiers: hasModifiers,
-              isProductMode: false,
-              productItemId: id,
-              variantCombination: variantCombination,
               sku: sku,
               barcode: barcode,
+              price: itemPrice,
+              isAvailable: isProductAvailable,
+              productType: productType,
+              unit: unit,
+              hasVariants: hasVariants,
+              hasModifiers: hasModifiers,
+              hasRecipe: hasRecipe,
               trackInventory: trackInventory,
-              inventory: inventoryId != null
-                  ? Inventory(
-                      id: inventoryId,
-                      productId: productId,
-                      productItemId: id,
-                      name: name,
-                      sku: sku,
-                      barcode: barcode,
-                      trackInventory: trackInventory,
-                      isActive: effectiveActive,
-                      stock: stock,
-                      unit: unit,
-                    )
-                  : null,
-              product: Product(
-                id: productId,
-                name: name,
-                categoryId: categoryId,
-                sku: sku,
-                barcode: barcode,
-                price: itemPrice,
-                isAvailable: isProductAvailable,
-                productType: productType,
-                unit: unit,
-                hasVariants: hasVariants,
-                hasModifiers: hasModifiers,
-                hasRecipe: hasRecipe,
-                trackInventory: trackInventory,
-              ),
-            );
-          }).toList();
+            ),
+          );
         });
+  }
+
+  Stream<List<PosItem>> watchVariantModeItems() {
+    return getCatalogProducts().watch();
   }
 
   Stream<List<PosItem>> watchProductModeItems() {
@@ -326,7 +328,6 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        pi.sellable as item_sellable,
         COALESCE(i.stock, 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
@@ -351,7 +352,7 @@ class PosRepository {
       LEFT JOIN inventories i ON i.product_item_id = pi.id OR (i.product_id = p.id AND pi.variant_combination IS NULL)
       WHERE p.category_id IN (
         SELECT id FROM product_categories WHERE id = ? OR parent_id = ?
-      ) AND p.is_available = 1 AND pi.is_active = 1 AND pi.sellable = 1
+      ) AND p.is_available = 1 AND pi.is_active = 1
       ORDER BY pi.name COLLATE NOCASE ASC
       ''',
           variables: [
@@ -464,7 +465,6 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        pi.sellable as item_sellable,
         COALESCE(i.stock, 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
@@ -497,7 +497,7 @@ class PosRepository {
         p.sku = ? OR
         pi.name LIKE ? OR
         pi.variant_combination LIKE ?
-      ) AND pi.is_active = 1 AND pi.sellable = 1 AND p.is_available = 1
+      ) AND pi.is_active = 1 AND p.is_available = 1
       ORDER BY 
         CASE 
           WHEN pi.barcode = ? THEN 1
@@ -632,7 +632,6 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        pi.sellable as item_sellable,
         COALESCE(i.stock, 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
@@ -666,7 +665,7 @@ class PosRepository {
         pi.name LIKE ? OR
         p.name LIKE ? OR
         pi.variant_combination LIKE ?
-      ) AND pi.is_active = 1 AND pi.sellable = 1 AND p.is_available = 1
+      ) AND pi.is_active = 1 AND p.is_available = 1
       ORDER BY 
         CASE 
           WHEN pi.barcode = ? THEN 1
@@ -832,7 +831,6 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        pi.sellable as item_sellable,
         COALESCE(i.stock, 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
@@ -977,7 +975,8 @@ class PosRepository {
         await findProductItemIdForVariants(productId, [variantGroupOptionId]);
     if (pItemId != null) {
       final inv = await (_database.select(_database.inventories)
-            ..where((i) => i.productItemId.equals(pItemId)))
+            ..where((i) => i.productItemId.equals(pItemId))
+            ..limit(1))
           .getSingleOrNull();
       if (inv != null) return inv.id;
     }
@@ -1004,7 +1003,10 @@ class PosRepository {
   Future<String?> findStandaloneInventoryItemId(String productId) async {
     final inv = await (_database.select(
       _database.inventories,
-    )..where((i) => i.productId.equals(productId))).getSingleOrNull();
+    )
+      ..where((i) => i.productId.equals(productId))
+      ..limit(1))
+        .getSingleOrNull();
     return inv?.id;
   }
 
@@ -1047,7 +1049,8 @@ class PosRepository {
             final inv = await (_database.select(_database.inventories)
                   ..where(
                     (i) => i.productItemId.equals(item.productItemId.toString()),
-                  ))
+                  )
+                  ..limit(1))
                 .getSingleOrNull();
             resolvedInvId = inv?.id;
           }

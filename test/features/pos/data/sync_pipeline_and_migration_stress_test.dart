@@ -282,7 +282,6 @@ void main() {
               barcode: const Value('BC-TP'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -491,7 +490,6 @@ void main() {
               productId: 'prod-to-del',
               name: 'Item Hapus 1',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.variantGroups).insert(
@@ -588,8 +586,8 @@ void main() {
 
   group('Drift Migration v9 to v11 Schema Integrity Test', () {
     test('Migration adds ProductItems, ProductItemVariantGroupOptions and new columns', () async {
-      // Verify schema version is 12 (incremented for payment methods refactor)
-      expect(db.schemaVersion, 12);
+      // Verify schema version is 15 (shift reconciliation columns)
+      expect(db.schemaVersion, 15);
 
       // Verify we can insert into product_items table
       await db.into(db.products).insert(
@@ -615,7 +613,6 @@ void main() {
               barcode: const Value('BC-MIG-1'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
               unit: const Value('Cup'),
             ),
           );
@@ -703,6 +700,16 @@ void main() {
           modifier_group_id TEXT NOT NULL
         );
       ''');
+      raw.execute('''
+        CREATE TABLE shifts (
+          id TEXT NOT NULL PRIMARY KEY,
+          outlet_id TEXT NOT NULL,
+          employee_id TEXT NOT NULL,
+          opening_cash REAL NOT NULL DEFAULT 0.0,
+          status TEXT NOT NULL DEFAULT 'open',
+          opened_at INTEGER NOT NULL
+        );
+      ''');
       raw.execute("INSERT INTO products (id, name, price) VALUES ('p-old', 'Old Product', 5000.0);");
 
       final appDb = AppDatabase.forTesting(NativeDatabase.opened(raw));
@@ -723,9 +730,73 @@ void main() {
       final newItem = await (appDb.select(appDb.productItems)..where((t) => t.id.equals('pi-new'))).getSingle();
       expect(newItem.name, 'Old Product Default Item');
 
-      // Verify user_version is now 12 (latest database schemaVersion)
+      // Verify user_version is now 15 (latest database schemaVersion)
       final versionResult = await appDb.customSelect('PRAGMA user_version;').getSingle();
-      expect(versionResult.read<int>('user_version'), 12);
+      expect(versionResult.read<int>('user_version'), 15);
+
+      await appDb.close();
+    });
+
+    test('Simulated v13 to v14 onUpgrade drops sellable column from product_items while preserving data', () async {
+      final raw = raw_sqlite.sqlite3.openInMemory();
+      raw.execute('PRAGMA user_version = 13;');
+      raw.execute('''
+        CREATE TABLE products (
+          id TEXT NOT NULL PRIMARY KEY,
+          name TEXT NOT NULL,
+          category_id TEXT,
+          sku TEXT,
+          barcode TEXT,
+          price REAL NOT NULL DEFAULT 0.0,
+          is_available INTEGER NOT NULL DEFAULT 1,
+          product_type TEXT NOT NULL DEFAULT 'basic',
+          unit TEXT NOT NULL DEFAULT 'Pcs',
+          has_variants INTEGER NOT NULL DEFAULT 0,
+          has_modifiers INTEGER NOT NULL DEFAULT 0,
+          has_recipe INTEGER NOT NULL DEFAULT 0,
+          track_inventory INTEGER NOT NULL DEFAULT 0
+        );
+      ''');
+      raw.execute('''
+        CREATE TABLE product_items (
+          id TEXT NOT NULL PRIMARY KEY,
+          product_id TEXT NOT NULL REFERENCES products(id),
+          name TEXT NOT NULL,
+          variant_combination TEXT,
+          sku TEXT,
+          barcode TEXT,
+          track_inventory INTEGER NOT NULL DEFAULT 0,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          sellable INTEGER NOT NULL DEFAULT 1,
+          unit TEXT NOT NULL DEFAULT 'Pcs'
+        );
+      ''');
+      raw.execute('''
+        CREATE TABLE shifts (
+          id TEXT NOT NULL PRIMARY KEY,
+          outlet_id TEXT NOT NULL,
+          employee_id TEXT NOT NULL,
+          opening_cash REAL NOT NULL DEFAULT 0.0,
+          status TEXT NOT NULL DEFAULT 'open',
+          opened_at INTEGER NOT NULL
+        );
+      ''');
+      raw.execute("INSERT INTO products (id, name, price) VALUES ('p-v13', 'Produk v13', 12000.0);");
+      raw.execute("INSERT INTO product_items (id, product_id, name, sku, is_active, sellable) VALUES ('pi-v13', 'p-v13', 'Produk v13 Item', 'SKU-V13', 1, 0);");
+
+      final appDb = AppDatabase.forTesting(NativeDatabase.opened(raw));
+
+      final migratedItem = await (appDb.select(appDb.productItems)..where((t) => t.id.equals('pi-v13'))).getSingle();
+      expect(migratedItem.name, 'Produk v13 Item');
+      expect(migratedItem.sku, 'SKU-V13');
+      expect(migratedItem.isActive, true);
+
+      final tableInfo = await appDb.customSelect("PRAGMA table_info('product_items')").get();
+      final columnNames = tableInfo.map((r) => r.read<String>('name')).toList();
+      expect(columnNames, isNot(contains('sellable')));
+
+      final versionResult = await appDb.customSelect('PRAGMA user_version;').getSingle();
+      expect(versionResult.read<int>('user_version'), 15);
 
       await appDb.close();
     });

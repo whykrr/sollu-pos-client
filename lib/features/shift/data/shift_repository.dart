@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/services/outlet_settings_service.dart';
 
 class ShiftSummary {
   final double openingCash;
@@ -29,9 +30,22 @@ class ShiftSummary {
 class ShiftRepository {
   final DioClient _dioClient;
   final AppDatabase _database;
+  final OutletSettingsService? _outletSettingsService;
   final Uuid _uuid = const Uuid();
 
-  ShiftRepository(this._dioClient, this._database);
+  ShiftRepository(
+    this._dioClient,
+    this._database, [
+    this._outletSettingsService,
+  ]);
+
+  String _resolveOutletId(String? outletId) {
+    if (outletId != null && outletId.isNotEmpty && outletId != 'default-outlet') {
+      return outletId;
+    }
+    return _outletSettingsService?.getOutletProfile()?['id']?.toString() ??
+        'default-outlet';
+  }
 
   /// Memantau shift yang sedang aktif secara real-time
   Stream<Shift?> watchActiveShift() {
@@ -57,22 +71,69 @@ class ShiftRepository {
         .getSingleOrNull();
   }
 
+  /// Mendapatkan shift terakhir yang sudah ditutup (untuk carry-over modal awal)
+  Future<Shift?> getLastClosedShift({String? outletId}) async {
+    final query = _database.select(_database.shifts)
+      ..where((tbl) => tbl.status.equals('closed'));
+    if (outletId != null &&
+        outletId.isNotEmpty &&
+        outletId != 'default-outlet') {
+      query.where((tbl) => tbl.outletId.equals(outletId));
+    }
+    query
+      ..orderBy([
+        (tbl) =>
+            OrderingTerm(expression: tbl.closedAt, mode: OrderingMode.desc),
+        (tbl) =>
+            OrderingTerm(expression: tbl.openedAt, mode: OrderingMode.desc),
+      ])
+      ..limit(1);
+
+    final match = await query.getSingleOrNull();
+    if (match != null || outletId == null || outletId == 'default-outlet') {
+      return match;
+    }
+
+    // Fallback ke closed shift terbaru di perangkat jika sebelumnya memakai 'default-outlet'
+    return await (_database.select(_database.shifts)
+          ..where((tbl) => tbl.status.equals('closed'))
+          ..orderBy([
+            (tbl) =>
+                OrderingTerm(expression: tbl.closedAt, mode: OrderingMode.desc),
+            (tbl) =>
+                OrderingTerm(expression: tbl.openedAt, mode: OrderingMode.desc),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
   /// Membuka shift baru secara offline-first dan sinkron ke backend jika online
   Future<Shift> openShift({
     required double openingCash,
     required String userId,
-    String outletId = 'default-outlet',
+    String? outletId,
     int shiftNumber = 1,
+    String? previousShiftId,
+    double? expectedOpeningCash,
+    String? openingNote,
   }) async {
     final shiftId = _uuid.v4();
     final now = DateTime.now();
+    final resolvedOutletId = _resolveOutletId(outletId);
+    final double openingDiscrepancy = expectedOpeningCash != null
+        ? (openingCash - expectedOpeningCash)
+        : 0.0;
 
     final companion = ShiftsCompanion.insert(
       id: shiftId,
-      outletId: outletId,
+      outletId: resolvedOutletId,
       userId: userId,
+      previousShiftId: Value(previousShiftId),
       shiftNumber: shiftNumber,
       openingCash: openingCash,
+      expectedOpeningCash: Value(expectedOpeningCash),
+      openingDiscrepancy: Value(openingDiscrepancy),
+      openingNote: Value(openingNote),
       status: 'open',
       openedAt: Value(now),
       isOffline: const Value(true),
@@ -88,13 +149,37 @@ class ShiftRepository {
           'shift_id': shiftId,
           'user_id': userId,
           'opening_cash': openingCash,
+          'previous_shift_id': ?previousShiftId,
+          'expected_opening_cash': ?expectedOpeningCash,
+          if (openingNote != null && openingNote.trim().isNotEmpty)
+            'opening_note': openingNote.trim(),
           'opened_at': now.toIso8601String(),
         },
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
-        await (_database.update(_database.shifts)
-              ..where((t) => t.id.equals(shiftId)))
-            .write(const ShiftsCompanion(isOffline: Value(false)));
+        final dynamic responseData = response.data is Map
+            ? response.data['data']
+            : null;
+        final String? serverId = responseData is Map
+            ? responseData['id']?.toString()
+            : null;
+
+        if (serverId != null &&
+            serverId.isNotEmpty &&
+            serverId != shiftId) {
+          await (_database.update(_database.shifts)
+                ..where((t) => t.id.equals(shiftId)))
+              .write(
+                ShiftsCompanion(
+                  id: Value(serverId),
+                  isOffline: const Value(false),
+                ),
+              );
+        } else {
+          await (_database.update(_database.shifts)
+                ..where((t) => t.id.equals(shiftId)))
+              .write(const ShiftsCompanion(isOffline: Value(false)));
+        }
       }
     } catch (_) {
       // Abaikan error jaringan agar shift offline tetap berjalan mulus
@@ -190,14 +275,28 @@ class ShiftRepository {
     );
   }
 
-  /// Menutup shift kasir secara offline-first
+  /// Menutup shift kasir secara offline-first beserta alokasi kas ditahan & disetor
   Future<void> closeShift({
     required String shiftId,
     required double closingCash,
     required double expectedCash,
     required double totalSales,
+    double retainedCash = 0.0,
+    double? depositedCash,
+    String? closingNote,
   }) async {
     final now = DateTime.now();
+    final double clampedRetained = retainedCash.clamp(0.0, closingCash);
+    final double resolvedDeposited =
+        (depositedCash ?? (closingCash - clampedRetained)).clamp(0.0, closingCash);
+    final String? normalizedNote =
+        (closingNote != null && closingNote.trim().isNotEmpty)
+            ? closingNote.trim()
+            : null;
+
+    final localShift = await (_database.select(
+      _database.shifts,
+    )..where((t) => t.id.equals(shiftId))).getSingleOrNull();
 
     await (_database.update(
       _database.shifts,
@@ -205,8 +304,11 @@ class ShiftRepository {
       ShiftsCompanion(
         status: const Value('closed'),
         closingCash: Value(closingCash),
+        retainedCash: Value(clampedRetained),
+        depositedCash: Value(resolvedDeposited),
         expectedCash: Value(expectedCash),
         totalSales: Value(totalSales),
+        closingNote: Value(normalizedNote),
         closedAt: Value(now),
         isOffline: const Value(true),
       ),
@@ -218,16 +320,49 @@ class ShiftRepository {
         ApiEndpoints.shiftsClose,
         data: {
           'shift_id': shiftId,
+          if (localShift != null) 'user_id': localShift.userId,
+          if (localShift != null) 'opening_cash': localShift.openingCash,
+          if (localShift != null)
+            'opened_at': localShift.openedAt.toIso8601String(),
+          if (localShift?.previousShiftId != null)
+            'previous_shift_id': localShift!.previousShiftId,
+          if (localShift?.expectedOpeningCash != null)
+            'expected_opening_cash': localShift!.expectedOpeningCash,
+          if (localShift?.openingNote != null)
+            'opening_note': localShift!.openingNote,
           'closing_cash': closingCash,
+          'retained_cash': clampedRetained,
+          'deposited_cash': resolvedDeposited,
           'expected_cash': expectedCash,
           'total_sales': totalSales,
+          'closing_note': ?normalizedNote,
           'closed_at': now.toIso8601String(),
         },
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
-        await (_database.update(_database.shifts)
-              ..where((t) => t.id.equals(shiftId)))
-            .write(const ShiftsCompanion(isOffline: Value(false)));
+        final dynamic responseData = response.data is Map
+            ? response.data['data']
+            : null;
+        final String? serverId = responseData is Map
+            ? responseData['id']?.toString()
+            : null;
+
+        if (serverId != null &&
+            serverId.isNotEmpty &&
+            serverId != shiftId) {
+          await (_database.update(_database.shifts)
+                ..where((t) => t.id.equals(shiftId)))
+              .write(
+                ShiftsCompanion(
+                  id: Value(serverId),
+                  isOffline: const Value(false),
+                ),
+              );
+        } else {
+          await (_database.update(_database.shifts)
+                ..where((t) => t.id.equals(shiftId)))
+              .write(const ShiftsCompanion(isOffline: Value(false)));
+        }
       }
     } catch (_) {
       // Offline fallback
@@ -330,12 +465,19 @@ class ShiftRepository {
       payloadShifts.add({
         'id': shift.id,
         'user_id': shift.userId,
+        'previous_shift_id': shift.previousShiftId,
         'shift_number': shift.shiftNumber.toString(),
         'opening_cash': shift.openingCash,
+        'expected_opening_cash': shift.expectedOpeningCash,
+        'opening_discrepancy': shift.openingDiscrepancy,
         'closing_cash': shift.closingCash ?? 0,
+        'retained_cash': shift.retainedCash,
+        'deposited_cash': shift.depositedCash,
         'expected_cash': shift.expectedCash ?? 0,
         'total_sales': shift.totalSales ?? 0,
         'status': shift.status,
+        'opening_note': shift.openingNote,
+        'closing_note': shift.closingNote,
         'opened_at': shift.openedAt.toIso8601String(),
         'closed_at': shift.closedAt?.toIso8601String(),
         'cash_logs': logsPayload,

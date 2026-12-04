@@ -83,9 +83,19 @@ class SyncCoordinatorService {
         debugPrint('[SyncCoordinator] Error syncing shifts: $e');
       }
 
-      // 2. Fase Outbound: Kirim antrean transaksi lokal pending (FIFO)
+      // 2. Fase Outbound: Kirim antrean transaksi lokal pending (Batch Push 25-50 tx)
       try {
-        syncedTx = await _transactionRepository.syncPendingTransactions();
+        while (true) {
+          final count = await _transactionRepository.pushPendingTransactionsBatch();
+          syncedTx += count;
+          final remaining = await _transactionRepository.getUnsyncedPendingCount();
+          if (remaining == 0 || count == 0) break;
+        }
+        final remaining = await _transactionRepository.getUnsyncedPendingCount();
+        if (remaining > 0) {
+          final count = await _transactionRepository.syncPendingTransactions();
+          syncedTx += count;
+        }
       } catch (e) {
         debugPrint('[SyncCoordinator] Error syncing transactions: $e');
       }

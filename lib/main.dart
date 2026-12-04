@@ -7,11 +7,16 @@ import 'package:sollu_pos_client/core/config/app_config.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/routing/app_router.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/shortcut_provider.dart';
+import 'package:sollu_pos_client/features/pos/presentation/services/pos_keyboard_manager.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:sollu_pos_client/core/providers/error_logging_provider.dart';
+import 'package:sollu_pos_client/core/update/app_update_provider.dart';
+import 'package:sollu_pos_client/core/update/update_banner.dart';
 
 import 'package:sollu_pos_client/core/services/window_service.dart';
 
@@ -39,6 +44,13 @@ void main() async {
     container.read(errorLoggingServiceProvider).logError(error, stack);
     return true;
   };
+
+  // Cek pembaruan Windows di background tanpa memblokir startup
+  if (Platform.isWindows) {
+    unawaited(
+      container.read(appUpdateProvider.notifier).checkAndDownloadInBackground(),
+    );
+  }
 
   runApp(
     UncontrolledProviderScope(container: container, child: const SolluPosApp()),
@@ -135,6 +147,8 @@ class SolluPosApp extends ConsumerWidget {
           ),
         ),
         routerConfig: router,
+        builder: (context, child) =>
+            UpdateBannerOverlay(child: child ?? const SizedBox.shrink()),
         debugShowCheckedModeBanner: false,
       ),
     );
@@ -172,7 +186,11 @@ class _GlobalShortcutWrapper extends ConsumerWidget {
               return KeyEventResult.handled;
             }
           } else if (logicalKey == LogicalKeyboardKey.escape) {
-            ref.read(shortcutProvider.notifier).trigger('ESC');
+            final isModalActive =
+                ref.read(posKeyboardManagerProvider).isModalActive;
+            if (!isModalActive) {
+              ref.read(shortcutProvider.notifier).trigger('ESC');
+            }
             return KeyEventResult
                 .ignored; // Let dialogs handle escape naturally
           }

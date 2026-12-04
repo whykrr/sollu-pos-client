@@ -61,15 +61,33 @@ Pencarian produk kasir di `lib/features/pos/data/pos_repository.dart` berpusat p
 Pencocokan multi-kunci instan mengevaluasi prioritas:
 $$\text{Barcode Item} \rightarrow \text{SKU Item} \rightarrow \text{Barcode Induk} \rightarrow \text{SKU Induk} \rightarrow \text{Nama Produk} \rightarrow \text{Kombinasi Varian}$$
 
+Backend menjamin secara mutlak integritas unik silang (*cross-field collision prevention*): nilai Barcode tidak akan pernah sama dengan SKU mana pun di merchant yang sama (dan sebaliknya). Hal ini menghilangkan ambiguitas atau *false match* pada scanner fisik kasir maupun kueri multi-kunci POS lokal.
+
 ### Filter Kategori Agregatif
 Pemilihan kategori induk (`parent_id = null`) secara otomatis mengikutsertakan seluruh sub-kategori di bawahnya melalui ekspresi rekursif Drift SQLite:
 ```dart
 category_id IN (parent_id, child_id_1, child_id_2...)
 ```
 
-### Resolusi Varian Kardinalitas Tepat (`findProductItemIdForVariants`)
-Untuk mencegah *false-positive* saat kombinasi varian baru dipilih sebagian, kueri SQLite mewajibkan:
-$$\text{COUNT}(variant\_group\_option\_id) = \text{jumlah opsi yang dipilih}$$
+### Resolusi Varian Kardinalitas Tepat (`findProductItemIdForVariants` & Exact Relational Division)
+Untuk mencegah *false-positive* saat kombinasi varian baru dipilih atau dicocokkan, kueri SQLite dan TransactionRepository mewajibkan pembagian relasional eksak (*Exact Relational Division*):
+$$\text{COUNT}(variant\_group\_option\_id) = N \quad \text{DAN} \quad (SELECT\ COUNT(*)\ FROM\ pivot\ WHERE\ item = current) = N$$
+
+```sql
+SELECT product_item_id FROM product_item_variant_group_options piv
+WHERE variant_group_option_id IN (:selectedOptionIds)
+GROUP BY product_item_id
+HAVING COUNT(DISTINCT variant_group_option_id) = :selectedCount
+AND (SELECT COUNT(*) FROM product_item_variant_group_options WHERE product_item_id = piv.product_item_id) = :selectedCount
+```
+Subquery ini menjamin bahwa varian yang memiliki kelompok varian tambahan (*superset*) tidak akan terpilih secara salah saat pengguna hanya memilih sebagian opsi.
+
+### Kueri Defensif Single-Row Drift SQLite
+Method `SelectStatement.getSingleOrNull()` melempar fatal exception `StateError: Bad state: Too many elements` jika kueri mengembalikan lebih dari 1 baris. Seluruh kueri single-row pada tabel/relasi 1-to-many (`inventories`, `inventory_item_variant_group_options`, `transaction_promos`) **WAJIB menambahkan `..limit(1)`**.
+
+### Dukungan Produk Layanan (Non-Stok & Non-Varian)
+- Produk bertipe `service` ditampilkan di katalog POS dengan badge non-inventori (`Stok: ∞`).
+- Pada omni-search, scanner kasir mencocokkan `barcode` atau `sku` layanan dengan prioritas yang setara dengan produk tunggal (single product).
 
 ---
 
@@ -84,27 +102,62 @@ $$\text{COUNT}(variant\_group\_option\_id) = \text{jumlah opsi yang dipilih}$$
 - Penambahan item ke keranjang belanja menggabungkan item jika `productItemId` identik dan komposisi modifier sama.
 - Fungsi `_modifiersEqual` menggunakan `DeepCollectionEquality.unordered()` dengan menyingkirkan kelompok list kosong (`e.value.isNotEmpty`), sehingga `{}` dan `{'Topping': []}` dianggap identik.
 
+### Invarian Pemetaan `inventoryItemId` pada Keranjang
+- Pada mode produk (`isProductMode = true`), `inventoryItemId` wajib diambil dari `item.inventory?.id` atau lookup inventori yang sah.
+- DILARANG KERAS me-fallback `inventoryItemId` ke `matchedItem.id` (`product_item_id`). `product_item_id` bukan entitas inventori; menggunakannya menyebabkan kueri saldo lokal SQLite gagal dan mengirimkan ID invalid ke API transaksi backend.
+
 ### Penanganan Stok Decoupled (`track_inventory = false`)
 - Produk tanpa pelacakan stok menampilkan badge visual **`Stok: ∞`** (`Icons.all_inclusive_rounded`).
 - Validasi stok kasir dan `TransactionRepository` tidak pernah memblokir checkout untuk item non-inventori.
 
 ---
 
-## 4. Matriks Shortcut Keyboard Kasir Fast Retail
-| Shortcut | Fungsi Operasional Kasir |
-| :--- | :--- |
-| `F1` | Fokus Barcode / Buka Dialog Pencarian Katalog |
-| `F2` | Ubah Kuantitas Item Aktif |
-| `F3` | Pilih / Tambah Pelanggan (CRM) |
-| `F4` | Terapkan Diskon / Promo Transaksi |
-| `F8` | Quick Exact Cash (Bayar Tunai Pas, Cetak & Buka Laci) |
-| `F9` | Tahan Transaksi (Park Bill) |
-| `F10` | Panggil Transaksi Tertahan (Recall Bill) |
-| `F12` / `Enter` | Buka Menu Pembayaran / Selesaikan Transaksi |
-| `Space` | Buka Laci Kasir Manual (Cash Drawer) |
-| `Esc` | Bersihkan Keranjang / Tutup Dialog Aktif |
-| `+` / `-` | Tambah / Kurangi Qty Item Terpilih |
-| `1` – `3` | Shortcut Cepat Metode Pembayaran (Tunai, QRIS, EDC) |
+## 4. Matriks Shortcut & Standar Operasional Keyboard Kasir Fast Retail
+
+### Focus Scope Stack (`PosKeyboardManager`)
+- Manajemen fokus dan keyboard shortcut kasir cepat dikendalikan oleh state stack hierarkis terpusat:
+  $$\text{omniSearch (L0)} \longrightarrow \text{cartTable (L1)} \longrightarrow \text{modalDialog (L2)}$$
+- Layer aktif (`modalDialog`) mengisolasi input keyboard agar shortcut di layer bawah (seperti `F1`, `F12`, atau `Delete`) tidak tumpang tindih.
+- Dialog mendaftarkan diri via `PosKeyboardManager.instance.pushScope(PosFocusScope.modalDialog)` saat `initState()` dan memanggil `popScope()` saat `dispose()`.
+- **Default Focus Dialog Batal Transaksi:**
+  - `FastRetailCancelCartDialog` wajib mengarahkan fokus awal ke tombol `[ Ya, Batalkan (Enter) ]` (`_focusedButtonIndex = 1`).
+  - Kasir cukup menekan `Enter` untuk mengeksekusi pembatalan transaksi, atau `Esc` untuk menutup dialog.
+
+### Matriks Tombol Cepat (Fast Retail Keymap)
+| Shortcut | Konteks | Fungsi Operasional Kasir |
+| :--- | :--- | :--- |
+| `F1` | Katalog / Global | Fokus Omni-bar / Buka Dropdown Pencarian |
+| `F2` | Keranjang | Edit Qty Item Baris Aktif |
+| `F3` | Header | Pilih / Input Data Pelanggan |
+| `F4` | Header | Terapkan Diskon / Voucher Nota |
+| `F8` | Transaksi | Quick Pay Tunai Pas & Cetak Struk Instan |
+| `F9` | Transaksi | Parkir / Tahan Keranjang (Hold Bill) |
+| `F10` | Transaksi | Panggil Keranjang Tertahan (Recall Bill) |
+| `F12` / `Enter` (Kosong) | Global | Buka Dialog Checkout Pembayaran |
+| `Esc` | Keranjang | Buka Dialog Batal Transaksi (Void Keranjang) |
+| `+` / `-` | Keranjang | Tambah / Kurangi Qty Item Terpilih |
+| `Delete` / `Backspace` | Keranjang | Hapus Item Baris Terpilih |
+| `Ctrl+Enter` / `Enter` | Dialog Checkout | Konfirmasi & Selesaikan Transaksi (*Tender*) |
+| `Space` | Dialog Checkout | Masukkan Nominal Tunai Pas (Exact Cash) |
+| `Ctrl+1` – `Ctrl+4` | Dialog Checkout | Pilih Template Nominal Cepat (Rp 50k, 100k, 200k, dll) |
+| `ArrowUp` / `ArrowDown`| Dialog Checkout | Navigasi Siklus Pecahan Nominal Tunai |
+| `Ctrl+P` | Selesai Bayar | Cetak Ulang Struk (*Reprint Receipt*) |
+
+### Penanganan Barcode Scanner Hardware Wedge
+- Scanner fisik membaca barcode sebagai pengetikan keyboard cepat dan diakhiri dengan carriage return / line feed (`\r\n`).
+- `HardwareScannerListener` menangkap urutan karakter ini dan memberlakukan `_lastScanCompletedAt` cooldown sebesar 300ms untuk menelan `\n` dan Enter residu.
+- `FastRetailHeader` memeriksa cooldown 600ms dari submit terakhir; jika omni-bar kosong ditekan Enter dalam rentang cooldown, event diabaikan agar tidak salah membuka dialog checkout.
+
+### Standar Dialog Checkout Kasir Cepat
+1. **Pilihan Metode Pembayaran Dinamis:**
+   - Hanya metode pembayaran aktif yang dimuat dari `activePaymentMethodsProvider`.
+   - Mengikuti urutan industri baku: Tunai $\rightarrow$ QRIS $\rightarrow$ EDC $\rightarrow$ E-Wallet $\rightarrow$ Bank Transfer.
+   - Pilihan QRIS menampilkan sub-kategori tipe QRIS (misal Statis vs Dinamis) yang dapat dipilih melalui keyboard tanpa mouse.
+2. **Anti-Focus Stealing pada Quick Cash Chips:**
+   - Chip nominal tidak boleh mengambil fokus input (`canRequestFocus: false`, `descendantsAreFocusable: false`).
+   - Kursor teks wajib dipertahankan pada input nominal tunai agar `Enter` selalu mengeksekusi pembayaran secara instan.
+3. **Pemberlakuan Variant/SKU First:**
+   - Kasir cepat mengabaikan pengaturan `posDisplayMode` dan selalu beroperasi langsung pada item varian/SKU diskrit tanpa modal pemilihan varian.
 
 ---
 

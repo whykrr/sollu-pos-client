@@ -62,7 +62,9 @@ class EmployeeRepository {
   }
 
   Future<List<Employee>> getEmployees() async {
-    return await _database.select(_database.employees).get();
+    return await (_database.select(_database.employees)
+          ..orderBy([(t) => OrderingTerm.asc(t.name.lower())]))
+        .get();
   }
 
   Future<void> changePin({

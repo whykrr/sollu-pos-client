@@ -49,6 +49,26 @@ class OutletSettingsService {
     return _prefs.getBool(_autoPrintKey) ?? true;
   }
 
+  /// Mengambil pengaturan toleransi stok minus (allow_sell_negative_stock).
+  /// Default true untuk standar ritel kasir cepat.
+  bool get allowSellNegativeStock {
+    final settings = getOutletSettings();
+    if (settings != null) {
+      if (settings.containsKey('allowSellNegativeStock')) {
+        final val = settings['allowSellNegativeStock'];
+        return val == true || val == 1 || val == '1' || val == 'true';
+      }
+      if (settings.containsKey('allowNegativeStock')) {
+        final val = settings['allowNegativeStock'];
+        return val == true || val == 1 || val == '1' || val == 'true';
+      }
+    }
+    return true;
+  }
+
+  /// Backward-compatible alias untuk [allowSellNegativeStock]
+  bool get allowNegativeStock => allowSellNegativeStock;
+
   bool isSupervisorPinEnabled() {
     final settings = getOutletSettings();
     final isConfigured = settings?['enableSupervisorPin'] == true ||
@@ -159,8 +179,16 @@ class OutletSettingsService {
         'nearest';
 
     Map<String, dynamic> parsedReceipt = Map<String, dynamic>.from(receiptObj);
-    if (parsedReceipt.isEmpty && outletSettings.isNotEmpty) {
+    bool? outletSettingsAllowSellNegative;
+    if (outletSettings.isNotEmpty) {
       for (final row in outletSettings) {
+        if (row is Map) {
+          final key = row['key']?.toString();
+          if (key == 'allow_sell_negative_stock' || key == 'allow_negative_stock') {
+            final val = row['value'];
+            outletSettingsAllowSellNegative = val == true || val == 1 || val == '1' || val == 'true';
+          }
+        }
         if (row['key'] == 'tax') {
           parsedTax = double.tryParse(row['value']?.toString() ?? '0') ?? parsedTax;
         } else if (row['key'] == 'service_fee') {
@@ -185,10 +213,29 @@ class OutletSettingsService {
     final autoPrint = parsedReceipt['auto_print'] == true ||
         parsedReceipt['auto_print'] == 1 ||
         (parsedReceipt['auto_print'] == null && (existingSettings?['autoPrint'] ?? true));
-    final bool allowNegativeStock =
-        structuredSettings['allow_negative_stock'] == true ||
-        structuredSettings['allow_negative_stock'] == 1 ||
-        (structuredSettings['allow_negative_stock'] == null && (existingSettings?['allowNegativeStock'] ?? true));
+
+    final dynamic rawAllowSellNegative = structuredSettings['allow_sell_negative_stock'] ??
+        structuredSettings['allow_negative_stock'] ??
+        outletSettingsAllowSellNegative;
+    final bool allowSellNegativeStock;
+    if (rawAllowSellNegative != null) {
+      allowSellNegativeStock = rawAllowSellNegative == true ||
+          rawAllowSellNegative == 1 ||
+          rawAllowSellNegative == '1' ||
+          rawAllowSellNegative == 'true';
+    } else {
+      final existing = existingSettings?['allowSellNegativeStock'] ??
+          existingSettings?['allowNegativeStock'];
+      if (existing != null) {
+        allowSellNegativeStock = existing == true ||
+            existing == 1 ||
+            existing == '1' ||
+            existing == 'true';
+      } else {
+        allowSellNegativeStock = true; // Default standar kasir ritel
+      }
+    }
+    final bool allowNegativeStock = allowSellNegativeStock;
     final bool enableSupervisorPin =
         structuredSettings['enable_supervisor_pin'] == true ||
         structuredSettings['enable_supervisor_pin'] == 1 ||
@@ -215,6 +262,23 @@ class OutletSettingsService {
         : (existingSettings?['posOrderTypes'] is List
             ? (existingSettings!['posOrderTypes'] as List).map((e) => e.toString()).toList()
             : const ['walk_in', 'dine_in', 'take_away']);
+
+    String retainedCashPolicy =
+        structuredSettings['retained_cash_policy']?.toString() ??
+        existingSettings?['retainedCashPolicy']?.toString() ??
+        'zero';
+    if (!['zero', 'follow_opening', 'fixed'].contains(retainedCashPolicy)) {
+      retainedCashPolicy = 'zero';
+    }
+    double defaultRetainedCashAmount =
+        double.tryParse(structuredSettings['default_retained_cash_amount']?.toString() ?? '') ??
+        (existingSettings?['defaultRetainedCashAmount'] as num?)?.toDouble() ??
+        0.0;
+    if (defaultRetainedCashAmount < 0) defaultRetainedCashAmount = 0.0;
+    final dynamic rawBlindClose = structuredSettings['blind_close_shift'];
+    final bool blindCloseShift = rawBlindClose != null
+        ? (rawBlindClose == true || rawBlindClose == 1 || rawBlindClose == '1' || rawBlindClose == 'true')
+        : (existingSettings?['blindCloseShift'] == true);
 
     final showLogo = parsedReceipt['show_logo'] == true ||
         parsedReceipt['show_logo'] == 1 ||
@@ -321,9 +385,13 @@ class OutletSettingsService {
       'taxIncludedInPrice': parsedTaxIncluded,
       'roundingEnabled': parsedRoundingEnabled,
       'roundingMode': parsedRoundingMode,
+      'allowSellNegativeStock': allowSellNegativeStock,
       'allowNegativeStock': allowNegativeStock,
       'enableSupervisorPin': enableSupervisorPin,
       'posOrderTypes': posOrderTypes,
+      'retainedCashPolicy': retainedCashPolicy,
+      'defaultRetainedCashAmount': defaultRetainedCashAmount,
+      'blindCloseShift': blindCloseShift,
       'paperSize': paperSize,
       'autoPrint': autoPrint,
       'showLogo': showLogo,

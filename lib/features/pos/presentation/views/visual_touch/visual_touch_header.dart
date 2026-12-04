@@ -12,6 +12,8 @@ import 'package:sollu_pos_client/features/pos/presentation/providers/hold_cart_p
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/held_bills_drawer.dart';
+import 'package:sollu_pos_client/features/pos/presentation/widgets/transaction_history_dialog.dart';
+import 'package:sollu_pos_client/features/shift/presentation/widgets/cash_movement_dialog.dart';
 
 /// Header Bersih untuk Mode Visual Touch (Layar Sentuh Murni Tanpa Hotkey Keyboard)
 class VisualTouchHeader extends ConsumerStatefulWidget implements PreferredSizeWidget {
@@ -259,10 +261,97 @@ class _VisualTouchHeaderState extends ConsumerState<VisualTouchHeader> {
 
         const SizedBox(width: 8),
 
+        // Kas Masuk / Kas Keluar (Paid In & Paid Out)
+        Center(
+          child: Tooltip(
+            message: 'Kas Masuk / Kas Keluar (Mutasi Kas)',
+            child: InkWell(
+              onTap: () => CashMovementDialog.show(context),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 38),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: SolluColors.background,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: SolluColors.neutral),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.account_balance_wallet_outlined, size: 16, color: SolluColors.textDark),
+                    SizedBox(width: 6),
+                    Text(
+                      'Kas',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(width: 8),
+
+        // Riwayat Transaksi Shift with realtime badge
+        Center(
+          child: Consumer(
+            builder: (context, ref, child) {
+              final shiftTxAsync = ref.watch(currentShiftTransactionsProvider);
+              final count = shiftTxAsync.value?.length ?? 0;
+              return Tooltip(
+                message: 'Riwayat Transaksi Shift',
+                child: InkWell(
+                  onTap: () => TransactionHistoryDialog.show(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: count > 0 ? SolluColors.primary.withValues(alpha: 0.08) : SolluColors.background,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: count > 0 ? SolluColors.primary.withValues(alpha: 0.3) : SolluColors.neutral,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.receipt_long_outlined,
+                          size: 16,
+                          color: count > 0 ? SolluColors.primary : SolluColors.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Riwayat ($count)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: count > 0 ? SolluColors.primary : SolluColors.textDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+
+        const SizedBox(width: 8),
+
         // Sync button
         Center(
           child: Consumer(
             builder: (context, ref, child) {
+              final isSyncing = _isSyncing;
               final unsyncedCountAsync = ref.watch(unsyncedTransactionsCountProvider);
               final failedCountAsync = ref.watch(failedTransactionsCountProvider);
               final unsyncedCount = unsyncedCountAsync.value ?? 0;
@@ -271,7 +360,7 @@ class _VisualTouchHeaderState extends ConsumerState<VisualTouchHeader> {
               return Tooltip(
                 message: 'Sinkronkan Transaksi & Data',
                 child: InkWell(
-                  onTap: _isSyncing
+                  onTap: isSyncing
                       ? null
                       : () async {
                           setState(() => _isSyncing = true);
@@ -325,7 +414,7 @@ class _VisualTouchHeaderState extends ConsumerState<VisualTouchHeader> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     alignment: Alignment.center,
-                    child: _isSyncing
+                    child: isSyncing
                         ? const SizedBox(
                             width: 16,
                             height: 16,

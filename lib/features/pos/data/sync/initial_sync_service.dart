@@ -191,11 +191,6 @@ class InitialSyncService {
               item['is_show'] == true ||
               item['is_show'] == 'true' ||
               item['is_show'] == null;
-          final sellable =
-              item['sellable'] == 1 ||
-              item['sellable'] == true ||
-              item['sellable'] == 'true' ||
-              item['sellable'] == null;
           final isActive =
               item['is_active'] == 1 ||
               item['is_active'] == true ||
@@ -212,8 +207,7 @@ class InitialSyncService {
                   sku: Value(item['sku']?.toString()),
                   barcode: Value(item['barcode']?.toString()),
                   trackInventory: Value(isTrack),
-                  isActive: Value(isActive && isShow && sellable),
-                  sellable: Value(sellable),
+                  isActive: Value(isActive && isShow),
                   unit: Value(
                     item['unit']?.toString() ??
                         item['uom']?.toString() ??

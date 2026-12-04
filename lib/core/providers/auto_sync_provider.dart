@@ -4,10 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/providers/connectivity_provider.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/sync_provider.dart';
+import 'package:sollu_pos_client/features/settings/data/sync_coordinator_service.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
-import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 
 enum AutoSyncStatus { idle, syncing, success, error }
 
@@ -54,72 +53,136 @@ class AutoSyncNotifier extends Notifier<AutoSyncState> {
   }
 
   /// Strict Reconnection Pipeline:
-  /// (1) Eksekusi Delta Sync terlebih dahulu untuk menyegarkan katalog & stok
-  /// (2) Sinkronisasi antrean shift & cash log
-  /// (3) Eksekusi pengiriman antrean transaksi lokal pending FIFO
+  /// Fase 1: Outbound (Shift, Cash Log -> Transaksi Batch)
+  /// Fase 2: Inbound (Penyelarasan Stok & Data Katalog Master)
   Future<void> _onReconnected() async {
     if (state.status == AutoSyncStatus.syncing) return;
 
+    state = state.copyWith(
+      status: AutoSyncStatus.syncing,
+      message: 'Jaringan terhubung kembali. Menyinkronkan data...',
+    );
+
     try {
+      final syncCoordinator = ref.read(syncCoordinatorServiceProvider);
       final lastSync = ref.read(lastSyncProvider);
-      if (lastSync == null) {
-        await forceSync();
-      } else {
-        // Step 1: Delta Sync
-        final deltaService = ref.read(deltaSyncServiceProvider);
-        final syncedAt = await deltaService.syncDeltaCatalog();
-        await ref.read(lastSyncProvider.notifier).updateWithTimestamp(syncedAt);
-        ref.invalidate(employeeListProvider);
-        ref.invalidate(outletSettingsProvider);
-        ref.invalidate(outletProfileProvider);
-      }
+      final result = await syncCoordinator.synchronizeAll(forceFullMaster: lastSync == null);
 
-      // Step 2: Push pending shifts & cash logs
-      final shiftRepo = ref.read(shiftRepositoryProvider);
-      await shiftRepo.syncPendingShifts();
-      await shiftRepo.syncPendingCashLogs();
+      await ref.read(lastSyncProvider.notifier).updateWithTimestamp(result.syncedAt);
+      ref.invalidate(employeeListProvider);
+      ref.invalidate(outletSettingsProvider);
+      ref.invalidate(outletProfileProvider);
 
-      // Step 3: Push pending transactions FIFO
-      final txRepo = ref.read(transactionRepositoryProvider);
-      await txRepo.syncPendingTransactions();
+      state = state.copyWith(
+        status: result.hasFailures ? AutoSyncStatus.error : AutoSyncStatus.success,
+        message: result.userFriendlyMessage,
+      );
+
+      Timer(const Duration(seconds: 3), () {
+        if (state.status == AutoSyncStatus.success) {
+          state = state.copyWith(status: AutoSyncStatus.idle);
+        }
+      });
     } catch (e) {
       debugPrint('[AutoSync] Error during reconnection pipeline: $e');
+      state = state.copyWith(
+        status: AutoSyncStatus.error,
+        message: 'Gagal menyinkronkan data saat terhubung kembali: $e',
+      );
+      Timer(const Duration(seconds: 5), () {
+        if (state.status == AutoSyncStatus.error) {
+          state = state.copyWith(status: AutoSyncStatus.idle);
+        }
+      });
     }
   }
 
   Future<void> _checkAndSync() async {
-    // Don't start sync if already syncing
     if (state.status == AutoSyncStatus.syncing) return;
 
     final isOnline = ref.read(connectivityProvider);
     if (!isOnline) return;
 
     final lastSync = ref.read(lastSyncProvider);
-
     if (lastSync == null) {
-      // First time installation or after device unpair -> Initial full sync
       await forceSync();
       return;
     }
 
+    state = state.copyWith(
+      status: AutoSyncStatus.syncing,
+      message: 'Memeriksa pembaruan data...',
+    );
+
     try {
-      // Step 1: Incremental Heartbeat Delta Sync
-      final deltaService = ref.read(deltaSyncServiceProvider);
-      final syncedAt = await deltaService.syncDeltaCatalog();
-      await ref.read(lastSyncProvider.notifier).updateWithTimestamp(syncedAt);
+      final syncCoordinator = ref.read(syncCoordinatorServiceProvider);
+      final result = await syncCoordinator.synchronizeAll();
 
-      // Step 2: Push unsynced local data
-      final shiftRepo = ref.read(shiftRepositoryProvider);
-      await shiftRepo.syncPendingShifts();
-      await shiftRepo.syncPendingCashLogs();
+      await ref.read(lastSyncProvider.notifier).updateWithTimestamp(result.syncedAt);
+      ref.invalidate(employeeListProvider);
+      ref.invalidate(outletSettingsProvider);
+      ref.invalidate(outletProfileProvider);
 
-      final txRepo = ref.read(transactionRepositoryProvider);
-      final unsyncedCount = await txRepo.getUnsyncedTransactionsCount();
-      if (unsyncedCount > 0) {
-        await txRepo.syncPendingTransactions();
-      }
+      state = state.copyWith(
+        status: result.hasFailures ? AutoSyncStatus.error : AutoSyncStatus.success,
+        message: result.userFriendlyMessage,
+      );
+
+      Timer(const Duration(seconds: 3), () {
+        if (state.status == AutoSyncStatus.success) {
+          state = state.copyWith(status: AutoSyncStatus.idle);
+        }
+      });
     } catch (e) {
-      debugPrint('[AutoSync] Heartbeat delta check error: $e');
+      debugPrint('[AutoSync] Heartbeat sync error: $e');
+      state = state.copyWith(
+        status: AutoSyncStatus.idle,
+      );
+    }
+  }
+
+  /// Manual Sync Trigger yang terhubung ke Unified Sync Coordinator
+  Future<SyncSummaryResult> syncAll({bool forceFullMaster = false}) async {
+    if (state.status == AutoSyncStatus.syncing) {
+      throw Exception('Sinkronisasi sedang berlangsung. Mohon tunggu.');
+    }
+
+    state = state.copyWith(
+      status: AutoSyncStatus.syncing,
+      message: 'Menyinkronkan transaksi dan pembaruan data...',
+    );
+
+    try {
+      final syncCoordinator = ref.read(syncCoordinatorServiceProvider);
+      final result = await syncCoordinator.synchronizeAll(forceFullMaster: forceFullMaster);
+
+      await ref.read(lastSyncProvider.notifier).updateWithTimestamp(result.syncedAt);
+      ref.invalidate(employeeListProvider);
+      ref.invalidate(outletSettingsProvider);
+      ref.invalidate(outletProfileProvider);
+
+      state = state.copyWith(
+        status: result.hasFailures ? AutoSyncStatus.error : AutoSyncStatus.success,
+        message: result.userFriendlyMessage,
+      );
+
+      Timer(const Duration(seconds: 3), () {
+        if (state.status == AutoSyncStatus.success) {
+          state = state.copyWith(status: AutoSyncStatus.idle);
+        }
+      });
+      return result;
+    } catch (e) {
+      state = state.copyWith(
+        status: AutoSyncStatus.error,
+        message: 'Sinkronisasi gagal: $e',
+      );
+      Timer(const Duration(seconds: 5), () {
+        if (state.status == AutoSyncStatus.error) {
+          state = state.copyWith(status: AutoSyncStatus.idle);
+        }
+      });
+      rethrow;
     }
   }
 

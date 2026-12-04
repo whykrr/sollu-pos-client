@@ -16,6 +16,7 @@ class CartItem {
   final String? notes;
   final String? barcode;
   final String? sku;
+  final Map<String, dynamic> metadata;
 
   // Storing this for reference/display
   final Map<String, String> selectedVariants;
@@ -37,6 +38,7 @@ class CartItem {
     this.notes,
     this.barcode,
     this.sku,
+    this.metadata = const {},
     this.selectedVariants = const {},
     this.selectedModifiers = const {},
   });
@@ -74,6 +76,7 @@ class CartItem {
     String? notes,
     String? barcode,
     String? sku,
+    Map<String, dynamic>? metadata,
     Map<String, String>? selectedVariants,
     Map<String, List<String>>? selectedModifiers,
   }) {
@@ -93,6 +96,7 @@ class CartItem {
       notes: notes ?? this.notes,
       barcode: barcode ?? this.barcode,
       sku: sku ?? this.sku,
+      metadata: metadata ?? this.metadata,
       selectedVariants: selectedVariants ?? this.selectedVariants,
       selectedModifiers: selectedModifiers ?? this.selectedModifiers,
     );
@@ -117,6 +121,7 @@ class CartItem {
       'notes': notes,
       'barcode': barcode,
       'sku': sku,
+      'metadata': metadata,
       'selected_variants': selectedVariants,
       'selected_modifiers': selectedModifiers,
     };
@@ -141,6 +146,9 @@ class CartItem {
       notes: json['notes'] as String?,
       barcode: json['barcode'] as String?,
       sku: json['sku'] as String?,
+      metadata: (json['metadata'] is Map)
+          ? Map<String, dynamic>.from(json['metadata'] as Map)
+          : const {},
       selectedVariants:
           (json['selected_variants'] as Map<String, dynamic>?)?.map(
                 (k, v) => MapEntry(k, v.toString()),
@@ -176,6 +184,7 @@ class CartItem {
         other.notes == notes &&
         other.barcode == barcode &&
         other.sku == sku &&
+        const DeepCollectionEquality().equals(other.metadata, metadata) &&
         const DeepCollectionEquality().equals(other.selectedVariants, selectedVariants) &&
         const DeepCollectionEquality.unordered().equals(other.selectedModifiers, selectedModifiers);
   }
@@ -198,6 +207,7 @@ class CartItem {
       notes,
       barcode,
       sku,
+      const DeepCollectionEquality().hash(metadata),
     );
   }
 }

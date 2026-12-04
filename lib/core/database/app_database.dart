@@ -44,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration {
@@ -131,6 +131,54 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(paymentMethods, paymentMethods.isSystem);
           } else {
             await m.createTable(paymentMethods);
+          }
+        }
+        if (from < 13 && to >= 13) {
+          final tableCheck = await customSelect(
+            "SELECT count(*) as cnt FROM sqlite_master WHERE type='table' AND name='transaction_items'",
+          ).getSingle();
+          if (tableCheck.read<int>('cnt') > 0) {
+            await m.addColumn(transactionItems, transactionItems.metadata);
+          }
+        }
+        if (from < 14 && to >= 14) {
+          final columns = await customSelect(
+            "PRAGMA table_info('product_items')",
+          ).get();
+          final hasSellable = columns.any(
+            (r) => r.read<String>('name') == 'sellable',
+          );
+          if (hasSellable) {
+            await m.alterTable(TableMigration(productItems));
+          }
+        }
+        if (from < 15 && to >= 15) {
+          final shiftColumns = await customSelect(
+            "PRAGMA table_info('shifts')",
+          ).get();
+          final existingNames = shiftColumns
+              .map((r) => r.read<String>('name'))
+              .toSet();
+          if (!existingNames.contains('previous_shift_id')) {
+            await m.addColumn(shifts, shifts.previousShiftId);
+          }
+          if (!existingNames.contains('expected_opening_cash')) {
+            await m.addColumn(shifts, shifts.expectedOpeningCash);
+          }
+          if (!existingNames.contains('opening_discrepancy')) {
+            await m.addColumn(shifts, shifts.openingDiscrepancy);
+          }
+          if (!existingNames.contains('retained_cash')) {
+            await m.addColumn(shifts, shifts.retainedCash);
+          }
+          if (!existingNames.contains('deposited_cash')) {
+            await m.addColumn(shifts, shifts.depositedCash);
+          }
+          if (!existingNames.contains('opening_note')) {
+            await m.addColumn(shifts, shifts.openingNote);
+          }
+          if (!existingNames.contains('closing_note')) {
+            await m.addColumn(shifts, shifts.closingNote);
           }
         }
       },

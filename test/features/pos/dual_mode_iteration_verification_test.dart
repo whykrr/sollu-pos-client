@@ -681,8 +681,9 @@ void main() {
       expect(find.text('Dine-In'), findsNothing);
       expect(find.text('Take-Away'), findsNothing);
 
-      // Cash is auto-filled to exact cash (Rp 20.000)
-      expect(find.text('Uang Pas'), findsOneWidget);
+      // Cash is empty by default; press Space to trigger Uang Pas (exact cash Rp 20.000)
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
 
       // Press Enter to submit payment
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);

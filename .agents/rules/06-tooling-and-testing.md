@@ -18,6 +18,9 @@
 - **Mocktail:** Gunakan `mocktail` untuk 100% mocking HTTP (Dio) dan platform channel yang tidak didukung saat unit test.
 - **Riverpod State Testing:** Gunakan `ProviderContainer` untuk pengujian business logic/Notifiers, dan `ProviderScope(overrides: [...])` untuk Widget/Presentation tests.
 - **Drift In-Memory Database:** Untuk pengujian repository lokal yang berinteraksi dengan SQLite, gunakan `AppDatabase.forTesting(NativeDatabase.memory())` agar query SQL dan integritas skema Drift terverifikasi nyata.
+- **Deterministic Time & Clock Testing (`clock: ^1.1.1`):**
+  - Dilarang keras menggunakan `DateTime.now()` secara langsung untuk logika debounce, cooldown scanner, atau timer durasi operasional. `DateTime.now()` membaca wall-clock sistem yang tidak terpengaruh oleh `tester.pump(duration)` pada `fakeAsync`.
+  - Wajib menggunakan `clock.now()` dari package `clock` agar pengujian fakeAsync dapat memajukan waktu secara deterministik tanpa flakiness.
 
 ---
 

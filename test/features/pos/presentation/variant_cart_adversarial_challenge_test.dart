@@ -96,7 +96,6 @@ void main() {
               variantCombination: const Value('Small - Hot - Dairy'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -125,7 +124,6 @@ void main() {
               variantCombination: const Value('Large - Ice - Oat'),
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -154,7 +152,6 @@ void main() {
               variantCombination: const Value('Small'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -345,7 +342,6 @@ void main() {
               name: 'Caramel Latte',
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 

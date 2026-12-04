@@ -38,7 +38,6 @@ void main() {
                 productId: 'prod-$i',
                 name: 'Item $i',
                 isActive: const Value(true),
-                sellable: const Value(true),
               ),
             );
       }
@@ -222,7 +221,6 @@ void main() {
                     name: 'Product $p - Option $item',
                     variantCombination: Value('Var-$item'),
                     isActive: const Value(true),
-                    sellable: const Value(true),
                   ),
                 );
 
@@ -255,7 +253,6 @@ void main() {
                   name: 'Product $p',
                   variantCombination: const Value(null),
                   isActive: const Value(true),
-                  sellable: const Value(true),
                 ),
               );
 
@@ -317,7 +314,7 @@ void main() {
       FROM product_items pi
       INNER JOIN products p ON pi.product_id = p.id
       LEFT JOIN inventories i ON i.product_item_id = pi.id
-      WHERE p.is_available = 1 AND pi.is_active = 1 AND pi.sellable = 1;
+      WHERE p.is_available = 1 AND pi.is_active = 1;
       ''';
 
       final legacyPlanRows = await db.customSelect(legacyQuery).get();
@@ -343,7 +340,6 @@ void main() {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        pi.sellable as item_sellable,
         COALESCE(i.stock, 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
@@ -378,7 +374,7 @@ void main() {
       LEFT JOIN product_prices pp_item ON pp_item.product_item_id = pi.id
       LEFT JOIN product_prices pp_inv ON pp_inv.inventory_item_id = i.id
       LEFT JOIN product_prices pp_prod ON pp_prod.product_id = p.id AND pp_prod.product_item_id IS NULL AND pp_prod.inventory_item_id IS NULL
-      WHERE p.is_available = 1 AND pi.is_active = 1 AND pi.sellable = 1
+      WHERE p.is_available = 1 AND pi.is_active = 1
       ORDER BY pi.name COLLATE NOCASE ASC;
       ''';
 
@@ -439,7 +435,6 @@ void main() {
             name: 'Benchmark Product $i',
             variantCombination: const Value(null),
             isActive: const Value(true),
-            sellable: const Value(true),
           ),
         );
       }
@@ -480,7 +475,6 @@ void main() {
                   name: 'Edge Product',
                   variantCombination: const Value(null),
                   isActive: const Value(true),
-                  sellable: const Value(true),
                 ),
               );
 

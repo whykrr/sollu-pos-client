@@ -149,10 +149,11 @@ class FastRetailCockpit extends ConsumerWidget {
 
                   const SizedBox(height: 16),
 
-                  // 3. Customer / CRM Card
-                  _buildCustomerCrmCard(context, featureGating.canUseCrm()),
-
-                  const SizedBox(height: 16),
+                  // 3. Customer / CRM Card (Silent Gating: 0px when disabled)
+                  if (featureGating.canUseCrm()) ...[
+                    _buildCustomerCrmCard(context, true),
+                    const SizedBox(height: 16),
+                  ],
 
                   // 4. Financial Breakdown
                   Container(
@@ -500,17 +501,10 @@ class FastRetailCockpit extends ConsumerWidget {
   }
 
   Widget _buildCustomerCrmCard(BuildContext context, bool isCrmActive) {
+    if (!isCrmActive) return const SizedBox.shrink();
+
     return InkWell(
-      onTap: isCrmActive
-          ? onChangeCustomer
-          : () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Fitur CRM / Pelanggan tidak aktif pada paket langganan ini.'),
-                  backgroundColor: SolluColors.warning,
-                ),
-              );
-            },
+      onTap: onChangeCustomer,
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

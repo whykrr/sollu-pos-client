@@ -57,7 +57,6 @@ void main() {
               sku: const Value('SKU-A-RED'),
               variantCombination: const Value('Merah'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -79,7 +78,6 @@ void main() {
               barcode: const Value('BAR-2001'),
               sku: const Value('SKU-B-DEF'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -99,7 +97,6 @@ void main() {
               name: 'Produk Nonaktif',
               barcode: const Value('BAR-INACTIVE'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -118,7 +115,6 @@ void main() {
               name: 'Item Nonaktif',
               barcode: const Value('BAR-ITEM-OFF'),
               isActive: const Value(false),
-              sellable: const Value(true),
             ),
           );
     });
@@ -163,7 +159,6 @@ void main() {
               name: 'Kopi Robusta 250g',
               sku: const Value('SKU-ITEM-X'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -183,7 +178,6 @@ void main() {
               name: 'Kopi Arabika 250g',
               sku: const Value('SKU-CONFLICT'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
     });
@@ -226,7 +220,6 @@ void main() {
               name: 'Kaos Polos Cotton Combed - Merah Cabe - XL',
               variantCombination: const Value('Merah Cabe - XL'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -238,7 +231,6 @@ void main() {
               name: 'Kaos Polos Cotton Combed - Biru Navy - L',
               variantCombination: const Value('Biru Navy - L'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
     });
@@ -280,7 +272,6 @@ void main() {
               name: 'Matcha Latte Premium - Regular',
               variantCombination: const Value('Regular'),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
     });
@@ -357,7 +348,6 @@ void main() {
               productId: 'prod-root-water',
               name: 'Air Mineral Prima 600ml',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -376,7 +366,6 @@ void main() {
               productId: 'prod-es-kopi',
               name: 'Es Kopi Kenangan Mantan - Regular',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -395,7 +384,6 @@ void main() {
               productId: 'prod-taro',
               name: 'Taro Milk Tea - Large',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -414,7 +402,6 @@ void main() {
               productId: 'prod-ayam',
               name: 'Ayam Geprek Sambal Korek - Pedas',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
     });
@@ -473,7 +460,6 @@ void main() {
               productId: 'prod-tiered-var',
               name: 'Produk 1 Option',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productItems).insert(
@@ -482,7 +468,6 @@ void main() {
               productId: 'prod-tiered-var',
               name: 'Produk 2 Option',
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -541,7 +526,6 @@ void main() {
               name: 'Jasa Pijat Relaksasi - 1 Jam',
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -575,7 +559,6 @@ void main() {
               name: 'Snack Keripik Asin',
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.inventories).insert(

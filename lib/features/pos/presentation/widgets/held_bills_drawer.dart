@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -8,8 +9,9 @@ import '../../../../core/theme/sollu_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../providers/cart_provider.dart';
 import '../providers/hold_cart_provider.dart';
+import '../services/pos_keyboard_manager.dart';
 
-class HeldBillsDrawer extends ConsumerWidget {
+class HeldBillsDrawer extends ConsumerStatefulWidget {
   const HeldBillsDrawer({super.key});
 
   static Future<void> showAsDialog(BuildContext context) {
@@ -36,112 +38,232 @@ class HeldBillsDrawer extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HeldBillsDrawer> createState() => _HeldBillsDrawerState();
+}
+
+class _HeldBillsDrawerState extends ConsumerState<HeldBillsDrawer> {
+  final FocusNode _focusNode = FocusNode();
+  int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(posKeyboardManagerProvider.notifier).pushScope(PosKeyboardScope.modalDialog);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  int? _parseDigit(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) return 1;
+    if (key == LogicalKeyboardKey.digit2 || key == LogicalKeyboardKey.numpad2) return 2;
+    if (key == LogicalKeyboardKey.digit3 || key == LogicalKeyboardKey.numpad3) return 3;
+    if (key == LogicalKeyboardKey.digit4 || key == LogicalKeyboardKey.numpad4) return 4;
+    if (key == LogicalKeyboardKey.digit5 || key == LogicalKeyboardKey.numpad5) return 5;
+    if (key == LogicalKeyboardKey.digit6 || key == LogicalKeyboardKey.numpad6) return 6;
+    if (key == LogicalKeyboardKey.digit7 || key == LogicalKeyboardKey.numpad7) return 7;
+    if (key == LogicalKeyboardKey.digit8 || key == LogicalKeyboardKey.numpad8) return 8;
+    if (key == LogicalKeyboardKey.digit9 || key == LogicalKeyboardKey.numpad9) return 9;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final heldBillsAsync = ref.watch(heldTransactionsStreamProvider);
     final service = ref.watch(heldBillsServiceProvider);
     final currentCart = ref.watch(cartProvider);
 
-    return Container(
-      color: SolluColors.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header Drawer
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: const BoxDecoration(
-              color: SolluColors.background,
-              border: Border(
-                bottom: BorderSide(color: SolluColors.neutral, width: 1.0),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: SolluColors.warning.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.pause_circle_outline,
-                        color: SolluColors.warning,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Text(
-                      'Transaksi Ditahan (Hold)',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: SolluColors.textDark,
-                      ),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: SolluColors.textDark),
-                  tooltip: 'Tutup',
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-          ),
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          ref.read(posKeyboardManagerProvider.notifier).popScope();
+        }
+      },
+      child: Focus(
+        focusNode: _focusNode,
+        autofocus: true,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
-          // Content List
-          Expanded(
-            child: heldBillsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(
-                child: Text('Gagal memuat transaksi: $err'),
-              ),
-              data: (bills) {
-                if (bills.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+          final bills = heldBillsAsync.asData?.value ?? [];
+          final key = event.logicalKey;
+
+          // Arrow Down
+          if (key == LogicalKeyboardKey.arrowDown) {
+            if (bills.isNotEmpty) {
+              setState(() {
+                _selectedIndex = (_selectedIndex + 1).clamp(0, bills.length - 1);
+              });
+            }
+            return KeyEventResult.handled;
+          }
+
+          // Arrow Up
+          if (key == LogicalKeyboardKey.arrowUp) {
+            if (bills.isNotEmpty) {
+              setState(() {
+                _selectedIndex = (_selectedIndex - 1).clamp(0, bills.length - 1);
+              });
+            }
+            return KeyEventResult.handled;
+          }
+
+          // Enter: Recall selected
+          if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+            if (bills.isNotEmpty && _selectedIndex < bills.length) {
+              _handleResume(context, bills[_selectedIndex], currentCart, service);
+            }
+            return KeyEventResult.handled;
+          }
+
+          // Delete: Remove held bill
+          if (key == LogicalKeyboardKey.delete) {
+            if (bills.isNotEmpty && _selectedIndex < bills.length) {
+              _confirmDelete(context, bills[_selectedIndex], service);
+            }
+            return KeyEventResult.handled;
+          }
+
+          // Esc: Close dialog
+          if (key == LogicalKeyboardKey.escape) {
+            Navigator.of(context).pop();
+            return KeyEventResult.handled;
+          }
+
+          // Digits 1-9 direct pick
+          final digit = _parseDigit(key);
+          if (digit != null && digit <= bills.length) {
+            final targetBill = bills[digit - 1];
+            setState(() => _selectedIndex = digit - 1);
+            _handleResume(context, targetBill, currentCart, service);
+            return KeyEventResult.handled;
+          }
+
+          return KeyEventResult.ignored;
+        },
+        child: Container(
+          color: SolluColors.surface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header Drawer
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                decoration: const BoxDecoration(
+                  color: SolluColors.background,
+                  border: Border(
+                    bottom: BorderSide(color: SolluColors.neutral, width: 1.0),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
                       children: [
-                        Icon(
-                          Icons.inbox_outlined,
-                          size: 56,
-                          color: SolluColors.neutralDark.withValues(alpha: 0.5),
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: SolluColors.warning.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.pause_circle_outline,
+                            color: SolluColors.warning,
+                            size: 20,
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(width: 12),
                         const Text(
-                          'Tidak ada transaksi yang sedang ditahan',
+                          'Transaksi Ditahan (Hold)',
                           style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: SolluColors.textMuted,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: SolluColors.textDark,
                           ),
                         ),
                       ],
                     ),
-                  );
-                }
+                    IconButton(
+                      icon: const Icon(Icons.close, color: SolluColors.textDark),
+                      tooltip: 'Tutup (Esc)',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
 
-                return ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: bills.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final bill = bills[index];
-                    return _buildBillCard(
-                      context: context,
-                      bill: bill,
-                      currentCart: currentCart,
-                      service: service,
+              // Content List
+              Expanded(
+                child: heldBillsAsync.when(
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (err, _) => Center(
+                    child: Text('Gagal memuat transaksi: $err'),
+                  ),
+                  data: (bills) {
+                    if (bills.isEmpty) {
+                      return Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.inbox_outlined,
+                              size: 56,
+                              color: SolluColors.neutralDark.withValues(alpha: 0.5),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Tidak ada transaksi yang sedang ditahan',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: SolluColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    if (_selectedIndex >= bills.length) {
+                      _selectedIndex = bills.length - 1;
+                    }
+
+                    return ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: bills.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final bill = bills[index];
+                        final isSelected = index == _selectedIndex;
+                        return InkWell(
+                          onTap: () {
+                            setState(() => _selectedIndex = index);
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: _buildBillCard(
+                            context: context,
+                            bill: bill,
+                            indexNumber: index + 1,
+                            isSelected: isSelected,
+                            currentCart: currentCart,
+                            service: service,
+                          ),
+                        );
+                      },
                     );
                   },
-                );
-              },
-            ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -149,6 +271,8 @@ class HeldBillsDrawer extends ConsumerWidget {
   Widget _buildBillCard({
     required BuildContext context,
     required HeldTransaction bill,
+    required int indexNumber,
+    required bool isSelected,
     required List<CartItem> currentCart,
     required HeldBillsService service,
   }) {
@@ -163,9 +287,12 @@ class HeldBillsDrawer extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: SolluColors.surface,
+        color: isSelected ? SolluColors.primary.withValues(alpha: 0.04) : SolluColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: SolluColors.neutral, width: 1.0),
+        border: Border.all(
+          color: isSelected ? SolluColors.primary : SolluColors.neutral,
+          width: isSelected ? 2.0 : 1.0,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,13 +302,36 @@ class HeldBillsDrawer extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(
-                  bill.holdLabel,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: SolluColors.textDark,
-                  ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        color: isSelected ? SolluColors.primary : SolluColors.background,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: isSelected ? SolluColors.primary : SolluColors.neutral),
+                      ),
+                      child: Text(
+                        '$indexNumber',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: isSelected ? Colors.white : SolluColors.textDark,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        bill.holdLabel,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected ? SolluColors.primary : SolluColors.textDark,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Container(
@@ -209,8 +359,7 @@ class HeldBillsDrawer extends ConsumerWidget {
               (bill.tableNumber != null && bill.tableNumber!.isNotEmpty)) ...[
             Row(
               children: [
-                if (bill.customerName != null &&
-                    bill.customerName!.isNotEmpty) ...[
+                if (bill.customerName != null && bill.customerName!.isNotEmpty) ...[
                   const Icon(Icons.person, size: 14, color: SolluColors.textMuted),
                   const SizedBox(width: 4),
                   Text(
@@ -222,10 +371,8 @@ class HeldBillsDrawer extends ConsumerWidget {
                   ),
                   const SizedBox(width: 12),
                 ],
-                if (bill.tableNumber != null &&
-                    bill.tableNumber!.isNotEmpty) ...[
-                  const Icon(Icons.table_restaurant,
-                      size: 14, color: SolluColors.textMuted),
+                if (bill.tableNumber != null && bill.tableNumber!.isNotEmpty) ...[
+                  const Icon(Icons.table_restaurant, size: 14, color: SolluColors.textMuted),
                   const SizedBox(width: 4),
                   Text(
                     'Meja ${bill.tableNumber}',
@@ -272,7 +419,7 @@ class HeldBillsDrawer extends ConsumerWidget {
             children: [
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 48),
+                  minimumSize: const Size(0, 40),
                   side: const BorderSide(color: SolluColors.danger, width: 1.0),
                   foregroundColor: SolluColors.danger,
                   shape: RoundedRectangleBorder(
@@ -280,15 +427,15 @@ class HeldBillsDrawer extends ConsumerWidget {
                   ),
                 ),
                 onPressed: () => _confirmDelete(context, bill, service),
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Hapus'),
+                icon: const Icon(Icons.delete_outline, size: 16),
+                label: const Text('Hapus (Del)'),
               ),
               const SizedBox(width: 12),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: SolluColors.primary,
                   foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 48),
+                  minimumSize: const Size(0, 40),
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(6),
@@ -300,8 +447,8 @@ class HeldBillsDrawer extends ConsumerWidget {
                   currentCart,
                   service,
                 ),
-                icon: const Icon(Icons.play_arrow, size: 18),
-                label: const Text('Lanjutkan (Resume)'),
+                icon: const Icon(Icons.play_arrow, size: 16),
+                label: const Text('Lanjutkan (Enter)'),
               ),
             ],
           ),

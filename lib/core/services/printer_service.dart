@@ -1078,6 +1078,11 @@ class PrinterService {
     String? outletAddress,
     String? outletPhone,
     String? outletEmail,
+    double? closingCash,
+    double? retainedCash,
+    double? depositedCash,
+    String? closingNote,
+    bool hideExpected = false,
   }) async {
     final profile = await _getProfile();
     final paperSize = config.paperSize == PrinterPaperSize.mm58
@@ -1179,14 +1184,70 @@ class PrinterService {
 
     bytes += generator.hr();
 
-    bytes += generator.row([
-      PosColumn(text: 'Ekspektasi Kas Laci', width: 6, styles: bold),
-      PosColumn(
-        text: CurrencyFormatter.format(summary.expectedCash.toInt()),
-        width: 6,
-        styles: rightBold,
-      ),
-    ]);
+    if (!hideExpected) {
+      bytes += generator.row([
+        PosColumn(text: 'Ekspektasi Kas Laci', width: 6, styles: bold),
+        PosColumn(
+          text: CurrencyFormatter.format(summary.expectedCash.toInt()),
+          width: 6,
+          styles: rightBold,
+        ),
+      ]);
+    }
+
+    if (closingCash != null) {
+      bytes += generator.row([
+        PosColumn(text: 'Kas Aktual (Fisik)', width: 6, styles: bold),
+        PosColumn(
+          text: CurrencyFormatter.format(closingCash.toInt()),
+          width: 6,
+          styles: rightBold,
+        ),
+      ]);
+
+      if (!hideExpected) {
+        final variance = closingCash - summary.expectedCash;
+        final varianceText = variance == 0
+            ? 'Rp 0 (Pas)'
+            : (variance > 0
+                  ? '+${CurrencyFormatter.format(variance.toInt())} (Lebih)'
+                  : '${CurrencyFormatter.format(variance.toInt())} (Kurang)');
+        bytes += generator.row([
+          PosColumn(text: 'Selisih Kas', width: 5, styles: regular),
+          PosColumn(text: varianceText, width: 7, styles: rightBold),
+        ]);
+      }
+
+      final double resolvedRetained =
+          (retainedCash ?? 0.0).clamp(0.0, closingCash);
+      final double resolvedDeposited =
+          (depositedCash ?? (closingCash - resolvedRetained))
+              .clamp(0.0, closingCash);
+
+      bytes += generator.hr();
+      bytes += generator.text('ALOKASI KAS AKHIR:', styles: bold);
+      bytes += generator.row([
+        PosColumn(text: 'Kas Disetor', width: 6, styles: regular),
+        PosColumn(
+          text: CurrencyFormatter.format(resolvedDeposited.toInt()),
+          width: 6,
+          styles: rightBold,
+        ),
+      ]);
+      bytes += generator.row([
+        PosColumn(text: 'Ditahan (Modal Next)', width: 6, styles: regular),
+        PosColumn(
+          text: CurrencyFormatter.format(resolvedRetained.toInt()),
+          width: 6,
+          styles: rightBold,
+        ),
+      ]);
+    }
+
+    if (closingNote != null && closingNote.trim().isNotEmpty) {
+      bytes += generator.hr();
+      bytes += generator.text('Catatan: ${closingNote.trim()}', styles: regular);
+    }
 
     bytes += generator.hr();
 
@@ -1213,6 +1274,11 @@ class PrinterService {
     String? outletName,
     String? outletAddress,
     String? outletPhone,
+    double? closingCash,
+    double? retainedCash,
+    double? depositedCash,
+    String? closingNote,
+    bool hideExpected = false,
   }) async {
     if (config.address.isEmpty &&
         (config.ipAddress == null || config.ipAddress!.isEmpty)) {
@@ -1232,6 +1298,11 @@ class PrinterService {
           outletName: outletName,
           outletAddress: outletAddress,
           outletPhone: outletPhone,
+          closingCash: closingCash,
+          retainedCash: retainedCash,
+          depositedCash: depositedCash,
+          closingNote: closingNote,
+          hideExpected: hideExpected,
         );
         return await DesktopRawPrinter.printRawBytes(
           printerName: config.name,
@@ -1254,6 +1325,11 @@ class PrinterService {
         outletName: outletName,
         outletAddress: outletAddress,
         outletPhone: outletPhone,
+        closingCash: closingCash,
+        retainedCash: retainedCash,
+        depositedCash: depositedCash,
+        closingNote: closingNote,
+        hideExpected: hideExpected,
       );
       final netResult = await sendToNetworkPrinter(
         ipAddress: ip,
@@ -1291,6 +1367,11 @@ class PrinterService {
       outletName: outletName,
       outletAddress: outletAddress,
       outletPhone: outletPhone,
+      closingCash: closingCash,
+      retainedCash: retainedCash,
+      depositedCash: depositedCash,
+      closingNote: closingNote,
+      hideExpected: hideExpected,
     );
 
     final printSuccess = await _writeBluetoothBytesChunked(bytes);
@@ -1299,6 +1380,179 @@ class PrinterService {
     } else {
       return (success: false, message: 'Gagal mencetak laporan Bluetooth!');
     }
+  }
+
+  /// Format slip bukti kas masuk / keluar (Paid Out / Paid In)
+  Future<List<int>> generateCashMovementSlipBytes({
+    required String shiftId,
+    required String type, // 'cash_in' atau 'cash_out'
+    required double amount,
+    String? note,
+    String? cashierName,
+    String? supervisorName,
+    required PrinterConfig config,
+    String? storeName,
+  }) async {
+    final profile = await _getProfile();
+    final paperSize = config.paperSize == PrinterPaperSize.mm58
+        ? PaperSize.mm58
+        : PaperSize.mm80;
+    final generator = Generator(paperSize, profile);
+    List<int> bytes = [];
+
+    const centerBold = PosStyles(align: PosAlign.center, bold: true);
+    const center = PosStyles(align: PosAlign.center);
+    const bold = PosStyles(bold: true);
+    const regular = PosStyles();
+    const rightBold = PosStyles(align: PosAlign.right, bold: true);
+
+    bytes += generator.text(storeName ?? config.storeName ?? 'SOLLU POS', styles: centerBold);
+    bytes += generator.text(
+      type == 'cash_in' ? 'BUKTI KAS MASUK' : 'BUKTI KAS KELUAR',
+      styles: centerBold,
+    );
+    bytes += generator.text(
+      DateFormat('dd/MM/yyyy HH:mm:ss').format(DateTime.now()),
+      styles: center,
+    );
+    bytes += generator.hr();
+
+    if (cashierName != null) {
+      bytes += generator.row([
+        PosColumn(text: 'Kasir:', width: 5, styles: regular),
+        PosColumn(text: cashierName, width: 7, styles: const PosStyles(align: PosAlign.right)),
+      ]);
+    }
+
+    if (supervisorName != null) {
+      bytes += generator.row([
+        PosColumn(text: 'Otorisasi SPV:', width: 5, styles: regular),
+        PosColumn(text: supervisorName, width: 7, styles: const PosStyles(align: PosAlign.right)),
+      ]);
+    }
+
+    if (note != null && note.isNotEmpty) {
+      bytes += generator.row([
+        PosColumn(text: 'Keterangan:', width: 5, styles: regular),
+        PosColumn(text: note, width: 7, styles: const PosStyles(align: PosAlign.right)),
+      ]);
+    }
+
+    bytes += generator.hr();
+    bytes += generator.row([
+      PosColumn(text: 'NOMINAL', width: 5, styles: bold),
+      PosColumn(
+        text: CurrencyFormatter.format(amount.toInt()),
+        width: 7,
+        styles: rightBold,
+      ),
+    ]);
+    bytes += generator.hr();
+
+    bytes += generator.text(
+      'Dokumen bukti transaksi fisik laci kasir.',
+      styles: center,
+    );
+
+    bytes += generator.feed(4);
+    if (config.autoCut) {
+      bytes += generator.cut();
+    }
+
+    return bytes;
+  }
+
+  /// Eksekusi Cetak Slip Kas Masuk / Kas Keluar
+  Future<({bool success, String message})> printCashMovementSlip({
+    required String shiftId,
+    required String type,
+    required double amount,
+    String? note,
+    String? cashierName,
+    String? supervisorName,
+    required PrinterConfig config,
+    String? storeName,
+  }) async {
+    if (config.address.isEmpty &&
+        (config.ipAddress == null || config.ipAddress!.isEmpty)) {
+      return (
+        success: false,
+        message: 'Printer belum dipilih di Pengaturan Printer!',
+      );
+    }
+
+    if (config.connectionType == PrinterConnectionType.system) {
+      try {
+        final bytes = await generateCashMovementSlipBytes(
+          shiftId: shiftId,
+          type: type,
+          amount: amount,
+          note: note,
+          cashierName: cashierName,
+          supervisorName: supervisorName,
+          config: config,
+          storeName: storeName,
+        );
+        return await DesktopRawPrinter.printRawBytes(
+          printerName: config.name,
+          bytes: bytes,
+          docName: 'Cash_Slip_${DateTime.now().millisecondsSinceEpoch}',
+        );
+      } catch (e) {
+        return (success: false, message: 'Error cetak slip: $e');
+      }
+    }
+
+    if (config.connectionType == PrinterConnectionType.network) {
+      final ip = config.ipAddress ?? config.address;
+      final bytes = await generateCashMovementSlipBytes(
+        shiftId: shiftId,
+        type: type,
+        amount: amount,
+        note: note,
+        cashierName: cashierName,
+        supervisorName: supervisorName,
+        config: config,
+        storeName: storeName,
+      );
+      return await sendToNetworkPrinter(
+        ipAddress: ip,
+        port: config.port,
+        bytes: bytes,
+      );
+    }
+
+    if (config.connectionType == PrinterConnectionType.bluetooth) {
+      final connected = await PrintBluetoothThermal.connect(
+        macPrinterAddress: config.address,
+      );
+      if (!connected) {
+        return (
+          success: false,
+          message: 'Gagal menghubungkan ke printer ${config.name}',
+        );
+      }
+
+      final bytes = await generateCashMovementSlipBytes(
+        shiftId: shiftId,
+        type: type,
+        amount: amount,
+        note: note,
+        cashierName: cashierName,
+        supervisorName: supervisorName,
+        config: config,
+        storeName: storeName,
+      );
+
+      final printSuccess = await _writeBluetoothBytesChunked(bytes);
+      if (printSuccess) {
+        return (success: true, message: 'Slip kas berhasil dicetak!');
+      } else {
+        return (success: false, message: 'Gagal mencetak slip Bluetooth!');
+      }
+    }
+
+    return (success: false, message: 'Tipe koneksi printer tidak didukung');
   }
 
   /// Eksekusi perintah pembukaan Cash Drawer (Laci Uang)

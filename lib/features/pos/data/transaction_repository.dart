@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
@@ -147,6 +148,17 @@ class TransactionRepository {
     String outletId = 'default-outlet',
     String type = 'walk_in',
   }) async {
+    // Database Guard: Cegah transaksi tanpa shift jika Shift Kasir aktif
+    String? resolvedShiftId = shiftId;
+    if (resolvedShiftId == null && _shiftRepository != null) {
+      final activeShift = await _shiftRepository.getActiveShift();
+      resolvedShiftId = activeShift?.id;
+    }
+
+    if (resolvedShiftId == null && (_outletSettingsService?.hasFeature('shift_cashier') == true)) {
+      throw StateError('Transaksi ditolak: Shift kasir wajib dibuka sebelum melakukan transaksi.');
+    }
+
     final txId = _uuid.v4();
     final txNumber = await generateTransactionNumber();
     final now = DateTime.now();
@@ -158,7 +170,7 @@ class TransactionRepository {
             TransactionsCompanion.insert(
               id: txId,
               outletId: outletId,
-              shiftId: Value(shiftId),
+              shiftId: Value(resolvedShiftId),
               customerId: Value(customerId),
               channel: const Value('pos'),
               type: Value(type),
@@ -287,7 +299,8 @@ class TransactionRepository {
 
           if (resolvedInventoryItemId == null) {
             final inv = await (_database.select(_database.inventories)
-                  ..where((i) => i.productId.equals(resolvedProductId)))
+                  ..where((i) => i.productId.equals(resolvedProductId))
+                  ..limit(1))
                 .getSingleOrNull();
             if (inv != null) {
               resolvedInventoryItemId = inv.id;
@@ -299,9 +312,9 @@ class TransactionRepository {
             resolvedInventoryItemId != null) {
           final piv = await (_database.select(
                 _database.inventoryItemVariantGroupOptions,
-              )..where(
-                (p) => p.inventoryItemId.equals(resolvedInventoryItemId!),
-              ))
+              )
+                ..where((p) => p.inventoryItemId.equals(resolvedInventoryItemId!))
+                ..limit(1))
               .getSingleOrNull();
           if (piv != null) {
             resolvedVariantGroupOptionId = piv.variantGroupOptionId;
@@ -341,6 +354,7 @@ class TransactionRepository {
                 discountAmount: Value(itemDiscountAmount),
                 subtotal: itemSubtotal,
                 notes: Value(cartItem.notes),
+                metadata: Value(cartItem.metadata.isNotEmpty ? jsonEncode(cartItem.metadata) : null),
                 createdAt: Value(now),
               ),
             );
@@ -361,6 +375,7 @@ class TransactionRepository {
             discountAmount: itemDiscountAmount,
             subtotal: itemSubtotal,
             notes: cartItem.notes,
+            metadata: cartItem.metadata.isNotEmpty ? jsonEncode(cartItem.metadata) : null,
             createdAt: now,
           ),
         );
@@ -884,6 +899,13 @@ class TransactionRepository {
           isTrackInventory = inv?.trackInventory ?? false;
         }
 
+        Map<String, dynamic> itemMetadata = {};
+        if (item.metadata != null && item.metadata!.isNotEmpty) {
+          try {
+            itemMetadata = jsonDecode(item.metadata!) as Map<String, dynamic>;
+          } catch (_) {}
+        }
+
         itemsPayload.add({
           'product_id': item.productId,
           'product_item_id': item.productItemId,
@@ -898,6 +920,7 @@ class TransactionRepository {
           'discount_amount': item.discountAmount,
           'subtotal': item.subtotal,
           'modifiers': modPayload,
+          'metadata': itemMetadata,
         });
       }
 
@@ -952,6 +975,237 @@ class TransactionRepository {
       }
     }
     return successCount;
+  }
+
+  /// Push transaksi offline dalam jumlah besar (25-50 transaksi) secara efisien
+  /// menggunakan batch query SQLite untuk mengeliminasi query N+1 dan dikirim
+  /// ke backend endpoint POST /api/v1/pos/transactions/batch dalam single HTTP request.
+  Future<int> pushPendingTransactionsBatch({
+    int batchSize = 30,
+    bool force = false,
+  }) async {
+    final unsynced = await (_database.select(_database.transactions)
+          ..where((t) {
+            final isOfflineMatch = t.isOffline.equals(true);
+            if (force) {
+              return isOfflineMatch;
+            }
+            return isOfflineMatch & t.syncStatus.isNotValue('failed');
+          })
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.asc),
+          ])
+          ..limit(batchSize))
+        .get();
+
+    if (unsynced.isEmpty) return 0;
+
+    final txIds = unsynced.map((t) => t.id).toList();
+
+    // Single batch query untuk mengeliminasi N+1
+    final allItems = await (_database.select(_database.transactionItems)
+          ..where((i) => i.transactionId.isIn(txIds)))
+        .get();
+
+    final allItemIds = allItems.map((i) => i.id).toList();
+    final allModifiers = allItemIds.isEmpty
+        ? <TransactionItemModifier>[]
+        : await (_database.select(_database.transactionItemModifiers)
+              ..where((m) => m.transactionItemId.isIn(allItemIds)))
+            .get();
+
+    final allPayments = await (_database.select(_database.transactionPayments)
+          ..where((p) => p.transactionId.isIn(txIds)))
+        .get();
+
+    final allPromos = await (_database.select(_database.transactionPromos)
+          ..where((pr) => pr.transactionId.isIn(txIds)))
+        .get();
+
+    final invIds = allItems
+        .map((i) => i.inventoryItemId)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    final allInventories = invIds.isEmpty
+        ? <Inventory>[]
+        : await (_database.select(_database.inventories)
+              ..where((inv) => inv.id.isIn(invIds)))
+            .get();
+    final inventoryTrackMap = {
+      for (final inv in allInventories) inv.id: inv.trackInventory,
+    };
+
+    // Grouping in-memory
+    final modifiersByItemId = <String, List<TransactionItemModifier>>{};
+    for (final m in allModifiers) {
+      modifiersByItemId.putIfAbsent(m.transactionItemId, () => []).add(m);
+    }
+
+    final itemsByTxId = <String, List<TransactionItem>>{};
+    for (final it in allItems) {
+      itemsByTxId.putIfAbsent(it.transactionId, () => []).add(it);
+    }
+
+    final paymentsByTxId = <String, List<TransactionPayment>>{};
+    for (final p in allPayments) {
+      paymentsByTxId.putIfAbsent(p.transactionId, () => []).add(p);
+    }
+
+    final promoByTxId = <String, TransactionPromo>{};
+    for (final pr in allPromos) {
+      promoByTxId[pr.transactionId] = pr;
+    }
+
+    final batchPayload = <Map<String, dynamic>>[];
+    final validTxIdsInBatch = <String>[];
+
+    for (final tx in unsynced) {
+      final txItems = itemsByTxId[tx.id] ?? [];
+      final txPayments = paymentsByTxId[tx.id] ?? [];
+      if (txPayments.isEmpty) continue;
+
+      final itemsPayload = txItems.map((item) {
+        final mods = modifiersByItemId[item.id] ?? [];
+        final modPayload = mods
+            .map((m) => {
+                  'modifier_option_id': m.modifierOptionId,
+                  'modifier_name': m.modifierName,
+                  'price': m.price,
+                  'qty': m.qty,
+                })
+            .toList();
+
+        final isTrackInventory = item.inventoryItemId != null
+            ? (inventoryTrackMap[item.inventoryItemId] ?? false)
+            : false;
+
+        return {
+          'product_id': item.productId,
+          'product_item_id': item.productItemId,
+          'inventory_item_id': isTrackInventory ? item.inventoryItemId : null,
+          'track_inventory': isTrackInventory,
+          'variant_group_option_id': item.variantGroupOptionId,
+          'product_name': item.productName,
+          'price': item.price,
+          'qty': item.qty,
+          'discount_type': item.discountType,
+          'discount_value': item.discountValue,
+          'discount_amount': item.discountAmount,
+          'subtotal': item.subtotal,
+          'modifiers': modPayload,
+        };
+      }).toList();
+
+      final paymentsPayload = txPayments
+          .map((p) => {
+                'payment_method_id': p.paymentMethodId,
+                'amount': p.amount,
+                'change_amount': p.changeAmount,
+                'payment_reference': p.paymentReference,
+              })
+          .toList();
+
+      final promo = promoByTxId[tx.id];
+
+      batchPayload.add({
+        'offline_id': tx.id,
+        'transaction_number': tx.transactionNumber,
+        'channel': tx.channel,
+        'type': tx.type,
+        'shift_id': tx.shiftId,
+        'customer_id': tx.customerId,
+        'subtotal': tx.subtotal,
+        'discount_amount': tx.discountAmount,
+        'discount_type': tx.discountType,
+        'discount_value': tx.discountValue,
+        'promo_name': tx.promoName,
+        'tax_amount': tx.taxAmount,
+        'service_charge_amount': tx.serviceChargeAmount,
+        'total': tx.total,
+        'payment_status': tx.paymentStatus,
+        'status': tx.status,
+        'notes': tx.notes,
+        'items': itemsPayload,
+        'payments': paymentsPayload,
+        if (tx.promoName != null || promo != null)
+          'promos': [
+            {
+              'promo_id': promo?.promoId,
+              'promo_name': tx.promoName ?? promo?.promoName,
+              'discount_type': tx.discountType ?? promo?.discountType ?? 'fixed',
+              'discount_value': tx.discountValue ?? promo?.discountValue ?? tx.discountAmount,
+              'discount_amount': tx.discountAmount,
+            },
+          ],
+      });
+      validTxIdsInBatch.add(tx.id);
+    }
+
+    if (batchPayload.isEmpty) return 0;
+
+    final now = DateTime.now();
+    await (_database.update(_database.transactions)
+          ..where((t) => t.id.isIn(validTxIdsInBatch)))
+        .write(TransactionsCompanion(
+          syncStatus: const Value('syncing'),
+          lastSyncAttemptAt: Value(now),
+        ));
+
+    try {
+      final response = await _dioClient.dio.post(
+        ApiEndpoints.transactionsBatch,
+        data: {'transactions': batchPayload},
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        await _database.batch((batch) {
+          for (final txId in validTxIdsInBatch) {
+            batch.update(
+              _database.transactions,
+              const TransactionsCompanion(
+                isOffline: Value(false),
+                syncStatus: Value('synced'),
+                lastSyncError: Value(null),
+              ),
+              where: (t) => t.id.equals(txId),
+            );
+          }
+        });
+        return validTxIdsInBatch.length;
+      }
+
+      final err = 'Server mengembalikan status ${response.statusCode}';
+      for (final txId in validTxIdsInBatch) {
+        await _recordSyncFailure(txId: txId, error: err, statusCode: response.statusCode);
+      }
+      return 0;
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError ||
+          e.error is SocketException) {
+        // Transient network offline: jangan jadikan failed permanen
+        await (_database.update(_database.transactions)
+              ..where((t) => t.id.isIn(validTxIdsInBatch)))
+            .write(const TransactionsCompanion(syncStatus: Value('pending')));
+        return 0;
+      }
+
+      final statusCode = e.response?.statusCode ?? 500;
+      final msg = e.message ?? 'Unknown batch sync error';
+      for (final txId in validTxIdsInBatch) {
+        await _recordSyncFailure(txId: txId, error: msg, statusCode: statusCode);
+      }
+      return 0;
+    } catch (e) {
+      for (final txId in validTxIdsInBatch) {
+        await _recordSyncFailure(txId: txId, error: e.toString(), statusCode: 500);
+      }
+      return 0;
+    }
   }
 
   /// Manual retry untuk transaksi tertentu yang sebelumnya gagal sinkron
@@ -1184,7 +1438,10 @@ class TransactionRepository {
 
     final promo = await (_database.select(
       _database.transactionPromos,
-    )..where((p) => p.transactionId.equals(transactionId))).getSingleOrNull();
+    )
+      ..where((p) => p.transactionId.equals(transactionId))
+      ..limit(1))
+        .getSingleOrNull();
 
     Customer? customer;
     if (tx.customerId != null) {
@@ -1245,6 +1502,16 @@ class TransactionRepository {
     return (_database.select(
       _database.customers,
     )..orderBy([(c) => OrderingTerm(expression: c.name)])).watch();
+  }
+
+  /// Mencari data pelanggan berdasarkan nomor telepon atau barcode/kode member
+  Future<Customer?> findCustomerByPhoneOrCode(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty) return null;
+    return (_database.select(_database.customers)
+          ..where((c) => c.phone.equals(clean) | c.code.equals(clean))
+          ..limit(1))
+        .getSingleOrNull();
   }
 
   /// Membatalkan (Void) transaksi kasir baik secara lokal maupun ke backend

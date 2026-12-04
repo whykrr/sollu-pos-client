@@ -140,6 +140,47 @@ Future<({bool success, String message})> openCashDrawerAction({
   return await service.openCashDrawer(printerConfig);
 }
 
+/// Helper aksi untuk mencetak slip bukti kas masuk / keluar termal
+Future<({bool success, String message})> printCashMovementSlipAction({
+  required WidgetRef ref,
+  required String shiftId,
+  required String type,
+  required double amount,
+  String? note,
+  String? cashierName,
+  String? supervisorName,
+}) async {
+  final printerConfig = ref.read(selectedPrinterProvider);
+  if (printerConfig == null) {
+    return (
+      success: false,
+      message: 'Printer belum diatur! Hubungkan printer di Pengaturan.',
+    );
+  }
+
+  final outletSetting = ref.read(outletSettingsProvider);
+  final outletProfile = ref.read(outletProfileProvider);
+  final storeName = (outletSetting?['customHeaderTitle']?.toString().isNotEmpty == true)
+      ? outletSetting!['customHeaderTitle'].toString()
+      : (outletProfile?['name']?.toString() ?? printerConfig.storeName);
+
+  final resolvedCashierName = cashierName ??
+      ref.read(activeEmployeeProvider)?['name']?.toString() ??
+      'Kasir';
+
+  final service = ref.read(printerServiceProvider);
+  return await service.printCashMovementSlip(
+    shiftId: shiftId,
+    type: type,
+    amount: amount,
+    note: note,
+    cashierName: resolvedCashierName,
+    supervisorName: supervisorName,
+    config: printerConfig,
+    storeName: storeName,
+  );
+}
+
 class SelectedPrinterNotifier extends Notifier<PrinterConfig?> {
   static const String _key = 'sollu_saved_printer_config';
 

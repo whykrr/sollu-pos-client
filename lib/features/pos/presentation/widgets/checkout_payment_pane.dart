@@ -14,7 +14,7 @@ import '../providers/pos_mode_provider.dart';
 import '../providers/pos_provider.dart';
 import '../providers/promo_provider.dart';
 import '../providers/transaction_provider.dart';
-import '../widgets/insufficient_stock_dialog.dart';
+import '../widgets/pos_stock_supervisor_dialog.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../settings/presentation/providers/outlet_settings_provider.dart';
 import '../../../settings/presentation/providers/printer_provider.dart';
@@ -194,18 +194,14 @@ class _CheckoutPaymentPaneState extends ConsumerState<CheckoutPaymentPane> {
       return;
     }
 
-    // Validasi ketersediaan stok jika toleransi stok minus dinonaktifkan
-    final allowNegativeStock = ref.read(allowNegativeStockProvider);
-    if (!allowNegativeStock) {
-      final posRepo = ref.read(posRepositoryProvider);
-      final outOfStockItems = await posRepo.checkCartStockAvailability(cart);
-      if (outOfStockItems.isNotEmpty && mounted) {
-        await InsufficientStockDialog.show(
-          context,
-          outOfStockItemNames: outOfStockItems,
-        );
-        return;
-      }
+    // Validasi ketersediaan stok jika toleransi stok minus dinonaktifkan (SoD Supervisor Guard)
+    final stockPassed = await PosStockSupervisorDialog.checkAndAuthorizeIfNeeded(
+      context,
+      ref: ref,
+      cart: cart,
+    );
+    if (!stockPassed) {
+      return;
     }
 
     setState(() {
@@ -242,9 +238,11 @@ class _CheckoutPaymentPaneState extends ConsumerState<CheckoutPaymentPane> {
           isCash ? (_cashReceived - grandTotal) : 0.0;
 
       final repository = ref.read(transactionRepositoryProvider);
+      final customer = ref.read(selectedCustomerProvider);
       final txResult = await repository.createTransaction(
         shiftId: activeShift?.id,
         cashierId: activeEmployee?['id']?.toString(),
+        customerId: customer?.id,
         items: cart,
         subtotal: subtotal,
         discountAmount: discountAmount,
@@ -340,6 +338,7 @@ class _CheckoutPaymentPaneState extends ConsumerState<CheckoutPaymentPane> {
           // Reset cart & diskon
           ref.read(cartProvider.notifier).clearCart();
           ref.read(appliedDiscountProvider.notifier).clearDiscount();
+          ref.read(selectedCustomerProvider.notifier).clearCustomer();
           // Reset filter kategori dan pencarian produk ke kondisi normal
           ref.read(posSelectedCategoryProvider.notifier).setCategory(null);
           ref.read(posSearchQueryProvider.notifier).setQuery('');

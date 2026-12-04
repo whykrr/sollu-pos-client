@@ -128,7 +128,6 @@ void main() {
               variantCombination: const Value('Small'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -165,7 +164,6 @@ void main() {
               variantCombination: const Value('Large'),
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -274,7 +272,6 @@ void main() {
               name: 'Pijat Refleksi 60m',
               trackInventory: const Value(false),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
 
@@ -296,7 +293,6 @@ void main() {
               name: 'Keripik Singkong Balado',
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.inventories).insert(
@@ -329,7 +325,6 @@ void main() {
               variantCombination: const Value('Dingin'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.inventories).insert(
@@ -468,7 +463,6 @@ void main() {
               sku: const Value('SKU-BAKSO-URAT'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -501,7 +495,6 @@ void main() {
               sku: const Value('SKU-BAKSO-HALUS'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(
@@ -545,7 +538,6 @@ void main() {
               sku: const Value('SKU-ES-TEH'),
               trackInventory: const Value(true),
               isActive: const Value(true),
-              sellable: const Value(true),
             ),
           );
       await db.into(db.productPrices).insert(

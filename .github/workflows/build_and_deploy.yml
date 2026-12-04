@@ -112,10 +112,53 @@ jobs:
       - name: Compress Build Folder
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath sollu-pos-windows-${{ github.ref_name }}.zip
 
-      - name: Upload ZIP to Cloudflare R2
+      - name: Build Windows Setup Wizard (Inno Setup)
+        shell: pwsh
+        run: |
+          $VersionName = "${{ github.ref_name }}" -replace "^v", ""
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            Write-Host "Inno Setup not found, installing via Chocolatey..."
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DMyAppVersion=$VersionName" "windows\installer\sollu_pos_setup.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate Windows Update Manifest (latest.json)
+        shell: pwsh
+        env:
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+        run: |
+          $VersionName = "${{ github.ref_name }}" -replace "^v", ""
+          $ZipName = "sollu-pos-windows-${{ github.ref_name }}.zip"
+          $Sha256 = (Get-FileHash -Path $ZipName -Algorithm SHA256).Hash.ToLower()
+          $BaseUrl = $env:R2_PUBLIC_BASE_URL.TrimEnd("/")
+          $Manifest = @{
+            version = $VersionName
+            build_number = [int]"${{ github.run_number }}"
+            tag = "${{ github.ref_name }}"
+            url = "$BaseUrl/windows/$ZipName"
+            sha256 = $Sha256
+            released_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            release_notes = "Pembaruan Sollu POS ${{ github.ref_name }}"
+          } | ConvertTo-Json -Depth 3
+          [System.IO.File]::WriteAllText("latest.json", $Manifest)
+          Get-Content "latest.json"
+
+      - name: Upload Artifacts & Manifest to Cloudflare R2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
+        shell: pwsh
         run: |
-          aws s3 cp sollu-pos-windows-${{ github.ref_name }}.zip s3://${{ secrets.R2_BUCKET_NAME }}/windows/sollu-pos-windows-${{ github.ref_name }}.zip --endpoint-url https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          $VersionName = "${{ github.ref_name }}" -replace "^v", ""
+          $Endpoint = "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
+          $Bucket = "s3://${{ secrets.R2_BUCKET_NAME }}"
+          $SetupExe = "build\windows\installer\sollu-pos-windows-setup-v$VersionName.exe"
+
+          aws s3 cp "sollu-pos-windows-${{ github.ref_name }}.zip" "$Bucket/windows/sollu-pos-windows-${{ github.ref_name }}.zip" --endpoint-url $Endpoint
+          aws s3 cp $SetupExe "$Bucket/windows/sollu-pos-windows-setup-${{ github.ref_name }}.exe" --endpoint-url $Endpoint
+          aws s3 cp $SetupExe "$Bucket/windows/sollu-pos-windows-setup-latest.exe" --endpoint-url $Endpoint
+          aws s3 cp "latest.json" "$Bucket/windows/latest.json" --endpoint-url $Endpoint --cache-control "no-cache, no-store, must-revalidate" --content-type "application/json"

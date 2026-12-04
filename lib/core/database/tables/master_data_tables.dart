@@ -30,7 +30,6 @@ class ProductItems extends Table {
   TextColumn get barcode => text().nullable()();
   BoolColumn get trackInventory => boolean().withDefault(const Constant(false))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
-  BoolColumn get sellable => boolean().withDefault(const Constant(true))();
   TextColumn get unit => text().withDefault(const Constant('Pcs'))();
 
   @override

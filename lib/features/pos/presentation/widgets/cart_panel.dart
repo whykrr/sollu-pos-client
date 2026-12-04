@@ -11,9 +11,8 @@ import 'package:sollu_pos_client/features/pos/presentation/widgets/pos_extra_dia
 import 'package:sollu_pos_client/features/pos/presentation/providers/promo_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/hold_cart_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/views/visual_touch/visual_touch_checkout_drawer.dart';
-import 'package:sollu_pos_client/features/pos/presentation/widgets/insufficient_stock_dialog.dart';
+import 'package:sollu_pos_client/features/pos/presentation/widgets/pos_stock_supervisor_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
 
@@ -711,19 +710,13 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                             return;
                           }
 
-                          final allowNegativeStock =
-                              ref.read(allowNegativeStockProvider);
-                          if (!allowNegativeStock) {
-                            final posRepo = ref.read(posRepositoryProvider);
-                            final outOfStockItems =
-                                await posRepo.checkCartStockAvailability(cart);
-                            if (outOfStockItems.isNotEmpty && context.mounted) {
-                              await InsufficientStockDialog.show(
-                                context,
-                                outOfStockItemNames: outOfStockItems,
-                              );
-                              return;
-                            }
+                          final stockPassed = await PosStockSupervisorDialog.checkAndAuthorizeIfNeeded(
+                            context,
+                            ref: ref,
+                            cart: cart,
+                          );
+                          if (!stockPassed) {
+                            return;
                           }
 
                           if (context.mounted) {

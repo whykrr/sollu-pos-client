@@ -1,12 +1,12 @@
 import 'dart:convert';
+import 'package:bcrypt/bcrypt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:bcrypt/bcrypt.dart';
+import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
-import 'package:sollu_pos_client/core/database/app_database.dart';
 
 class EmployeeLoginDialog extends ConsumerStatefulWidget {
   const EmployeeLoginDialog({super.key});
@@ -20,18 +20,31 @@ class EmployeeLoginDialog extends ConsumerStatefulWidget {
   }
 
   @override
-  ConsumerState<EmployeeLoginDialog> createState() =>
-      _EmployeeLoginDialogState();
+  ConsumerState<EmployeeLoginDialog> createState() => _EmployeeLoginDialogState();
 }
 
 class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+
   Employee? _selectedEmployee;
+  String _searchQuery = '';
+  int _selectedEmployeeIndex = 0;
+  String _inputPin = '';
   String _errorMessage = '';
   bool _isSyncing = false;
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  bool _hasPin(Employee emp) => emp.pin != null && emp.pin!.trim().isNotEmpty;
+
   bool _isValidPin(String inputPin, String? storedPin) {
     if (storedPin == null || storedPin.isEmpty) return false;
-    // Fast check if plain match
     if (inputPin == storedPin) return true;
     try {
       return BCrypt.checkpw(inputPin, storedPin);
@@ -40,10 +53,38 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
     }
   }
 
+  void _onDigitPressed(String digit) {
+    if (_inputPin.length < 6) {
+      setState(() {
+        _inputPin += digit;
+        _errorMessage = '';
+      });
+      if (_inputPin.length == 6) {
+        _verifyPin(_inputPin);
+      }
+    }
+  }
+
+  void _onBackspacePressed() {
+    if (_inputPin.isNotEmpty) {
+      setState(() {
+        _inputPin = _inputPin.substring(0, _inputPin.length - 1);
+        _errorMessage = '';
+      });
+    }
+  }
+
+  void _onClearPressed() {
+    setState(() {
+      _inputPin = '';
+      _errorMessage = '';
+    });
+  }
+
   void _verifyPin(String inputPin) {
     final storedPin = _selectedEmployee?.pin;
     if (_selectedEmployee != null && _isValidPin(inputPin, storedPin)) {
-      // PIN Benar
+      // PIN Valid
       List<String> perms = [];
       if (_selectedEmployee!.permissions != null) {
         try {
@@ -54,12 +95,8 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
         } catch (_) {}
       }
 
-      final isRoot =
-          _selectedEmployee!.isRootUser ||
-          _selectedEmployee!.role == 'Akun Utama';
-      final roleLabel = isRoot
-          ? 'Akun Utama'
-          : (_selectedEmployee!.role ?? 'Kasir');
+      final isRoot = _selectedEmployee!.isRootUser || _selectedEmployee!.role == 'Akun Utama';
+      final roleLabel = isRoot ? 'Akun Utama' : (_selectedEmployee!.role ?? 'Kasir');
 
       final mapEmployee = {
         'id': _selectedEmployee!.id,
@@ -74,27 +111,140 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
       // PIN Salah
       setState(() {
         _errorMessage = 'PIN tidak valid!';
+        _inputPin = '';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          child: _selectedEmployee == null
-              ? _buildEmployeeSelection()
-              : _buildPinVerification(),
+    final employeesAsync = ref.watch(employeeListProvider);
+    final employees = employeesAsync.asData?.value ?? [];
+    final filtered = employees.where((emp) {
+      if (_searchQuery.isEmpty) return true;
+      final q = _searchQuery.toLowerCase();
+      return emp.name.toLowerCase().contains(q) || (emp.role != null && emp.role!.toLowerCase().contains(q));
+    }).toList();
+
+    return Focus(
+      focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+
+        // Escape key handling
+        if (key == LogicalKeyboardKey.escape) {
+          if (_selectedEmployee != null) {
+            setState(() {
+              _selectedEmployee = null;
+              _inputPin = '';
+              _errorMessage = '';
+            });
+            return KeyEventResult.handled;
+          } else {
+            Navigator.of(context).pop();
+            return KeyEventResult.handled;
+          }
+        }
+
+        // When in Employee Selection mode
+        if (_selectedEmployee == null) {
+          if (key == LogicalKeyboardKey.arrowDown) {
+            if (filtered.isNotEmpty) {
+              setState(() {
+                _selectedEmployeeIndex = (_selectedEmployeeIndex + 1).clamp(0, filtered.length - 1);
+              });
+            }
+            return KeyEventResult.handled;
+          }
+
+          if (key == LogicalKeyboardKey.arrowUp) {
+            if (filtered.isNotEmpty) {
+              setState(() {
+                _selectedEmployeeIndex = (_selectedEmployeeIndex - 1).clamp(0, filtered.length - 1);
+              });
+            }
+            return KeyEventResult.handled;
+          }
+
+          if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+            if (filtered.isNotEmpty && _selectedEmployeeIndex < filtered.length) {
+              final selected = filtered[_selectedEmployeeIndex];
+              if (_hasPin(selected)) {
+                setState(() {
+                  _selectedEmployee = selected;
+                  _inputPin = '';
+                  _errorMessage = '';
+                });
+              }
+            }
+            return KeyEventResult.handled;
+          }
+        } else {
+          // When in PIN entry mode
+          if (key == LogicalKeyboardKey.backspace || key == LogicalKeyboardKey.delete) {
+            _onBackspacePressed();
+            return KeyEventResult.handled;
+          }
+
+          if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+            if (_inputPin.length == 6) {
+              _verifyPin(_inputPin);
+            }
+            return KeyEventResult.handled;
+          }
+
+          final digitMap = {
+            LogicalKeyboardKey.digit0: '0',
+            LogicalKeyboardKey.numpad0: '0',
+            LogicalKeyboardKey.digit1: '1',
+            LogicalKeyboardKey.numpad1: '1',
+            LogicalKeyboardKey.digit2: '2',
+            LogicalKeyboardKey.numpad2: '2',
+            LogicalKeyboardKey.digit3: '3',
+            LogicalKeyboardKey.numpad3: '3',
+            LogicalKeyboardKey.digit4: '4',
+            LogicalKeyboardKey.numpad4: '4',
+            LogicalKeyboardKey.digit5: '5',
+            LogicalKeyboardKey.numpad5: '5',
+            LogicalKeyboardKey.digit6: '6',
+            LogicalKeyboardKey.numpad6: '6',
+            LogicalKeyboardKey.digit7: '7',
+            LogicalKeyboardKey.numpad7: '7',
+            LogicalKeyboardKey.digit8: '8',
+            LogicalKeyboardKey.numpad8: '8',
+            LogicalKeyboardKey.digit9: '9',
+            LogicalKeyboardKey.numpad9: '9',
+          };
+
+          if (digitMap.containsKey(key)) {
+            _onDigitPressed(digitMap[key]!);
+            return KeyEventResult.handled;
+          }
+        }
+
+        return KeyEventResult.ignored;
+      },
+      child: Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: _selectedEmployee == null
+                ? _buildEmployeeSelection(filtered, employeesAsync.isLoading)
+                : _buildPinVerification(),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildEmployeeSelection() {
-    final employeesAsync = ref.watch(employeeListProvider);
+  Widget _buildEmployeeSelection(List<Employee> filtered, bool isLoading) {
+    if (_selectedEmployeeIndex >= filtered.length && filtered.isNotEmpty) {
+      _selectedEmployeeIndex = filtered.length - 1;
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -105,25 +255,24 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Pilih Karyawan',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: SolluColors.textDark,
+              const Expanded(
+                child: Text(
+                  'Pilih Karyawan',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: SolluColors.textDark,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               TextButton.icon(
                 onPressed: _isSyncing
                     ? null
                     : () async {
-                        setState(() {
-                          _isSyncing = true;
-                        });
+                        setState(() => _isSyncing = true);
                         try {
-                          await ref
-                              .read(employeeRepositoryProvider)
-                              .syncEmployees();
+                          await ref.read(employeeRepositoryProvider).syncEmployees();
                           ref.invalidate(employeeListProvider);
                         } catch (e) {
                           if (mounted) {
@@ -132,11 +281,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
                             );
                           }
                         } finally {
-                          if (mounted) {
-                            setState(() {
-                              _isSyncing = false;
-                            });
-                          }
+                          if (mounted) setState(() => _isSyncing = false);
                         }
                       },
                 icon: _isSyncing
@@ -155,104 +300,147 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: TextField(
+            controller: _searchController,
+            autofocus: true,
+            onChanged: (val) {
+              setState(() {
+                _searchQuery = val.trim();
+                _selectedEmployeeIndex = 0;
+              });
+            },
             decoration: InputDecoration(
-              hintText: 'Cari nama karyawan...',
+              hintText: 'Cari nama atau jabatan karyawan...',
               prefixIcon: const Icon(Icons.search),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 0,
-                horizontal: 16,
-              ),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
             ),
           ),
         ),
         const SizedBox(height: 16),
         SizedBox(
           height: 280,
-          child: employeesAsync.when(
-            data: (employees) {
-              if (employees.isEmpty) {
-                return const Center(
-                  child: Text('Tidak ada data karyawan. Klik Load Karyawan.'),
-                );
-              }
-              return ListView.separated(
-                itemCount: employees.length,
-                separatorBuilder: (context, index) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final emp = employees[index];
-                  final isRoot = emp.isRootUser || emp.role == 'Akun Utama';
-                  final roleLabel = isRoot
-                      ? 'Akun Utama'
-                      : (emp.role ?? 'Kasir');
-
-                  return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: isRoot
-                          ? SolluColors.primary
-                          : SolluColors.primaryLight,
+          child: isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : filtered.isEmpty
+                  ? Center(
                       child: Text(
-                        emp.name[0].toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        _searchQuery.isNotEmpty
+                            ? 'Tidak ada karyawan cocok dengan "$_searchQuery"'
+                            : 'Tidak ada data karyawan. Klik Load Karyawan.',
+                        style: const TextStyle(color: SolluColors.textMuted),
                       ),
-                    ),
-                    title: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            emp.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isRoot) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: SolluColors.primary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              'Akun Utama',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: SolluColors.primary,
+                    )
+                  : ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (context, index) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final emp = filtered[index];
+                        final isRoot = emp.isRootUser || emp.role == 'Akun Utama';
+                        final roleLabel = isRoot ? 'Akun Utama' : (emp.role ?? 'Kasir');
+                        final hasPin = _hasPin(emp);
+                        final isHighlighted = index == _selectedEmployeeIndex;
+
+                        return Container(
+                          color: isHighlighted ? SolluColors.primary.withValues(alpha: 0.08) : null,
+                          child: Opacity(
+                            opacity: hasPin ? 1.0 : 0.6,
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: isRoot ? SolluColors.primary : SolluColors.primaryLight,
+                                child: Text(
+                                  emp.name.isNotEmpty ? emp.name[0].toUpperCase() : '?',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                ),
                               ),
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      emp.name,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: isHighlighted && hasPin
+                                            ? SolluColors.primary
+                                            : SolluColors.textDark,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (isRoot) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: SolluColors.primary.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Akun Utama',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: SolluColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              subtitle: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      roleLabel,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (!hasPin) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: SolluColors.warning.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'Belum ada PIN',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: SolluColors.warning,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              trailing: isHighlighted && hasPin
+                                  ? const Icon(Icons.arrow_forward_ios, size: 14, color: SolluColors.primary)
+                                  : null,
+                              onTap: hasPin
+                                  ? () {
+                                      setState(() {
+                                        _selectedEmployee = emp;
+                                        _inputPin = '';
+                                        _errorMessage = '';
+                                      });
+                                    }
+                                  : null,
                             ),
                           ),
-                        ],
-                      ],
+                        );
+                      },
                     ),
-                    subtitle: Text(roleLabel),
-                    onTap: () {
-                      setState(() {
-                        _selectedEmployee = emp;
-                        _errorMessage = '';
-                      });
-                    },
-                  );
-                },
-              );
-            },
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, st) => Center(child: Text('Error: $e')),
-          ),
         ),
       ],
     );
   }
 
   Widget _buildPinVerification() {
+    final emp = _selectedEmployee!;
+    final isRoot = emp.isRootUser || emp.role == 'Akun Utama';
+    final roleLabel = isRoot ? 'Akun Utama' : (emp.role ?? 'Kasir');
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -261,224 +449,205 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
           children: [
             IconButton(
               icon: const Icon(Icons.arrow_back),
+              tooltip: 'Kembali (Esc)',
               onPressed: () {
                 setState(() {
                   _selectedEmployee = null;
+                  _inputPin = '';
                   _errorMessage = '';
                 });
               },
             ),
             const Expanded(
               child: Text(
-                'Masukkan PIN',
+                'Masukkan PIN Kasir',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
                   color: SolluColors.textDark,
                 ),
                 textAlign: TextAlign.center,
               ),
             ),
-            const SizedBox(width: 48), // Balancing back button
+            const SizedBox(width: 48),
           ],
         ),
-        const SizedBox(height: 20),
-        CircleAvatar(
-          radius: 32,
-          backgroundColor: SolluColors.primary,
-          child: Text(
-            _selectedEmployee!.name[0].toUpperCase(),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          _selectedEmployee!.name,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-            color: SolluColors.textDark,
-          ),
-        ),
-        Text(
-          (_selectedEmployee!.isRootUser ||
-                  _selectedEmployee!.role == 'Akun Utama')
-              ? 'Akun Utama'
-              : (_selectedEmployee!.role ?? 'Kasir'),
-          style: const TextStyle(color: Colors.grey, fontSize: 13),
-        ),
-        const SizedBox(height: 28),
-
-        // Single Character PIN Input (6 Boxes)
-        _PinSingleCharForm(
-          errorMessage: _errorMessage,
-          onCompleted: (pin) {
-            _verifyPin(pin);
-          },
-        ),
-
         const SizedBox(height: 12),
+        CircleAvatar(
+          radius: 28,
+          backgroundColor: isRoot ? SolluColors.primary : SolluColors.primaryLight,
+          child: Text(
+            emp.name.isNotEmpty ? emp.name[0].toUpperCase() : '?',
+            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          emp.name,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: SolluColors.textDark),
+        ),
+        Text(
+          roleLabel,
+          style: const TextStyle(color: SolluColors.textMuted, fontSize: 12),
+        ),
+        const SizedBox(height: 16),
+
+        // 6-Dot PIN Indicator (Touch & Keyboard friendly, zero OS virtual keyboard)
+        _buildPinDots(),
+
+        if (_errorMessage.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            _errorMessage,
+            style: const TextStyle(color: SolluColors.danger, fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+        ],
+
+        const SizedBox(height: 16),
+
+        // On-Screen Touch Numpad (56dp height)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: _buildNumpad(),
+        ),
       ],
     );
   }
-}
 
-class _PinSingleCharForm extends StatefulWidget {
-  final Function(String) onCompleted;
-  final String errorMessage;
+  Widget _buildPinDots() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(6, (index) {
+        final isFilled = index < _inputPin.length;
+        final hasError = _errorMessage.isNotEmpty;
 
-  const _PinSingleCharForm({
-    required this.onCompleted,
-    required this.errorMessage,
-  });
-
-  @override
-  State<_PinSingleCharForm> createState() => _PinSingleCharFormState();
-}
-
-class _PinSingleCharFormState extends State<_PinSingleCharForm> {
-  final List<TextEditingController> _controllers = List.generate(
-    6,
-    (_) => TextEditingController(),
-  );
-  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _focusNodes[0].requestFocus();
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _PinSingleCharForm oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.errorMessage.isNotEmpty &&
-        oldWidget.errorMessage != widget.errorMessage) {
-      for (var c in _controllers) {
-        c.clear();
-      }
-      if (mounted) {
-        _focusNodes[0].requestFocus();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    for (var c in _controllers) {
-      c.dispose();
-    }
-    for (var f in _focusNodes) {
-      f.dispose();
-    }
-    super.dispose();
-  }
-
-  void _onChanged(int index, String value) {
-    if (value.isNotEmpty) {
-      if (index < 5) {
-        _focusNodes[index + 1].requestFocus();
-      } else {
-        _focusNodes[index].unfocus();
-      }
-    }
-    final pin = _controllers.map((c) => c.text).join();
-    if (pin.length == 6) {
-      widget.onCompleted(pin);
-    }
-  }
-
-  Widget _buildSingleBox(int index) {
-    final hasError = widget.errorMessage.isNotEmpty;
-    return SizedBox(
-      width: 44,
-      height: 54,
-      child: KeyboardListener(
-        focusNode: FocusNode(),
-        onKeyEvent: (event) {
-          if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.backspace) {
-            if (_controllers[index].text.isEmpty && index > 0) {
-              _focusNodes[index - 1].requestFocus();
-            }
-          }
-        },
-        child: TextField(
-          controller: _controllers[index],
-          focusNode: _focusNodes[index],
-          obscureText: true,
-          obscuringCharacter: '•',
-          keyboardType: TextInputType.number,
-          textAlign: TextAlign.center,
-          maxLength: 1,
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: SolluColors.primary,
-          ),
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            counterText: '',
-            contentPadding: EdgeInsets.zero,
-            filled: true,
-            fillColor: Colors.white,
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: hasError ? SolluColors.danger : SolluColors.neutral,
-                width: hasError ? 2 : 1.5,
-              ),
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: hasError
+                ? SolluColors.danger
+                : (isFilled ? SolluColors.primary : SolluColors.background),
+            border: Border.all(
+              color: hasError
+                  ? SolluColors.danger
+                  : (isFilled ? SolluColors.primary : SolluColors.neutral),
+              width: 1.5,
             ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: hasError ? SolluColors.danger : SolluColors.primary,
-                width: 2,
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _buildNumpad() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            _buildNumpadKey('1'),
+            const SizedBox(width: 12),
+            _buildNumpadKey('2'),
+            const SizedBox(width: 12),
+            _buildNumpadKey('3'),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _buildNumpadKey('4'),
+            const SizedBox(width: 12),
+            _buildNumpadKey('5'),
+            const SizedBox(width: 12),
+            _buildNumpadKey('6'),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _buildNumpadKey('7'),
+            const SizedBox(width: 12),
+            _buildNumpadKey('8'),
+            const SizedBox(width: 12),
+            _buildNumpadKey('9'),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _buildActionKey(
+              icon: Icons.clear_all,
+              label: 'C',
+              onPressed: _onClearPressed,
+            ),
+            const SizedBox(width: 12),
+            _buildNumpadKey('0'),
+            const SizedBox(width: 12),
+            _buildActionKey(
+              icon: Icons.backspace_outlined,
+              label: '⌫',
+              onPressed: _onBackspacePressed,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNumpadKey(String digit) {
+    return Expanded(
+      child: Material(
+        color: SolluColors.background,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _onDigitPressed(digit),
+          child: Container(
+            height: 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: SolluColors.neutral, width: 1.2),
+            ),
+            child: Text(
+              digit,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textDark,
               ),
             ),
           ),
-          onChanged: (val) => _onChanged(index, val),
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (int i = 0; i < 6; i++) ...[
-                _buildSingleBox(i),
-                if (i < 5) const SizedBox(width: 8),
-              ],
-            ],
+  Widget _buildActionKey({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return Expanded(
+      child: Material(
+        color: SolluColors.background,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onPressed,
+          child: Container(
+            height: 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: SolluColors.neutral, width: 1.2),
+            ),
+            child: Icon(icon, color: SolluColors.neutralDark, size: 22),
           ),
         ),
-        if (widget.errorMessage.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(
-            widget.errorMessage,
-            style: const TextStyle(
-              color: SolluColors.danger,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }

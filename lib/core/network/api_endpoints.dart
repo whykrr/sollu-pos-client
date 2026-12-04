@@ -23,6 +23,7 @@ class ApiEndpoints {
 
   // --- Transactions ---
   static const String transactions = '$posPrefix/transactions';
+  static const String transactionsBatch = '$posPrefix/transactions/batch';
   static String transactionVoid(String id) => '$transactions/$id/void';
 
   // --- Shift Management ---

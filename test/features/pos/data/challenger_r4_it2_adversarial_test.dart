@@ -48,12 +48,12 @@ void main() {
 
       // prod-1
       await db.into(db.products).insert(ProductsCompanion.insert(id: 'prod-1', name: 'Product 1', isAvailable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-1', productId: 'prod-1', name: 'Product 1 Item', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-1', productId: 'prod-1', name: 'Product 1 Item', isActive: const Value(true)));
 
       // prod-2
       await db.into(db.products).insert(ProductsCompanion.insert(id: 'prod-2', name: 'Product 2', isAvailable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-2a', productId: 'prod-2', name: 'Product 2 A', isActive: const Value(true), sellable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-2b', productId: 'prod-2', name: 'Product 2 B', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-2a', productId: 'prod-2', name: 'Product 2 A', isActive: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-2b', productId: 'prod-2', name: 'Product 2 B', isActive: const Value(true)));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-2a', variantGroupOptionId: 'vgo-1'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-2a', variantGroupOptionId: 'vgo-2'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-2b', variantGroupOptionId: 'vgo-1'));
@@ -61,9 +61,9 @@ void main() {
 
       // prod-3
       await db.into(db.products).insert(ProductsCompanion.insert(id: 'prod-3', name: 'Product 3', isAvailable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3a', productId: 'prod-3', name: 'Product 3 A', isActive: const Value(true), sellable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3b', productId: 'prod-3', name: 'Product 3 B', isActive: const Value(true), sellable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3c', productId: 'prod-3', name: 'Product 3 C', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3a', productId: 'prod-3', name: 'Product 3 A', isActive: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3b', productId: 'prod-3', name: 'Product 3 B', isActive: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3c', productId: 'prod-3', name: 'Product 3 C', isActive: const Value(true)));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-3a', variantGroupOptionId: 'vgo-4'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-3a', variantGroupOptionId: 'vgo-5'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-3b', variantGroupOptionId: 'vgo-4'));
@@ -73,8 +73,8 @@ void main() {
 
       // prod-4 (SURVIVOR)
       await db.into(db.products).insert(ProductsCompanion.insert(id: 'prod-4', name: 'Product 4 Survivor', isAvailable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-4a', productId: 'prod-4', name: 'Product 4 A', isActive: const Value(true), sellable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-4b', productId: 'prod-4', name: 'Product 4 B', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-4a', productId: 'prod-4', name: 'Product 4 A', isActive: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-4b', productId: 'prod-4', name: 'Product 4 B', isActive: const Value(true)));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-4a', variantGroupOptionId: 'vgo-survivor-1'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-4a', variantGroupOptionId: 'vgo-survivor-2'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-4b', variantGroupOptionId: 'vgo-survivor-1'));
@@ -146,8 +146,8 @@ void main() {
     test('Adversarial 2: Granular item-level deletion via deleted_product_item_ids purges only targeted item pivot', () async {
       // Setup product with 2 items
       await db.into(db.products).insert(ProductsCompanion.insert(id: 'prod-multi', name: 'Product Multi', isAvailable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-keep', productId: 'prod-multi', name: 'Keep Item', isActive: const Value(true), sellable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-drop', productId: 'prod-multi', name: 'Drop Item', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-keep', productId: 'prod-multi', name: 'Keep Item', isActive: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-drop', productId: 'prod-multi', name: 'Drop Item', isActive: const Value(true)));
 
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-keep', variantGroupOptionId: 'vgo-keep'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-drop', variantGroupOptionId: 'vgo-drop'));
@@ -201,23 +201,23 @@ void main() {
       await db.into(db.products).insert(ProductsCompanion.insert(id: 'prod-matrix', name: 'Product Matrix', isAvailable: const Value(true)));
 
       // Item 1 (1 option: Size=Large)
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-1opt', productId: 'prod-matrix', name: '1-Opt Large', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-1opt', productId: 'prod-matrix', name: '1-Opt Large', isActive: const Value(true)));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-1opt', variantGroupOptionId: 'opt-large'));
 
       // Item 2 (2 options: Size=Large, Temp=Hot)
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-2opt-hot', productId: 'prod-matrix', name: '2-Opt Large Hot', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-2opt-hot', productId: 'prod-matrix', name: '2-Opt Large Hot', isActive: const Value(true)));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-2opt-hot', variantGroupOptionId: 'opt-large'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-2opt-hot', variantGroupOptionId: 'opt-hot'));
 
       // Item 3 (3 options: Size=Large, Temp=Ice, Sugar=Less)
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3opt', productId: 'prod-matrix', name: '3-Opt Large Ice Less', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-3opt', productId: 'prod-matrix', name: '3-Opt Large Ice Less', isActive: const Value(true)));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-3opt', variantGroupOptionId: 'opt-large'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-3opt', variantGroupOptionId: 'opt-ice'));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-3opt', variantGroupOptionId: 'opt-less'));
 
       // Item 4 from a DIFFERENT product sharing option IDs
       await db.into(db.products).insert(ProductsCompanion.insert(id: 'prod-foreign', name: 'Foreign Product', isAvailable: const Value(true)));
-      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-foreign', productId: 'prod-foreign', name: 'Foreign Item', isActive: const Value(true), sellable: const Value(true)));
+      await db.into(db.productItems).insert(ProductItemsCompanion.insert(id: 'item-foreign', productId: 'prod-foreign', name: 'Foreign Item', isActive: const Value(true)));
       await db.into(db.productItemVariantGroupOptions).insert(ProductItemVariantGroupOptionsCompanion.insert(productItemId: 'item-foreign', variantGroupOptionId: 'opt-large'));
 
       // Assertions:
