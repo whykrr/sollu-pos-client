@@ -1,5 +1,33 @@
 import 'dart:convert';
 
+enum PrinterFontType {
+  fontA,
+  fontB;
+
+  String get label {
+    switch (this) {
+      case PrinterFontType.fontA:
+        return 'Font A (Standar)';
+      case PrinterFontType.fontB:
+        return 'Font B (Ringkas)';
+    }
+  }
+}
+
+enum PrinterImageMode {
+  raster,
+  bitImageColumn;
+
+  String get label {
+    switch (this) {
+      case PrinterImageMode.raster:
+        return 'Raster Standar (GS v 0)';
+      case PrinterImageMode.bitImageColumn:
+        return 'Kompatibel (ESC *)';
+    }
+  }
+}
+
 enum PrinterPaperSize {
   mm58,
   mm80;
@@ -19,6 +47,15 @@ enum PrinterPaperSize {
         return 32;
       case PrinterPaperSize.mm80:
         return 48;
+    }
+  }
+
+  int maxCharsFor(PrinterFontType font) {
+    switch (this) {
+      case PrinterPaperSize.mm58:
+        return font == PrinterFontType.fontA ? 32 : 42;
+      case PrinterPaperSize.mm80:
+        return font == PrinterFontType.fontA ? 48 : 64;
     }
   }
 
@@ -62,6 +99,9 @@ class PrinterConfig {
   final String? systemPrinterUrl;
   final String? ipAddress;
   final int port;
+  final int feedLines;
+  final PrinterFontType fontType;
+  final PrinterImageMode imageMode;
 
   const PrinterConfig({
     required this.name,
@@ -76,6 +116,9 @@ class PrinterConfig {
     this.systemPrinterUrl,
     this.ipAddress,
     this.port = 9100,
+    this.feedLines = 3,
+    this.fontType = PrinterFontType.fontA,
+    this.imageMode = PrinterImageMode.raster,
   });
 
   PrinterConfig copyWith({
@@ -91,6 +134,9 @@ class PrinterConfig {
     String? systemPrinterUrl,
     String? ipAddress,
     int? port,
+    int? feedLines,
+    PrinterFontType? fontType,
+    PrinterImageMode? imageMode,
   }) {
     return PrinterConfig(
       name: name ?? this.name,
@@ -105,6 +151,9 @@ class PrinterConfig {
       systemPrinterUrl: systemPrinterUrl ?? this.systemPrinterUrl,
       ipAddress: ipAddress ?? this.ipAddress,
       port: port ?? this.port,
+      feedLines: (feedLines ?? this.feedLines).clamp(0, 10),
+      fontType: fontType ?? this.fontType,
+      imageMode: imageMode ?? this.imageMode,
     );
   }
 
@@ -122,6 +171,9 @@ class PrinterConfig {
       'systemPrinterUrl': systemPrinterUrl,
       'ipAddress': ipAddress,
       'port': port,
+      'feedLines': feedLines.clamp(0, 10),
+      'fontType': fontType.name,
+      'imageMode': imageMode.name,
     };
   }
 
@@ -145,6 +197,15 @@ class PrinterConfig {
       systemPrinterUrl: map['systemPrinterUrl'] as String?,
       ipAddress: map['ipAddress'] as String?,
       port: (map['port'] as num?)?.toInt() ?? 9100,
+      feedLines: ((map['feedLines'] as num?)?.toInt() ?? 3).clamp(0, 10),
+      fontType: PrinterFontType.values.firstWhere(
+        (e) => e.name == map['fontType'],
+        orElse: () => PrinterFontType.fontA,
+      ),
+      imageMode: PrinterImageMode.values.firstWhere(
+        (e) => e.name == map['imageMode'],
+        orElse: () => PrinterImageMode.raster,
+      ),
     );
   }
 
@@ -165,7 +226,10 @@ class PrinterConfig {
         other.openCashDrawer == openCashDrawer &&
         other.systemPrinterUrl == systemPrinterUrl &&
         other.ipAddress == ipAddress &&
-        other.port == port;
+        other.port == port &&
+        other.feedLines == feedLines &&
+        other.fontType == fontType &&
+        other.imageMode == imageMode;
   }
 
   @override
@@ -178,7 +242,10 @@ class PrinterConfig {
         openCashDrawer.hashCode ^
         systemPrinterUrl.hashCode ^
         ipAddress.hashCode ^
-        port.hashCode;
+        port.hashCode ^
+        feedLines.hashCode ^
+        fontType.hashCode ^
+        imageMode.hashCode;
   }
 }
 

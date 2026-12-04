@@ -298,7 +298,11 @@ class DesktopRawPrinter {
     final phPrinter = calloc<ffi.IntPtr>();
 
     try {
-      final openRes = openPrinter(pPrinterName, phPrinter, ffi.Pointer.fromAddress(0));
+      final openRes = openPrinter(
+        pPrinterName,
+        phPrinter,
+        ffi.Pointer.fromAddress(0),
+      );
       if (openRes == 0 || phPrinter.value == 0) {
         return (
           success: false,
@@ -307,62 +311,88 @@ class DesktopRawPrinter {
       }
 
       final hPrinter = phPrinter.value;
-
-      final pDocInfo = calloc<DocInfo1W>();
-      pDocInfo.ref.pDocName = docName.toNativeUtf16();
-      pDocInfo.ref.pOutputFile = ffi.Pointer.fromAddress(0);
-      pDocInfo.ref.pDatatype = 'RAW'.toNativeUtf16();
-
       try {
-        final job = startDocPrinter(hPrinter, 1, pDocInfo);
-        if (job == 0) {
-          closePrinter(hPrinter);
-          return (
-            success: false,
-            message: 'Gagal memulai dokumen RAW pada printer "$printerName"',
-          );
-        }
-
-        startPagePrinter(hPrinter);
-
-        final uint8Bytes = Uint8List.fromList(bytes);
-        final pData = calloc<ffi.Uint8>(uint8Bytes.length);
-        pData.asTypedList(uint8Bytes.length).setAll(0, uint8Bytes);
-
-        final pcWritten = calloc<ffi.Uint32>();
+        final pDocInfo = calloc<DocInfo1W>();
+        pDocInfo.ref.pDocName = docName.toNativeUtf16();
+        pDocInfo.ref.pOutputFile = ffi.Pointer.fromAddress(0);
+        pDocInfo.ref.pDatatype = 'RAW'.toNativeUtf16();
 
         try {
-          final writeRes = writePrinter(
-            hPrinter,
-            pData,
-            uint8Bytes.length,
-            pcWritten,
-          );
-
-          endPagePrinter(hPrinter);
-          endDocPrinter(hPrinter);
-          closePrinter(hPrinter);
-
-          if (writeRes != 0 && pcWritten.value == uint8Bytes.length) {
-            return (
-              success: true,
-              message: 'Struk ESC/POS berhasil dikirim ke printer "$printerName"',
-            );
-          } else {
+          final job = startDocPrinter(hPrinter, 1, pDocInfo);
+          if (job == 0) {
             return (
               success: false,
-              message:
-                  'Hanya tertulis ${pcWritten.value} dari ${uint8Bytes.length} bytes ke printer "$printerName"',
+              message: 'Gagal memulai dokumen RAW pada printer "$printerName"',
             );
           }
+
+          try {
+            final pageStarted = startPagePrinter(hPrinter) != 0;
+            if (!pageStarted) {
+              return (
+                success: false,
+                message: 'Gagal memulai halaman RAW pada printer "$printerName"',
+              );
+            }
+
+            try {
+              final uint8Bytes = Uint8List.fromList(bytes);
+              final pData = calloc<ffi.Uint8>(uint8Bytes.length);
+              pData.asTypedList(uint8Bytes.length).setAll(0, uint8Bytes);
+              final pcWritten = calloc<ffi.Uint32>();
+
+              try {
+                int totalWritten = 0;
+                while (totalWritten < uint8Bytes.length) {
+                  final remaining = uint8Bytes.length - totalWritten;
+                  pcWritten.value = 0;
+                  final writeRes = writePrinter(
+                    hPrinter,
+                    pData + totalWritten,
+                    remaining,
+                    pcWritten,
+                  );
+                  final chunkWritten = pcWritten.value;
+                  if (writeRes == 0 || chunkWritten <= 0) {
+                    break;
+                  }
+                  totalWritten += chunkWritten;
+                }
+
+                if (totalWritten == uint8Bytes.length) {
+                  return (
+                    success: true,
+                    message:
+                        'Struk ESC/POS berhasil dikirim ke printer "$printerName"',
+                  );
+                } else {
+                  return (
+                    success: false,
+                    message:
+                        'Hanya tertulis $totalWritten dari ${uint8Bytes.length} bytes ke printer "$printerName"',
+                  );
+                }
+              } finally {
+                calloc.free(pData);
+                calloc.free(pcWritten);
+              }
+            } finally {
+              endPagePrinter(hPrinter);
+            }
+          } finally {
+            endDocPrinter(hPrinter);
+          }
         } finally {
-          calloc.free(pData);
-          calloc.free(pcWritten);
+          if (pDocInfo.ref.pDocName.address != 0) {
+            calloc.free(pDocInfo.ref.pDocName);
+          }
+          if (pDocInfo.ref.pDatatype.address != 0) {
+            calloc.free(pDocInfo.ref.pDatatype);
+          }
+          calloc.free(pDocInfo);
         }
       } finally {
-        if (pDocInfo.ref.pDocName.address != 0) calloc.free(pDocInfo.ref.pDocName);
-        if (pDocInfo.ref.pDatatype.address != 0) calloc.free(pDocInfo.ref.pDatatype);
-        calloc.free(pDocInfo);
+        closePrinter(hPrinter);
       }
     } finally {
       calloc.free(pPrinterName);
@@ -370,7 +400,7 @@ class DesktopRawPrinter {
     }
   }
 
-  /// Fallback eksekusi PowerShell untuk mengirim binary raw data ke antrean printer Windows
+  /// Fallback eksekusi PowerShell menggunakan Win32 RAW Spooler API (bukan GDI Out-Printer)
   static Future<({bool success, String message})> _printWindowsViaPowerShell({
     required String printerName,
     required List<int> bytes,
@@ -388,15 +418,60 @@ class DesktopRawPrinter {
       final escapedPrinter = printerName.replaceAll('"', '`"');
       final escapedPath = tempFile.path.replaceAll('"', '`"');
 
-      // Membaca file binary dan mengirimkannya via Out-Printer atau Raw Print
       final script = '''
 \$printer = "$escapedPrinter"
 \$file = "$escapedPath"
-if (Get-Printer -Name \$printer -ErrorAction SilentlyContinue) {
-    Get-Content -Path \$file -Encoding Byte -Raw | Out-Printer -Name \$printer
+\$bytes = [System.IO.File]::ReadAllBytes(\$file)
+\$code = @"
+using System;
+using System.Runtime.InteropServices;
+public class SolluRawSpooler {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public class DOCINFOA {
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDocName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDataType;
+  }
+  [DllImport("winspool.drv", EntryPoint="OpenPrinterW", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool OpenPrinter(string szPrinter, out IntPtr hPrinter, IntPtr pd);
+  [DllImport("winspool.drv", SetLastError=true)]
+  public static extern bool ClosePrinter(IntPtr hPrinter);
+  [DllImport("winspool.drv", EntryPoint="StartDocPrinterW", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+  [DllImport("winspool.drv", SetLastError=true)]
+  public static extern bool EndDocPrinter(IntPtr hPrinter);
+  [DllImport("winspool.drv", SetLastError=true)]
+  public static extern bool StartPagePrinter(IntPtr hPrinter);
+  [DllImport("winspool.drv", SetLastError=true)]
+  public static extern bool EndPagePrinter(IntPtr hPrinter);
+  [DllImport("winspool.drv", SetLastError=true)]
+  public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
+  public static bool SendBytes(string printerName, byte[] data) {
+    IntPtr hPrinter;
+    if (!OpenPrinter(printerName, out hPrinter, IntPtr.Zero)) return false;
+    try {
+      var di = new DOCINFOA { pDocName = "Struk_Sollu_POS", pDataType = "RAW" };
+      if (!StartDocPrinter(hPrinter, 1, di)) return false;
+      try {
+        if (!StartPagePrinter(hPrinter)) return false;
+        try {
+          IntPtr ptr = Marshal.AllocCoTaskMem(data.Length);
+          try {
+            Marshal.Copy(data, 0, ptr, data.Length);
+            int written;
+            return WritePrinter(hPrinter, ptr, data.Length, out written) && written == data.Length;
+          } finally { Marshal.FreeCoTaskMem(ptr); }
+        } finally { EndPagePrinter(hPrinter); }
+      } finally { EndDocPrinter(hPrinter); }
+    } finally { ClosePrinter(hPrinter); }
+  }
+}
+"@
+Add-Type -TypeDefinition \$code -Language CSharp
+if ([SolluRawSpooler]::SendBytes(\$printer, \$bytes)) {
     exit 0
 } else {
-    Write-Error "Printer '\$printer' tidak ditemukan"
+    Write-Error "Gagal mengirim RAW bytes ke printer '\$printer'"
     exit 1
 }
 ''';

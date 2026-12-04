@@ -259,6 +259,27 @@ class SelectedPrinterNotifier extends Notifier<PrinterConfig?> {
     }
   }
 
+  Future<void> updateFeedLines(int feedLines) async {
+    if (state != null) {
+      final updated = state!.copyWith(feedLines: feedLines.clamp(0, 10));
+      await savePrinter(updated);
+    }
+  }
+
+  Future<void> updateFontType(PrinterFontType fontType) async {
+    if (state != null) {
+      final updated = state!.copyWith(fontType: fontType);
+      await savePrinter(updated);
+    }
+  }
+
+  Future<void> updateImageMode(PrinterImageMode imageMode) async {
+    if (state != null) {
+      final updated = state!.copyWith(imageMode: imageMode);
+      await savePrinter(updated);
+    }
+  }
+
   Future<void> updateNotes({
     String? storeName,
     String? headerNote,

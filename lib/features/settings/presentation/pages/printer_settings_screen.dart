@@ -423,9 +423,10 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
               Row(
                 children: [
                   Expanded(
-                    child: _buildPaperOption(
+                    child: _buildOptionCard(
                       title: '58 mm',
-                      subtitle: 'Standar Mobile (32 Chars)',
+                      subtitle:
+                          'Standar Mobile (${PrinterPaperSize.mm58.maxCharsFor(selected.fontType)} Chars)',
                       isSelected: selected.paperSize == PrinterPaperSize.mm58,
                       onTap: () {
                         ref.read(selectedPrinterProvider.notifier).updatePaperSize(PrinterPaperSize.mm58);
@@ -434,9 +435,10 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _buildPaperOption(
+                    child: _buildOptionCard(
                       title: '80 mm',
-                      subtitle: 'Standar Desktop (48 Chars)',
+                      subtitle:
+                          'Standar Desktop (${PrinterPaperSize.mm80.maxCharsFor(selected.fontType)} Chars)',
                       isSelected: selected.paperSize == PrinterPaperSize.mm80,
                       onTap: () {
                         ref.read(selectedPrinterProvider.notifier).updatePaperSize(PrinterPaperSize.mm80);
@@ -445,6 +447,72 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              const Text(
+                'Ukuran Font Struk',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SolluColors.textDark),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildOptionCard(
+                      title: 'Font A (Standar)',
+                      subtitle:
+                          'Sesuai PHP Native (${selected.paperSize.maxCharsFor(PrinterFontType.fontA)} Chars)',
+                      isSelected: selected.fontType == PrinterFontType.fontA,
+                      onTap: () {
+                        ref.read(selectedPrinterProvider.notifier).updateFontType(PrinterFontType.fontA);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildOptionCard(
+                      title: 'Font B (Ringkas)',
+                      subtitle:
+                          'Huruf Kecil Padat (${selected.paperSize.maxCharsFor(PrinterFontType.fontB)} Chars)',
+                      isSelected: selected.fontType == PrinterFontType.fontB,
+                      onTap: () {
+                        ref.read(selectedPrinterProvider.notifier).updateFontType(PrinterFontType.fontB);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Mode Cetak Logo',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SolluColors.textDark),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildOptionCard(
+                      title: 'Raster (GS v 0)',
+                      subtitle: 'Tajam & standar PHP Native',
+                      isSelected: selected.imageMode == PrinterImageMode.raster,
+                      onTap: () {
+                        ref.read(selectedPrinterProvider.notifier).updateImageMode(PrinterImageMode.raster);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildOptionCard(
+                      title: 'Kompatibel (ESC *)',
+                      subtitle: 'Untuk printer Bluetooth lawas',
+                      isSelected: selected.imageMode == PrinterImageMode.bitImageColumn,
+                      onTap: () {
+                        ref.read(selectedPrinterProvider.notifier).updateImageMode(PrinterImageMode.bitImageColumn);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _buildFeedLinesControl(selected),
               const SizedBox(height: 16),
               const Divider(height: 1),
               const SizedBox(height: 8),
@@ -486,7 +554,115 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
     );
   }
 
-  Widget _buildPaperOption({
+  Widget _buildFeedLinesControl(PrinterConfig selected) {
+    final feedLines = selected.feedLines.clamp(0, 10);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SolluColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: SolluColors.neutral),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Jeda Kertas Akhir (Feed)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Jumlah baris kosong di akhir struk sebelum sobek/potong (lokal perangkat)',
+                      style: TextStyle(fontSize: 11, color: SolluColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton.outlined(
+                    tooltip: 'Kurangi Jeda',
+                    onPressed: feedLines > 0
+                        ? () => ref
+                            .read(selectedPrinterProvider.notifier)
+                            .updateFeedLines(feedLines - 1)
+                        : null,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(36, 36),
+                      padding: EdgeInsets.zero,
+                      side: const BorderSide(color: SolluColors.neutral),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.remove, size: 18),
+                  ),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 74),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      '$feedLines baris',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: SolluColors.primary,
+                      ),
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'Tambah Jeda',
+                    onPressed: feedLines < 10
+                        ? () => ref
+                            .read(selectedPrinterProvider.notifier)
+                            .updateFeedLines(feedLines + 1)
+                        : null,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(36, 36),
+                      padding: EdgeInsets.zero,
+                      side: const BorderSide(color: SolluColors.neutral),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add, size: 18),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Slider(
+            value: feedLines.toDouble(),
+            min: 0,
+            max: 10,
+            divisions: 10,
+            activeColor: SolluColors.primary,
+            label: '$feedLines baris',
+            onChanged: (val) {
+              ref
+                  .read(selectedPrinterProvider.notifier)
+                  .updateFeedLines(val.round());
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionCard({
     required String title,
     required String subtitle,
     required bool isSelected,
@@ -675,6 +851,9 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                           paperSize: selected?.paperSize ?? (isDesktop ? PrinterPaperSize.mm80 : PrinterPaperSize.mm58),
                           autoCut: selected?.autoCut ?? false,
                           openCashDrawer: selected?.openCashDrawer ?? false,
+                          feedLines: selected?.feedLines ?? 3,
+                          fontType: selected?.fontType ?? PrinterFontType.fontA,
+                          imageMode: selected?.imageMode ?? PrinterImageMode.raster,
                         );
                         ref.read(selectedPrinterProvider.notifier).savePrinter(newConfig);
 
@@ -806,6 +985,11 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                       port: port,
                       connectionType: PrinterConnectionType.network,
                       paperSize: _netPaperSize,
+                      autoCut: selected?.autoCut ?? false,
+                      openCashDrawer: selected?.openCashDrawer ?? false,
+                      feedLines: selected?.feedLines ?? 3,
+                      fontType: selected?.fontType ?? PrinterFontType.fontA,
+                      imageMode: selected?.imageMode ?? PrinterImageMode.raster,
                     );
                     _handleTestPrint(tempConfig);
                   },
@@ -840,6 +1024,9 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                       paperSize: _netPaperSize,
                       autoCut: selected?.autoCut ?? false,
                       openCashDrawer: selected?.openCashDrawer ?? false,
+                      feedLines: selected?.feedLines ?? 3,
+                      fontType: selected?.fontType ?? PrinterFontType.fontA,
+                      imageMode: selected?.imageMode ?? PrinterImageMode.raster,
                     );
                     ref.read(selectedPrinterProvider.notifier).savePrinter(config);
                     ScaffoldMessenger.of(context).showSnackBar(
