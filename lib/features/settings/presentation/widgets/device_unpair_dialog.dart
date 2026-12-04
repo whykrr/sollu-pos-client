@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bcrypt/bcrypt.dart';
 import 'package:sollu_pos_client/core/database/database_provider.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/features/auth/data/auth_repository.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart' as auth_pres;
+import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 
 class DeviceUnpairDialog extends ConsumerStatefulWidget {
   const DeviceUnpairDialog({super.key});
@@ -68,12 +73,33 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
         throw Exception('PIN yang Anda masukkan salah.');
       }
 
-      // 2. Unpair ke backend dengan identitas user terverifikasi (tanpa mengirimkan PIN)
+      // 2. Pastikan tidak ada shift kasir terbuka di perangkat ini
+      final activeShift = await ref.read(shiftRepositoryProvider).getActiveShift();
+      if (activeShift != null) {
+        throw Exception(
+          'Shift #${activeShift.shiftNumber} masih terbuka. Tutup shift terlebih dahulu sebelum memutus perangkat.',
+        );
+      }
+
+      // 3. Flush antrean outbox bila ada data belum tersinkron agar server up-to-date
+      final outboxDao = ref.read(syncOutboxDaoProvider);
+      var unsyncedCount = await outboxDao.getUnsyncedCount();
+      if (unsyncedCount > 0) {
+        await ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual);
+        unsyncedCount = await outboxDao.getUnsyncedCount();
+        if (unsyncedCount > 0) {
+          throw Exception(
+            'Masih ada $unsyncedCount data transaksi/shift yang belum tersinkron ke server. Selesaikan sinkronisasi sebelum memutus perangkat.',
+          );
+        }
+      }
+
+      // 4. Unpair ke backend dengan identitas user terverifikasi (tanpa mengirimkan PIN)
       await ref
           .read(authNotifierProvider.notifier)
           .unpairDevice(userId: activeUserId);
 
-      // 3. Clear sesi login user
+      // 5. Clear sesi login user
       ref.read(auth_pres.activeEmployeeProvider.notifier).logout();
 
       if (mounted) {
@@ -92,6 +118,15 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
             behavior: SnackBarBehavior.floating,
           ),
         );
+      }
+    } on OpenShiftUnpairException catch (e) {
+      // Server detected an open shift for this device — sync immediately so it restores locally
+      unawaited(ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual));
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.message;
+          _isLoading = false;
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -229,63 +264,90 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
             const SizedBox(height: 16),
 
             // Warning Information
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.red.shade100),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    size: 20,
-                    color: Colors.red.shade700,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Memutuskan perangkat ini akan menghapus seluruh data lokal kasir dan sesi login. Masukkan PIN akun Anda untuk memproses tindakan ini.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.red.shade900,
-                        height: 1.4,
-                      ),
+            Builder(
+              builder: (context) {
+                final activeShift = ref.watch(activeShiftProvider).asData?.value;
+                final hasBlockingShift = activeShift != null;
+
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: hasBlockingShift ? Colors.amber.shade50 : Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: hasBlockingShift ? Colors.amber.shade200 : Colors.red.shade100,
                     ),
                   ),
-                ],
-              ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        hasBlockingShift ? Icons.lock_clock_outlined : Icons.warning_amber_rounded,
+                        size: 20,
+                        color: hasBlockingShift ? Colors.amber.shade800 : Colors.red.shade700,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          hasBlockingShift
+                              ? 'Tidak dapat memutuskan perangkat: Shift #${activeShift.shiftNumber} masih terbuka. Tutup shift kasir terlebih dahulu sebelum melakukan unpair.'
+                              : 'Memutuskan perangkat ini akan menghapus seluruh data lokal kasir dan sesi login. Masukkan PIN akun Anda untuk memproses tindakan ini.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: hasBlockingShift ? Colors.amber.shade900 : Colors.red.shade900,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 20),
 
-            // PIN Input Field
-            Center(
-              child: Text(
-                'Masukkan PIN $employeeName',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: SolluColors.textDark,
+            if (ref.watch(activeShiftProvider).asData?.value != null)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12.0),
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      context.go('/pos');
+                    },
+                    icon: const Icon(Icons.point_of_sale, size: 18),
+                    label: const Text('Buka Kasir untuk Tutup Shift'),
+                  ),
+                ),
+              )
+            else ...[
+              // PIN Input Field
+              Center(
+                child: Text(
+                  'Masukkan PIN $employeeName',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: SolluColors.textDark,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            
-            _isLoading
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24.0),
-                      child: CircularProgressIndicator(),
+              const SizedBox(height: 16),
+
+              _isLoading
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24.0),
+                        child: CircularProgressIndicator(),
+                      ),
+                    )
+                  : _PinSingleCharForm(
+                      errorMessage: _errorMessage ?? '',
+                      onCompleted: (pin) {
+                        _handleUnpair(pin);
+                      },
                     ),
-                  )
-                : _PinSingleCharForm(
-                    errorMessage: _errorMessage ?? '',
-                    onCompleted: (pin) {
-                      _handleUnpair(pin);
-                    },
-                  ),
+            ],
 
             const SizedBox(height: 24),
 

@@ -1,0 +1,348 @@
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/network/api_endpoints.dart';
+import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
+import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
+import 'package:sollu_pos_client/core/sync/data/sync_pull_executor.dart';
+import 'package:sollu_pos_client/core/sync/data/sync_push_executor.dart';
+import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/features/pos/data/pos_repository.dart';
+
+class _FakeHttpAdapter implements HttpClientAdapter {
+  Future<Map<String, dynamic>> Function(RequestOptions options)? onRequest;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final handler = onRequest;
+    if (handler == null) {
+      throw StateError('No handler configured for ${options.path}');
+    }
+    final body = await handler(options);
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+void main() {
+  late AppDatabase db;
+  late Dio dio;
+  late _FakeHttpAdapter fakeAdapter;
+  late SyncOutboxDao outboxDao;
+  late OutletSettingsService settingsService;
+  late SyncPushExecutor pushExecutor;
+  late SyncPullExecutor pullExecutor;
+  late SyncEngine engine;
+  late PosRepository posRepo;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    fakeAdapter = _FakeHttpAdapter();
+    dio = Dio(BaseOptions(baseUrl: 'http://api.sollu.test'))
+      ..httpClientAdapter = fakeAdapter;
+    outboxDao = SyncOutboxDao(db);
+    settingsService = OutletSettingsService(prefs);
+    pushExecutor = SyncPushExecutor(dio, db, outboxDao);
+    pullExecutor = SyncPullExecutor(dio, db, outboxDao, settingsService);
+    engine = SyncEngine(
+      outboxDao: outboxDao,
+      pushExecutor: pushExecutor,
+      pullExecutor: pullExecutor,
+    );
+    posRepo = PosRepository(db);
+
+    // Seed 1 product + productItem + inventory (server stock = 10)
+    await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            id: 'prod-1',
+            name: 'Kopi Susu',
+            price: const Value(20000),
+            isAvailable: const Value(true),
+            trackInventory: const Value(true),
+          ),
+        );
+    await db.into(db.productItems).insert(
+          ProductItemsCompanion.insert(
+            id: 'pitem-1',
+            productId: 'prod-1',
+            name: 'Kopi Susu',
+            trackInventory: const Value(true),
+            isActive: const Value(true),
+          ),
+        );
+    await db.into(db.inventories).insert(
+          InventoriesCompanion.insert(
+            id: 'inv-1',
+            productId: 'prod-1',
+            productItemId: const Value('pitem-1'),
+            name: 'Kopi Susu',
+            trackInventory: const Value(true),
+            stock: const Value(10.0),
+          ),
+        );
+  });
+
+  tearDown(() async {
+    engine.dispose();
+    await db.close();
+  });
+
+  test(
+    'Effective Local Stock stays accurate across offline sale, mid-offline server pull, and push completion (anti-drift)',
+    () async {
+      // 1. Offline sale of 2 pcs → enqueue outbox + local stock reservation (-2)
+      await outboxDao.enqueueOperation(
+        idempotencyKey: 'tx-create-1',
+        operationType: 'transaction.create',
+        entityId: 'tx-1',
+        payload: {'offline_id': 'tx-1', 'total': 40000},
+        stockReservations: const [
+          StockReservationInput(inventoryItemId: 'inv-1', deltaQty: -2.0),
+        ],
+      );
+
+      // Server stock is untouched (10), Effective Stock shown to cashier is 8
+      final rawInv = await (db.select(db.inventories)
+            ..where((i) => i.id.equals('inv-1')))
+          .getSingle();
+      expect(rawInv.stock, 10.0);
+
+      var catalog = await posRepo.getCatalogProducts().get();
+      expect(catalog.first.stock, 8.0);
+
+      // 2. Backoffice adds +5 stock (server_stock becomes 15) and client pulls delta BEFORE tx-1 is pushed
+      await outboxDao.saveServerCursor(serverCursor: '2026-12-05T00:00:00Z');
+      fakeAdapter.onRequest = (options) async {
+        if (options.path == ApiEndpoints.syncV2Pull) {
+          return {
+            'success': true,
+            'data': {
+              'mode': 'delta',
+              'server_cursor': '2026-12-05T00:05:00Z',
+              'changes': {
+                'inventory_balances': [
+                  {'inventory_item_id': 'inv-1', 'current_stock': 15.0},
+                ],
+              },
+              'deletions': {},
+              'settings': {},
+            },
+          };
+        }
+        return {
+          'success': true,
+          'data': {
+            'results': [
+              {
+                'idempotency_key': 'tx-create-1',
+                'type': 'transaction.create',
+                'entity_id': 'tx-1',
+                'status': 'applied',
+              },
+            ],
+            'updated_inventory_balances': [
+              {'inventory_item_id': 'inv-1', 'current_stock': 13.0},
+            ],
+          },
+        };
+      };
+
+      final pullRes = await pullExecutor.pull(entities: ['inventory_balance']);
+      expect(pullRes.success, isTrue);
+
+      // Effective Stock MUST be 15 - 2 = 13 (NOT overwritten to 15!)
+      catalog = await posRepo.getCatalogProducts().get();
+      expect(catalog.first.stock, 13.0);
+
+      // 3. Now push tx-1 → server deducts 2 from 15 and returns authoritative balance 13
+      final pushRes = await pushExecutor.pushPendingOutbox();
+      expect(pushRes.appliedCount, 1);
+      expect(pushRes.updatedBalancesCount, 1);
+
+      // Reservation cleared, server stock updated to 13, Effective Stock remains 13 with zero flicker!
+      final remainingReservations = await db.select(db.localStockReservations).get();
+      expect(remainingReservations, isEmpty);
+
+      catalog = await posRepo.getCatalogProducts().get();
+      expect(catalog.first.stock, 13.0);
+    },
+  );
+
+  test(
+    'Offline void restores Effective Local Stock via positive reservation and cancels out unpushed sale',
+    () async {
+      await outboxDao.enqueueOperation(
+        idempotencyKey: 'tx-create-2',
+        operationType: 'transaction.create',
+        entityId: 'tx-2',
+        payload: {'offline_id': 'tx-2'},
+        stockReservations: const [
+          StockReservationInput(inventoryItemId: 'inv-1', deltaQty: -3.0),
+        ],
+      );
+
+      var catalog = await posRepo.getCatalogProducts().get();
+      expect(catalog.first.stock, 7.0);
+
+      // Void offline (+3.0)
+      await outboxDao.enqueueOperation(
+        idempotencyKey: 'tx-void-2',
+        operationType: 'transaction.void',
+        entityId: 'tx-2',
+        payload: {'transaction_id': 'tx-2', 'reason': 'Salah input'},
+        stockReservations: const [
+          StockReservationInput(inventoryItemId: 'inv-1', deltaQty: 3.0),
+        ],
+      );
+
+      catalog = await posRepo.getCatalogProducts().get();
+      expect(catalog.first.stock, 10.0);
+    },
+  );
+
+  test(
+    'SyncEngine executes strict Push-First then Pull-Second, isolates per-item failures, and uses server-only cursor',
+    () async {
+      final callOrder = <String>[];
+
+      await outboxDao.enqueueOperation(
+        idempotencyKey: 'op-1',
+        operationType: 'shift.open',
+        entityId: 'shift-1',
+        payload: {'shift_id': 'shift-1'},
+      );
+      await outboxDao.enqueueOperation(
+        idempotencyKey: 'op-2',
+        operationType: 'shift.cash_log',
+        entityId: 'log-bad',
+        payload: {'shift_id': 'missing'},
+      );
+
+      fakeAdapter.onRequest = (options) async {
+        if (options.path == ApiEndpoints.syncV2Push) {
+          callOrder.add('push');
+          return {
+            'success': true,
+            'data': {
+              'results': [
+                {
+                  'idempotency_key': 'op-1',
+                  'type': 'shift.open',
+                  'entity_id': 'shift-1',
+                  'status': 'applied',
+                },
+                {
+                  'idempotency_key': 'op-2',
+                  'type': 'shift.cash_log',
+                  'entity_id': 'log-bad',
+                  'status': 'rejected',
+                  'error_code': 'VALIDATION_ERROR',
+                  'error_message': 'Shift tidak ditemukan',
+                },
+              ],
+              'updated_inventory_balances': [],
+            },
+          };
+        }
+        callOrder.add('pull');
+        return {
+          'success': true,
+          'data': {
+            'mode': 'full',
+            'server_cursor': '2026-12-05T01:23:45Z',
+            'snapshot': {'products': [], 'inventory_items': []},
+          },
+        };
+      };
+
+      final runRes = await engine.syncNow(trigger: SyncTrigger.manual);
+
+      // Strict Push-First → Pull-Second
+      expect(callOrder, ['push', 'pull']);
+      expect(runRes.pushedCount, 1);
+      expect(runRes.failedCount, 1);
+
+      // op-1 is synced, op-2 is failed with clear error message
+      final outbox = await db.select(db.syncOutbox).get();
+      final op1 = outbox.firstWhere((e) => e.idempotencyKey == 'op-1');
+      final op2 = outbox.firstWhere((e) => e.idempotencyKey == 'op-2');
+      expect(op1.status, 'synced');
+      expect(op2.status, 'failed');
+      expect(op2.lastErrorMessage, 'Shift tidak ditemukan');
+
+      // Cursor is strictly server's value
+      final state = await outboxDao.getSyncState();
+      expect(state?.serverCursor, '2026-12-05T01:23:45Z');
+
+      // Activity log recorded for Sync Center diagnostics
+      final logs = await db.select(db.syncActivityLogs).get();
+      expect(logs.length, 1);
+      expect(logs.first.triggerSource, 'manual');
+      expect(logs.first.status, 'partial');
+    },
+  );
+
+  test(
+    'backfillLegacyOfflineData migrates legacy v15 offline shifts and transactions idempotently',
+    () async {
+      await db.into(db.shifts).insert(
+            ShiftsCompanion.insert(
+              id: 'legacy-shift-1',
+              outletId: 'outlet-1',
+              userId: 'user-1',
+              shiftNumber: 1,
+              openingCash: 100000,
+              status: 'open',
+              isOffline: const Value(true),
+            ),
+          );
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              id: 'legacy-tx-1',
+              outletId: 'outlet-1',
+              transactionNumber: 'TRX-OLD-1',
+              subtotal: 20000,
+              total: 20000,
+              paymentStatus: 'paid',
+              status: 'completed',
+              isOffline: const Value(true),
+              syncStatus: const Value('pending'),
+            ),
+          );
+
+      final migrated1 = await outboxDao.backfillLegacyOfflineData();
+      expect(migrated1, 2);
+
+      // Second call is idempotent (0 duplicates)
+      final migrated2 = await outboxDao.backfillLegacyOfflineData();
+      expect(migrated2, 0);
+
+      final outbox = await db.select(db.syncOutbox).get();
+      expect(outbox.length, 2);
+      expect(
+        outbox.map((e) => e.operationType),
+        containsAll(['shift.open', 'transaction.create']),
+      );
+    },
+  );
+}

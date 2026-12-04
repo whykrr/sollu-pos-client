@@ -7,6 +7,13 @@ class ApiEndpoints {
   /// Base Prefix for POS Module
   static const String posPrefix = '/$currentVersion/pos';
 
+  /// Base Prefix for POS Sync V2 Module (Hermetic)
+  static const String posV2Prefix = '/v2/pos';
+
+  // --- Sync Engine V2 (Unified Push & Pull) ---
+  static const String syncV2Push = '$posV2Prefix/sync/push';
+  static const String syncV2Pull = '$posV2Prefix/sync/pull';
+
   // --- Device Management & Pairing ---
   static const String deviceConnect = '$posPrefix/device/connect';
   static const String deviceStatus = '$posPrefix/device/status';

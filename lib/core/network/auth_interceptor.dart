@@ -46,8 +46,9 @@ class AuthInterceptor extends Interceptor {
 
     if (err.response?.statusCode == 401) {
       if (errorCode == 'DEVICE_UNPAIRED') {
-        // Clear all local credentials and storage
-        await _storage.clearAll();
+        // Revoke only the auth token while keeping device UUID and local DB intact
+        // so any open shift or unsynced outbox items are preserved on re-pair.
+        await _storage.deleteToken();
 
         // Redirect to login if navigator key is available
         final context = rootNavigatorKey.currentContext;

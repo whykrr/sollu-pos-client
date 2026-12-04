@@ -7,9 +7,9 @@ enum PrinterFontType {
   String get label {
     switch (this) {
       case PrinterFontType.fontA:
-        return 'Font A (Standar)';
+        return 'Teks Normal';
       case PrinterFontType.fontB:
-        return 'Font B (Ringkas)';
+        return 'Teks Ringkas (Padat)';
     }
   }
 }
@@ -21,9 +21,9 @@ enum PrinterImageMode {
   String get label {
     switch (this) {
       case PrinterImageMode.raster:
-        return 'Raster Standar (GS v 0)';
+        return 'Kualitas Tinggi';
       case PrinterImageMode.bitImageColumn:
-        return 'Kompatibel (ESC *)';
+        return 'Mode Kompatibel';
     }
   }
 }
@@ -62,9 +62,9 @@ enum PrinterPaperSize {
   String get label {
     switch (this) {
       case PrinterPaperSize.mm58:
-        return '58 mm (32 Karakter)';
+        return '58 mm (Kecil)';
       case PrinterPaperSize.mm80:
-        return '80 mm (48 Karakter)';
+        return '80 mm (Lebar)';
     }
   }
 }
@@ -79,9 +79,9 @@ enum PrinterConnectionType {
       case PrinterConnectionType.bluetooth:
         return 'Bluetooth';
       case PrinterConnectionType.system:
-        return 'USB / Driver OS';
+        return 'Kabel / USB';
       case PrinterConnectionType.network:
-        return 'Network / LAN IP';
+        return 'Jaringan (Wi-Fi / LAN)';
     }
   }
 }

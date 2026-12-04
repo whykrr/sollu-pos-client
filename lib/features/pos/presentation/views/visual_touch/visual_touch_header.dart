@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/providers/connectivity_provider.dart';
-import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
-import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
-import 'package:sollu_pos_client/features/settings/presentation/providers/sync_provider.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_dialogs.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/hold_cart_provider.dart';
@@ -36,7 +34,6 @@ class VisualTouchHeader extends ConsumerStatefulWidget implements PreferredSizeW
 }
 
 class _VisualTouchHeaderState extends ConsumerState<VisualTouchHeader> {
-  bool _isSyncing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -351,120 +348,7 @@ class _VisualTouchHeaderState extends ConsumerState<VisualTouchHeader> {
         Center(
           child: Consumer(
             builder: (context, ref, child) {
-              final isSyncing = _isSyncing;
-              final unsyncedCountAsync = ref.watch(unsyncedTransactionsCountProvider);
-              final failedCountAsync = ref.watch(failedTransactionsCountProvider);
-              final unsyncedCount = unsyncedCountAsync.value ?? 0;
-              final failedCount = failedCountAsync.value ?? 0;
-
-              return Tooltip(
-                message: 'Sinkronkan Transaksi & Data',
-                child: InkWell(
-                  onTap: isSyncing
-                      ? null
-                      : () async {
-                          setState(() => _isSyncing = true);
-                          final messenger = ScaffoldMessenger.of(context);
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text('Menyinkronkan transaksi dan pembaruan data...'),
-                              duration: Duration(seconds: 1),
-                            ),
-                          );
-
-                          try {
-                            final syncCoordinator = ref.read(syncCoordinatorServiceProvider);
-                            final result = await syncCoordinator.synchronizeAll();
-
-                            ref.invalidate(employeeListProvider);
-                            ref.invalidate(posItemsProvider);
-                            ref.invalidate(posCategoriesProvider);
-                            ref.invalidate(currentShiftTransactionsProvider);
-                            ref.invalidate(allTransactionsProvider);
-                            ref.invalidate(heldTransactionsStreamProvider);
-                            ref.read(lastSyncProvider.notifier).updateTimestamp();
-
-                            if (context.mounted) {
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(result.userFriendlyMessage),
-                                  backgroundColor: result.hasFailures ? SolluColors.warning : Colors.green,
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text('Tidak dapat terhubung ke server. Data transaksi tetap aman.'),
-                                  backgroundColor: SolluColors.danger,
-                                ),
-                              );
-                            }
-                          } finally {
-                            if (mounted) setState(() => _isSyncing = false);
-                          }
-                        },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: SolluColors.secondary,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    alignment: Alignment.center,
-                    child: isSyncing
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              const Icon(Icons.sync, size: 18, color: Colors.white),
-                              if (failedCount > 0)
-                                Positioned(
-                                  top: -4,
-                                  right: -4,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: const BoxDecoration(
-                                      color: SolluColors.danger,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
-                                    child: Text(
-                                      '$failedCount',
-                                      style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                )
-                              else if (unsyncedCount > 0)
-                                Positioned(
-                                  top: -4,
-                                  right: -4,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                    decoration: BoxDecoration(
-                                      color: SolluColors.warning,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
-                                    child: Text(
-                                      '$unsyncedCount',
-                                      style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                  ),
-                ),
-              );
+              return const SyncStatusButton(compact: true);
             },
           ),
         ),

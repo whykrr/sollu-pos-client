@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/network/dio_client.dart';
-import '../../../core/providers/auto_sync_provider.dart';
 import '../../../core/providers/preferences_provider.dart';
 import '../../../core/services/device_info_service.dart';
 import '../../../core/services/secure_storage_service.dart';
+import '../../../core/sync/providers/sync_providers.dart';
 import '../data/auth_repository.dart';
 
 // --- Dependency Providers ---
@@ -60,13 +61,13 @@ class AuthNotifier extends Notifier<AuthState> {
       final repo = ref.read(authRepositoryProvider);
       final token = await storage.getToken();
       if (token != null && token.isNotEmpty) {
-        // Token exists, verify status
-        final isValid = await repo.checkDeviceStatus();
-        if (isValid) {
-          state = AuthState.authenticated;
-        } else {
-          await repo.disconnect();
+        // Verify device status safely: offline / unreachable server keeps local session & data
+        final status = await repo.verifyStartupAuth();
+        if (status == DeviceAuthCheckResult.unpaired) {
+          await repo.disconnect(clearDatabase: false);
           state = AuthState.unauthenticated;
+        } else {
+          state = AuthState.authenticated;
         }
       } else {
         state = AuthState.unauthenticated;
@@ -81,9 +82,13 @@ class AuthNotifier extends Notifier<AuthState> {
       final repo = ref.read(authRepositoryProvider);
       final success = await repo.connectDevice(otp);
       if (success) {
+        // Await initial full snapshot sync (catalog + device open shift recovery)
+        // before navigating away from login/splash so PosLayout never falsely
+        // prompts to open a new shift while data is still arriving.
+        try {
+          await ref.read(syncEngineProvider).fullResync();
+        } catch (_) {}
         state = AuthState.authenticated;
-        // Panggil endpoint initial data
-        ref.read(autoSyncProvider.notifier).forceSync();
       } else {
         errorMessage = 'Failed to connect. Please try again.';
         state = AuthState.error;
@@ -98,25 +103,27 @@ class AuthNotifier extends Notifier<AuthState> {
     final repo = ref.read(authRepositoryProvider);
     await repo.disconnect();
     await ref.read(lastSyncProvider.notifier).clearTimestamp();
+    await ref.read(syncEngineProvider).resetStateOnUnpair();
     state = AuthState.unauthenticated;
   }
 
   Future<void> unpairDevice({String? userId}) async {
-    state = AuthState.loading;
+    final previousState = state;
     errorMessage = null;
     try {
       final repo = ref.read(authRepositoryProvider);
       final success = await repo.unpairDevice(userId: userId);
       if (success) {
         await ref.read(lastSyncProvider.notifier).clearTimestamp();
+        await ref.read(syncEngineProvider).resetStateOnUnpair();
         state = AuthState.unauthenticated;
       } else {
         errorMessage = 'Gagal memutuskan sambungan perangkat.';
-        state = AuthState.error;
+        state = previousState;
       }
     } catch (e) {
       errorMessage = e.toString().replaceFirst('Exception: ', '');
-      state = AuthState.error;
+      state = previousState;
       rethrow;
     }
   }

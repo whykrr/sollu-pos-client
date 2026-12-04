@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/features/pos/data/pos_repository.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
-import 'package:sollu_pos_client/features/settings/presentation/providers/sync_provider.dart';
 
 class ProductsScreen extends ConsumerStatefulWidget {
   const ProductsScreen({super.key});
@@ -33,23 +34,31 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     });
 
     try {
-      final syncRepository = ref.read(syncRepositoryProvider);
-      await syncRepository.syncMasterData();
-
-      ref.invalidate(posItemsProvider);
-      ref.read(lastSyncProvider.notifier).updateTimestamp();
+      final result = await ref
+          .read(syncEngineProvider)
+          .syncNow(trigger: SyncTrigger.manual);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Row(
+            content: Row(
               children: [
-                Icon(Icons.check_circle, color: Colors.white),
-                SizedBox(width: 12),
-                Text('Sinkronisasi data produk berhasil!'),
+                Icon(
+                  result.success ? Icons.check_circle : Icons.error_outline,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    result.success
+                        ? 'Sinkronisasi data produk berhasil! ${result.pullSummary}'
+                        : (result.errorMessage ?? 'Sinkronisasi gagal'),
+                  ),
+                ),
               ],
             ),
-            backgroundColor: SolluColors.success,
+            backgroundColor:
+                result.success ? SolluColors.success : SolluColors.danger,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),

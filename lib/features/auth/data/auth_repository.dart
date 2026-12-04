@@ -7,6 +7,27 @@ import '../../../core/services/secure_storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/database/app_database.dart';
 
+enum DeviceAuthCheckResult {
+  valid,
+  unpaired,
+  unreachable,
+}
+
+class OpenShiftUnpairException implements Exception {
+  final String message;
+  final String? shiftId;
+  final String? shiftNumber;
+
+  OpenShiftUnpairException(
+    this.message, {
+    this.shiftId,
+    this.shiftNumber,
+  });
+
+  @override
+  String toString() => message;
+}
+
 class AuthRepository {
   final DioClient _dioClient;
   final DeviceInfoService _deviceInfoService;
@@ -45,8 +66,15 @@ class AuthRepository {
       if (response.statusCode == 200) {
         final data = response.data['data'];
         if (data != null && data['token'] != null) {
-          // Save the token returned by the server
-          await _secureStorage.saveToken(data['token']);
+          // Save the token & authenticated outlet device identity returned by server
+          await _secureStorage.saveToken(data['token'].toString());
+          final device = data['device'];
+          if (device is Map && device['id'] != null) {
+            await _secureStorage.saveOutletDeviceInfo(
+              id: device['id'].toString(),
+              name: (device['name'] ?? device['device_name'])?.toString(),
+            );
+          }
           return true;
         }
       }
@@ -60,8 +88,9 @@ class AuthRepository {
     }
   }
 
-  /// Check if the device is still connected/valid
-  Future<bool> checkDeviceStatus() async {
+  /// Verify device status on startup without misinterpreting transient network
+  /// errors or server restarts as unpair revocations.
+  Future<DeviceAuthCheckResult> verifyStartupAuth() async {
     try {
       final appVersion = await _deviceInfoService.getAppVersion();
       final platformType = _deviceInfoService.getPlatformType();
@@ -73,22 +102,46 @@ class AuthRepository {
           'platform_type': platformType,
         },
       );
-      return response.statusCode == 200;
-    } catch (e) {
-      return false;
+      if (response.statusCode == 200) {
+        return DeviceAuthCheckResult.valid;
+      }
+      return DeviceAuthCheckResult.unreachable;
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      final data = e.response?.data;
+      final errorCode = data is Map ? data['error_code']?.toString() : null;
+      if (statusCode == 401 || errorCode == 'DEVICE_UNPAIRED') {
+        return DeviceAuthCheckResult.unpaired;
+      }
+      // Network timeout, DNS failure, 5xx, or offline boot: preserve local session & data
+      return DeviceAuthCheckResult.unreachable;
+    } catch (_) {
+      return DeviceAuthCheckResult.unreachable;
     }
   }
 
-  /// Disconnect/Logout device, clear tokens, wipe sync timestamps, and clear local database
-  Future<void> disconnect() async {
-    await _secureStorage.clearAll();
-    if (_prefs != null) {
-      await _prefs.remove('last_sync_at');
-      await _prefs.remove('last_synced_at');
+  /// Check if the device is currently online, connected, and valid
+  Future<bool> checkDeviceStatus() async {
+    return (await verifyStartupAuth()) == DeviceAuthCheckResult.valid;
+  }
+
+  /// Disconnect/Logout device.
+  /// When [clearDatabase] is false (e.g. remote unpair while offline shift/ops may still exist),
+  /// only the revoked auth token is cleared so local SQLite state & device identity survive for recovery.
+  Future<void> disconnect({bool clearDatabase = true}) async {
+    if (clearDatabase) {
+      await _secureStorage.clearAll();
+      if (_prefs != null) {
+        await _prefs.remove('last_sync_at');
+        await _prefs.remove('last_synced_at');
+      }
+      try {
+        await _database.clearAllData();
+      } catch (_) {}
+      return;
     }
-    try {
-      await _database.clearAllData();
-    } catch (_) {}
+
+    await _secureStorage.deleteToken();
   }
 
   /// Unpair device from server with local authorized validation (without sending PIN)
@@ -104,17 +157,32 @@ class AuthRepository {
       );
 
       if (response.statusCode == 200) {
-        await disconnect();
+        await disconnect(clearDatabase: true);
         return true;
       }
       return false;
     } on DioException catch (e) {
+      final data = e.response?.data;
+      final errorCode = data is Map ? data['error_code']?.toString() : null;
       final errorMsg =
-          e.response?.data?['message'] ??
+          (data is Map ? data['message']?.toString() : null) ??
           e.message ??
           'Gagal memutuskan perangkat.';
+
+      if (e.response?.statusCode == 409 && errorCode == 'OPEN_SHIFT_EXISTS') {
+        final payloadData = data is Map && data['data'] is Map
+            ? data['data'] as Map
+            : null;
+        throw OpenShiftUnpairException(
+          errorMsg,
+          shiftId: payloadData?['shift_id']?.toString(),
+          shiftNumber: payloadData?['shift_number']?.toString(),
+        );
+      }
+
       throw Exception(errorMsg);
     } catch (e) {
+      if (e is OpenShiftUnpairException) rethrow;
       throw Exception('Terjadi kesalahan: $e');
     }
   }

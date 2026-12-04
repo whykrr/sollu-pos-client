@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'package:sollu_pos_client/core/database/tables/master_data_tables.dart';
+import 'package:sollu_pos_client/core/database/tables/sync_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/transaction_tables.dart';
 
 import 'package:flutter/foundation.dart';
@@ -37,6 +38,10 @@ part 'app_database.g.dart';
     Promos,
     Customers,
     HeldTransactions,
+    SyncOutbox,
+    LocalStockReservations,
+    SyncStates,
+    SyncActivityLogs,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -44,7 +49,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 17;
 
   @override
   MigrationStrategy get migration {
@@ -181,6 +186,42 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(shifts, shifts.closingNote);
           }
         }
+        if (from < 16 && to >= 16) {
+          await m.createTable(syncOutbox);
+          await m.createTable(localStockReservations);
+          await m.createTable(syncStates);
+          await m.createTable(syncActivityLogs);
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_sync_outbox_status_seq ON sync_outbox (status, sequence);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_sync_outbox_entity ON sync_outbox (entity_id);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_lsr_inventory_item ON local_stock_reservations (inventory_item_id);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_lsr_outbox_key ON local_stock_reservations (outbox_key);',
+          );
+        }
+        if (from < 17 && to >= 17) {
+          final cols = await customSelect("PRAGMA table_info('shifts')").get();
+          final existingColumns = cols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!existingColumns.contains('outlet_device_id')) {
+            await m.addColumn(shifts, shifts.outletDeviceId);
+          }
+          if (!existingColumns.contains('outlet_device_name')) {
+            await m.addColumn(shifts, shifts.outletDeviceName);
+          }
+          if (!existingColumns.contains('closed_by')) {
+            await m.addColumn(shifts, shifts.closedBy);
+          }
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_shifts_status_opened_at ON shifts (status, opened_at);',
+          );
+        }
       },
     );
   }
@@ -204,6 +245,6 @@ LazyDatabase _openConnection() {
     debugPrint("LOKASI DATABASE: ${file.path}");
 
     // Gunakan logStatements: true jika perlu debug query di terminal
-    return NativeDatabase.createInBackground(file, logStatements: true);
+    return NativeDatabase.createInBackground(file, logStatements: false);
   });
 }

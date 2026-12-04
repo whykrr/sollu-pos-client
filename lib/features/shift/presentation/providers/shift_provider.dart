@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/providers/preferences_provider.dart';
+import '../../../../core/sync/models/sync_models.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../settings/presentation/providers/outlet_settings_provider.dart';
 import '../../data/shift_repository.dart';
@@ -10,7 +13,18 @@ final shiftRepositoryProvider = Provider<ShiftRepository>((ref) {
   final dioClient = ref.watch(dioClientProvider);
   final database = ref.watch(databaseProvider);
   final outletSettingsService = ref.watch(outletSettingsServiceProvider);
-  return ShiftRepository(dioClient, database, outletSettingsService);
+  final outboxDao = ref.watch(syncOutboxDaoProvider);
+  final secureStorage = ref.watch(secureStorageProvider);
+  return ShiftRepository(
+    dioClient,
+    database,
+    outletSettingsService,
+    outboxDao,
+    () => unawaited(
+      ref.read(syncEngineProvider).schedulePush(trigger: SyncTrigger.shift),
+    ),
+    secureStorage,
+  );
 });
 
 /// StreamProvider untuk memantau shift aktif di UI secara live

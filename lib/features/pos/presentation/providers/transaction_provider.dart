@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../shift/presentation/providers/shift_provider.dart';
 import '../../../../core/providers/preferences_provider.dart';
@@ -11,11 +13,16 @@ final transactionRepositoryProvider = Provider<TransactionRepository>((ref) {
   final dioClient = ref.watch(dioClientProvider);
   final outletSettings = ref.watch(outletSettingsServiceProvider);
   final shiftRepository = ref.watch(shiftRepositoryProvider);
+  final outboxDao = ref.watch(syncOutboxDaoProvider);
   return TransactionRepository(
     database,
     dioClient,
     outletSettings,
     shiftRepository,
+    outboxDao,
+    (trigger) => unawaited(
+      ref.read(syncEngineProvider).schedulePush(trigger: trigger),
+    ),
   );
 });
 

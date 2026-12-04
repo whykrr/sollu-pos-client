@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sollu_pos_client/core/providers/auto_sync_provider.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/bootstrap_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
-import 'package:sollu_pos_client/features/settings/presentation/widgets/sync_progress_overlay.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_dialogs.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/realtime_provider.dart';
 import '../views/fast_retail/fast_retail_view.dart';
 import '../views/visual_touch/visual_touch_view.dart';
 
@@ -23,40 +22,103 @@ class PosLayout extends ConsumerStatefulWidget {
 }
 
 class _PosLayoutState extends ConsumerState<PosLayout> {
+  bool _hasPromptedOpenShift = false;
+
+  Future<void> _promptOpenShiftIfNeeded() async {
+    if (_hasPromptedOpenShift || !mounted) return;
+    final featureGating = ref.read(featureGatingProvider);
+    if (!featureGating.canUseShiftCashier()) return;
+
+    final activeShift = await ref.read(shiftRepositoryProvider).getActiveShift();
+    if (activeShift == null && mounted && !_hasPromptedOpenShift) {
+      _hasPromptedOpenShift = true;
+      OpenShiftDialog.show(context);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     // 1. Inisialisasi background sync bootstrap master data & karyawan
     ref.read(bootstrapProvider);
 
-    // 2. Inisialisasi Reverb WebSocket Realtime Client
-    ref.read(posReverbClientProvider);
+    // 2. Inisialisasi SyncEngine V2 & Reverb Nudge Trigger
+    ref.read(syncEngineProvider);
+    ref.read(syncReverbTriggerProvider);
 
-    // 3. Shift Cashier Gating & Auto Prompt Dialog Buka Shift
+    // 3. Shift Cashier Gating & Auto Prompt Dialog Buka Shift (tunggu sync awal selesai jika sedang berjalan)
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final featureGating = ref.read(featureGatingProvider);
-      if (!featureGating.canUseShiftCashier()) return;
-
-      final shiftRepository = ref.read(shiftRepositoryProvider);
-      final activeShift = await shiftRepository.getActiveShift();
-      if (activeShift == null && mounted) {
-        OpenShiftDialog.show(context);
-      }
+      final syncState = ref.read(syncStatusProvider);
+      if (syncState.isInitialSyncing || syncState.isSyncing) return;
+      await _promptOpenShiftIfNeeded();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // Watch auto-sync background worker
-    ref.watch(autoSyncProvider);
+    // Watch centralized SyncEngine V2 status & prompt open shift only after initial recovery finishes
+    final syncState = ref.watch(syncStatusProvider);
+    ref.listen<SyncStatusState>(syncStatusProvider, (prev, next) {
+      final wasBusy =
+          (prev?.isInitialSyncing ?? false) || (prev?.isSyncing ?? false);
+      final isBusy = next.isInitialSyncing || next.isSyncing;
+      if (wasBusy && !isBusy && !_hasPromptedOpenShift && mounted) {
+        _promptOpenShiftIfNeeded();
+      }
+    });
 
     final featureGating = ref.watch(featureGatingProvider);
     final activeShiftAsync = ref.watch(activeShiftProvider);
 
-    // Mandatory Shift Enforcement: Blocking Placeholder Screen
+    // Mandatory Shift Enforcement: Hold UI gently while initial shift recovery is syncing
     if (featureGating.canUseShiftCashier() &&
         activeShiftAsync.asData?.value == null &&
         !activeShiftAsync.isLoading) {
+      if (syncState.isInitialSyncing || syncState.isSyncing) {
+        return Scaffold(
+          backgroundColor: SolluColors.background,
+          body: Center(
+            child: Container(
+              width: 440,
+              padding: const EdgeInsets.all(32),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: SolluColors.neutral),
+              ),
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
+                  SizedBox(height: 20),
+                  Text(
+                    'Memulihkan Status Shift...',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Sedang memeriksa apakah perangkat ini memiliki shift kasir terbuka di server.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: SolluColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+
       return Scaffold(
         backgroundColor: SolluColors.background,
         body: Center(
@@ -155,16 +217,9 @@ class _PosLayoutState extends ConsumerState<PosLayout> {
     final posMode = ref.watch(posModeProvider);
 
     return Scaffold(
-      body: Stack(
-        children: [
-          posMode == PosMode.fastRetail
-              ? const FastRetailView()
-              : const VisualTouchView(),
-
-          // Floating Background Sync Progress Overlay
-          const SyncProgressOverlay(),
-        ],
-      ),
+      body: posMode == PosMode.fastRetail
+          ? const FastRetailView()
+          : const VisualTouchView(),
     );
   }
 }

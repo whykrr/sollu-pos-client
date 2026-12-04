@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:sollu_pos_client/core/providers/auto_sync_provider.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/widgets/employee_login_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
-import 'package:sollu_pos_client/features/settings/presentation/widgets/sync_progress_overlay.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_dialogs.dart';
 
@@ -48,12 +48,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
     );
 
-    ref.read(autoSyncProvider.notifier).syncAll().then((result) {
+    ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual).then((result) {
       if (mounted) {
+        final msg = result.success
+            ? 'Sinkronisasi berhasil (${result.pushedCount} dikirim${result.pullSummary.isNotEmpty ? ' • ${result.pullSummary}' : ''})'
+            : (result.errorMessage ?? 'Sinkronisasi gagal');
         messenger.showSnackBar(
           SnackBar(
-            content: Text(result.userFriendlyMessage),
-            backgroundColor: result.hasFailures ? SolluColors.warning : Colors.green,
+            content: Text(msg),
+            backgroundColor: result.success ? Colors.green : SolluColors.warning,
           ),
         );
       }
@@ -72,7 +75,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final activeEmployee = ref.watch(activeEmployeeProvider);
-    ref.watch(autoSyncProvider);
+    ref.watch(syncStatusProvider);
 
     return Focus(
       focusNode: _focusNode,
@@ -436,8 +439,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
             ),
 
-            // Floating Sync Overlay
-            const SyncProgressOverlay(),
+            // SyncEngine V2 status managed via SyncStatusButton & Sync Center
           ],
         ),
       ),
@@ -449,11 +451,56 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (!canUseShift) return const SizedBox.shrink();
 
     final activeShiftAsync = ref.watch(activeShiftProvider);
+    final syncState = ref.watch(syncStatusProvider);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 8.0),
       child: activeShiftAsync.when(
         data: (shift) {
           final isOpen = shift != null;
+          if (!isOpen && (syncState.isInitialSyncing || syncState.isSyncing)) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(
+                color: SolluColors.primary.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: SolluColors.primary.withValues(alpha: 0.25),
+                  width: 1.2,
+                ),
+              ),
+              child: const Row(
+                children: [
+                  SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  ),
+                  SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Memeriksa Shift Kasir...',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: SolluColors.primary,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Sedang menyinkronkan dan memulihkan shift aktif perangkat dari server.',
+                          style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
           final startTime = isOpen ? DateFormat('HH:mm').format(shift.openedAt) : '';
 
           return Container(

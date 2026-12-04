@@ -13,6 +13,8 @@ class SecureStorageService {
   static const String _keyToken = 'auth_token';
   static const String _keyDeviceUuid = 'device_uuid';
   static const String _keyHardwareSignature = 'hardware_signature';
+  static const String _keyOutletDeviceId = 'outlet_device_id';
+  static const String _keyOutletDeviceName = 'outlet_device_name';
 
   // Ensure storage is accessible, handle incompatible model configurations
   Future<void> _ensureReady() async {
@@ -69,6 +71,28 @@ class SecureStorageService {
   Future<String?> getHardwareSignature() async {
     await _ensureReady();
     return await _storage.read(key: _keyHardwareSignature);
+  }
+
+  // Outlet device metadata (from pair / sync v2)
+  Future<void> saveOutletDeviceInfo({
+    required String id,
+    String? name,
+  }) async {
+    await _ensureReady();
+    await _storage.write(key: _keyOutletDeviceId, value: id);
+    if (name != null && name.isNotEmpty) {
+      await _storage.write(key: _keyOutletDeviceName, value: name);
+    }
+  }
+
+  Future<String?> getOutletDeviceId() async {
+    await _ensureReady();
+    return await _storage.read(key: _keyOutletDeviceId);
+  }
+
+  Future<String?> getOutletDeviceName() async {
+    await _ensureReady();
+    return await _storage.read(key: _keyOutletDeviceName);
   }
 
   // Clear all

@@ -10,17 +10,18 @@ class PrinterSettingsScreen extends ConsumerStatefulWidget {
   const PrinterSettingsScreen({super.key});
 
   @override
-  ConsumerState<PrinterSettingsScreen> createState() => _PrinterSettingsScreenState();
+  ConsumerState<PrinterSettingsScreen> createState() =>
+      _PrinterSettingsScreenState();
 }
 
-class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
+  int _selectedTabIndex = 0;
   bool _isTesting = false;
+  bool _showAdvancedSettings = false;
 
   // Controllers for Network Printer Form
   final TextEditingController _netNameController =
-      TextEditingController(text: 'Printer Kasir LAN');
+      TextEditingController(text: 'Printer Kasir');
   final TextEditingController _netIpController =
       TextEditingController(text: '192.168.1.200');
   final TextEditingController _netPortController =
@@ -28,14 +29,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
   PrinterPaperSize _netPaperSize = PrinterPaperSize.mm80;
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
   void dispose() {
-    _tabController.dispose();
     _netNameController.dispose();
     _netIpController.dispose();
     _netPortController.dispose();
@@ -60,9 +54,12 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
               Expanded(child: Text(result.message)),
             ],
           ),
-          backgroundColor: result.success ? SolluColors.success : SolluColors.danger,
+          backgroundColor:
+              result.success ? SolluColors.success : SolluColors.danger,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -72,409 +69,460 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
   Widget build(BuildContext context) {
     final selectedPrinter = ref.watch(selectedPrinterProvider);
     final availablePrintersAsync = ref.watch(availablePrintersProvider);
-    final isDesktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+    final isDesktop =
+        Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
     return Scaffold(
       backgroundColor: SolluColors.background,
       appBar: AppBar(
         title: const Text(
           'Pengaturan Printer',
-          style: TextStyle(fontWeight: FontWeight.bold, color: SolluColors.textDark),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: SolluColors.textDark,
+          ),
         ),
         backgroundColor: SolluColors.surface,
         elevation: 0,
         iconTheme: const IconThemeData(color: SolluColors.textDark),
         actions: [
           IconButton(
-            tooltip: 'Segarkan Perangkat',
+            tooltip: 'Cari Ulang Printer',
             icon: const Icon(Icons.refresh),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: () {
               ref.read(availablePrintersProvider.notifier).refresh();
             },
           ),
         ],
       ),
-      body: ListView(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        children: [
-          // 1. Kartu Status Printer Utama
-          _buildActivePrinterCard(selectedPrinter),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 1. Kartu Status Printer Terhubung
+                _buildActivePrinterCard(selectedPrinter),
 
-          const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
-          // 2. Pengaturan Format Kertas & Struk
-          if (selectedPrinter != null) ...[
-            _buildPrinterPreferencesCard(selectedPrinter),
-            const SizedBox(height: 24),
-          ],
+                // 2. Pengaturan Cetak (tampil saat printer sudah dipilih)
+                if (selectedPrinter != null) ...[
+                  _buildPrinterPreferencesCard(selectedPrinter),
+                  const SizedBox(height: 20),
+                ],
 
-          // 3. Tab Pilihan: Perangkat Terpasang vs Printer Jaringan (LAN)
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 15,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-            ),
-            child: Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Pilih & Tambah Printer',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: SolluColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isDesktop
-                            ? 'Pilih printer USB/Driver yang terpasang di komputer atau hubungkan lewat IP Jaringan (LAN).'
-                            : 'Pilih printer Bluetooth yang terpasang di HP/Tablet atau hubungkan lewat IP Jaringan (LAN).',
-                        style: const TextStyle(fontSize: 12, color: SolluColors.textMuted),
-                      ),
-                      const SizedBox(height: 16),
-                      Container(
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: SolluColors.background,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: SolluColors.neutral),
-                        ),
-                        child: TabBar(
-                          controller: _tabController,
-                          indicator: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            color: SolluColors.primary,
-                          ),
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          labelColor: Colors.white,
-                          unselectedLabelColor: SolluColors.textDark,
-                          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          dividerColor: Colors.transparent,
-                          tabs: [
-                            Tab(
-                              iconMargin: EdgeInsets.zero,
-                              text: isDesktop ? 'Printer OS / USB' : 'Printer Bluetooth',
-                            ),
-                            const Tab(
-                              iconMargin: EdgeInsets.zero,
-                              text: 'Printer Jaringan (LAN IP)',
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  height: 380,
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      // Tab 1: Local / OS Printers (USB / Bluetooth)
-                      _buildLocalPrintersTab(availablePrintersAsync, selectedPrinter, isDesktop),
-
-                      // Tab 2: Network / LAN IP Printer Form
-                      _buildNetworkPrinterTab(selectedPrinter),
-                    ],
-                  ),
+                // 3. Pilih & Hubungkan Printer
+                _buildPrinterSelectorCard(
+                  availablePrintersAsync: availablePrintersAsync,
+                  selectedPrinter: selectedPrinter,
+                  isDesktop: isDesktop,
                 ),
               ],
             ),
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
   }
 
-  Widget _buildActivePrinterCard(PrinterConfig? selected) {
-    final hasPrinter = selected != null;
-
+  Widget _buildCardContainer({required Widget child}) {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 15,
-            offset: const Offset(0, 5),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Material(
-        color: Colors.white,
+        color: SolluColors.surface,
         borderRadius: BorderRadius.circular(20),
         clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: hasPrinter
-                          ? SolluColors.success.withValues(alpha: 0.1)
-                          : SolluColors.textMuted.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.print,
-                      color: hasPrinter ? SolluColors.success : SolluColors.textMuted,
-                      size: 28,
-                    ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildActivePrinterCard(PrinterConfig? selected) {
+    final hasPrinter = selected != null;
+
+    return _buildCardContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: hasPrinter
+                        ? SolluColors.success.withValues(alpha: 0.1)
+                        : SolluColors.textMuted.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  const SizedBox(width: 16),
-                  Column(
+                  child: Icon(
+                    Icons.print_rounded,
+                    color:
+                        hasPrinter ? SolluColors.success : SolluColors.textMuted,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Printer Aktif Saat Ini',
+                        'Printer Terhubung',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 12,
                           color: SolluColors.textMuted,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
-                        hasPrinter ? selected.name : 'Belum Ada Printer Dipilih',
+                        hasPrinter ? selected.name : 'Belum ada printer dipilih',
                         style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
                           color: SolluColors.textDark,
                         ),
                       ),
+                      if (hasPrinter) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            _buildBadge(
+                              label: selected.connectionType.label,
+                              backgroundColor:
+                                  SolluColors.secondary.withValues(alpha: 0.12),
+                              textColor: SolluColors.secondaryDark,
+                            ),
+                            _buildBadge(
+                              label: '${selected.paperSize.paperWidth} mm',
+                              backgroundColor:
+                                  SolluColors.primary.withValues(alpha: 0.1),
+                              textColor: SolluColors.primary,
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
-                ],
-              ),
-              if (hasPrinter)
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: SolluColors.secondary.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        selected.connectionType.label,
-                        style: const TextStyle(
-                          color: SolluColors.secondaryDark,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: SolluColors.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        selected.paperSize.label.split(' ').first,
-                        style: const TextStyle(
-                          color: SolluColors.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-          if (hasPrinter) ...[
-            const SizedBox(height: 16),
-            const Divider(height: 1),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Icon(
-                  selected.connectionType == PrinterConnectionType.bluetooth
-                      ? Icons.bluetooth
-                      : (selected.connectionType == PrinterConnectionType.network ? Icons.lan : Icons.usb),
-                  size: 16,
-                  color: SolluColors.textMuted,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  selected.connectionType == PrinterConnectionType.network
-                      ? 'IP: ${selected.ipAddress ?? selected.address}:${selected.port}'
-                      : 'Target / Alamat: ${selected.address}',
-                  style: const TextStyle(fontSize: 13, color: SolluColors.textMuted),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isTesting ? null : () => _handleTestPrint(selected),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: SolluColors.primary,
-                      side: const BorderSide(color: SolluColors.primary),
+            if (hasPrinter) ...[
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(
+                    selected.connectionType == PrinterConnectionType.bluetooth
+                        ? Icons.bluetooth
+                        : (selected.connectionType ==
+                                PrinterConnectionType.network
+                            ? Icons.wifi
+                            : Icons.usb),
+                    size: 16,
+                    color: SolluColors.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      selected.connectionType == PrinterConnectionType.network
+                          ? 'Alamat IP: ${selected.ipAddress ?? selected.address}:${selected.port}'
+                          : 'Alamat perangkat: ${selected.address}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: SolluColors.textMuted,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed:
+                          _isTesting ? null : () => _handleTestPrint(selected),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: SolluColors.primary,
+                        side: const BorderSide(color: SolluColors.primary),
+                        minimumSize: const Size(0, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: _isTesting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.receipt_long, size: 18),
+                      label: Text(_isTesting ? 'Mencetak...' : 'Uji Cetak'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  IconButton(
+                    tooltip: 'Putuskan Printer',
+                    style: IconButton.styleFrom(
+                      backgroundColor: SolluColors.danger.withValues(alpha: 0.1),
+                      foregroundColor: SolluColors.danger,
+                      minimumSize: const Size(48, 48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    icon: _isTesting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.receipt_long, size: 18),
-                    label: Text(_isTesting ? 'Mencetak...' : 'Uji Cetak (Test Print)'),
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () {
+                      ref
+                          .read(selectedPrinterProvider.notifier)
+                          .removePrinter();
+                    },
                   ),
-                ),
-                const SizedBox(width: 12),
-                IconButton(
-                  tooltip: 'Hapus Printer',
-                  style: IconButton.styleFrom(
-                    backgroundColor: SolluColors.danger.withValues(alpha: 0.1),
-                    foregroundColor: SolluColors.danger,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () {
-                    ref.read(selectedPrinterProvider.notifier).removePrinter();
-                  },
-                ),
-              ],
-            ),
-          ] else ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Silakan pilih printer di bawah untuk digunakan saat mencetak struk transaksi kasir.',
-              style: TextStyle(fontSize: 13, color: SolluColors.textMuted),
-            ),
+                ],
+              ),
+            ] else ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Pilih atau hubungkan printer di bawah ini untuk mulai mencetak struk.',
+                style: TextStyle(fontSize: 13, color: SolluColors.textMuted),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  ),
-);
+    );
+  }
+
+  Widget _buildBadge({
+    required String label,
+    required Color backgroundColor,
+    required Color textColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
   }
 
   Widget _buildPrinterPreferencesCard(PrinterConfig selected) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return _buildCardContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pengaturan Cetak',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Ukuran Kertas',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: SolluColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildOptionCard(
+                    title: '58 mm',
+                    subtitle:
+                        'Kertas kecil (${PrinterPaperSize.mm58.maxCharsFor(selected.fontType)} karakter/baris)',
+                    isSelected: selected.paperSize == PrinterPaperSize.mm58,
+                    onTap: () {
+                      ref
+                          .read(selectedPrinterProvider.notifier)
+                          .updatePaperSize(PrinterPaperSize.mm58);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildOptionCard(
+                    title: '80 mm',
+                    subtitle:
+                        'Kertas lebar (${PrinterPaperSize.mm80.maxCharsFor(selected.fontType)} karakter/baris)',
+                    isSelected: selected.paperSize == PrinterPaperSize.mm80,
+                    onTap: () {
+                      ref
+                          .read(selectedPrinterProvider.notifier)
+                          .updatePaperSize(PrinterPaperSize.mm80);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Cetak Struk Otomatis',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Langsung cetak struk setelah pembayaran selesai',
+                style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+              ),
+              value: ref.watch(outletSettingsServiceProvider).getAutoPrint(),
+              activeTrackColor: SolluColors.primary,
+              onChanged: (val) {
+                ref.read(selectedPrinterProvider.notifier).updateAutoPrint(val);
+                setState(() {});
+              },
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Potong Kertas Otomatis',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Otomatis memotong kertas jika didukung oleh printer',
+                style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+              ),
+              value: selected.autoCut,
+              activeTrackColor: SolluColors.primary,
+              onChanged: (val) {
+                ref.read(selectedPrinterProvider.notifier).updateAutoCut(val);
+              },
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Buka Laci Kasir Otomatis',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Buka laci uang secara otomatis saat mencetak struk',
+                style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+              ),
+              value: selected.openCashDrawer,
+              activeTrackColor: SolluColors.primary,
+              onChanged: (val) {
+                ref
+                    .read(selectedPrinterProvider.notifier)
+                    .updateCashDrawer(val);
+              },
+            ),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: () {
+                setState(() => _showAdvancedSettings = !_showAdvancedSettings);
+              },
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.tune_rounded,
+                        size: 18,
+                        color: SolluColors.textMuted,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Pengaturan Lanjutan',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: SolluColors.textDark,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        _showAdvancedSettings
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        color: SolluColors.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_showAdvancedSettings) ...[
+              const SizedBox(height: 12),
               const Text(
-                'Konfigurasi Kertas & Struk',
+                'Ukuran Teks Struk',
                 style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                   color: SolluColors.textDark,
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Ukuran Kertas Thermal',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SolluColors.textDark),
-              ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: _buildOptionCard(
-                      title: '58 mm',
+                      title: 'Teks Normal',
                       subtitle:
-                          'Standar Mobile (${PrinterPaperSize.mm58.maxCharsFor(selected.fontType)} Chars)',
-                      isSelected: selected.paperSize == PrinterPaperSize.mm58,
-                      onTap: () {
-                        ref.read(selectedPrinterProvider.notifier).updatePaperSize(PrinterPaperSize.mm58);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildOptionCard(
-                      title: '80 mm',
-                      subtitle:
-                          'Standar Desktop (${PrinterPaperSize.mm80.maxCharsFor(selected.fontType)} Chars)',
-                      isSelected: selected.paperSize == PrinterPaperSize.mm80,
-                      onTap: () {
-                        ref.read(selectedPrinterProvider.notifier).updatePaperSize(PrinterPaperSize.mm80);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Ukuran Font Struk',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SolluColors.textDark),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildOptionCard(
-                      title: 'Font A (Standar)',
-                      subtitle:
-                          'Sesuai PHP Native (${selected.paperSize.maxCharsFor(PrinterFontType.fontA)} Chars)',
+                          'Standar, jelas dibaca (${selected.paperSize.maxCharsFor(PrinterFontType.fontA)} karakter)',
                       isSelected: selected.fontType == PrinterFontType.fontA,
                       onTap: () {
-                        ref.read(selectedPrinterProvider.notifier).updateFontType(PrinterFontType.fontA);
+                        ref
+                            .read(selectedPrinterProvider.notifier)
+                            .updateFontType(PrinterFontType.fontA);
                       },
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildOptionCard(
-                      title: 'Font B (Ringkas)',
+                      title: 'Teks Ringkas',
                       subtitle:
-                          'Huruf Kecil Padat (${selected.paperSize.maxCharsFor(PrinterFontType.fontB)} Chars)',
+                          'Lebih padat & hemat kertas (${selected.paperSize.maxCharsFor(PrinterFontType.fontB)} karakter)',
                       isSelected: selected.fontType == PrinterFontType.fontB,
                       onTap: () {
-                        ref.read(selectedPrinterProvider.notifier).updateFontType(PrinterFontType.fontB);
+                        ref
+                            .read(selectedPrinterProvider.notifier)
+                            .updateFontType(PrinterFontType.fontB);
                       },
                     ),
                   ),
@@ -482,30 +530,39 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
               ),
               const SizedBox(height: 16),
               const Text(
-                'Mode Cetak Logo',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SolluColors.textDark),
+                'Kualitas Cetak Logo',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: SolluColors.textDark,
+                ),
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: _buildOptionCard(
-                      title: 'Raster (GS v 0)',
-                      subtitle: 'Tajam & standar PHP Native',
+                      title: 'Kualitas Tinggi',
+                      subtitle: 'Tajam, disarankan untuk printer modern',
                       isSelected: selected.imageMode == PrinterImageMode.raster,
                       onTap: () {
-                        ref.read(selectedPrinterProvider.notifier).updateImageMode(PrinterImageMode.raster);
+                        ref
+                            .read(selectedPrinterProvider.notifier)
+                            .updateImageMode(PrinterImageMode.raster);
                       },
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildOptionCard(
-                      title: 'Kompatibel (ESC *)',
-                      subtitle: 'Untuk printer Bluetooth lawas',
-                      isSelected: selected.imageMode == PrinterImageMode.bitImageColumn,
+                      title: 'Mode Kompatibel',
+                      subtitle: 'Gunakan jika logo gagal tercetak di printer lama',
+                      isSelected:
+                          selected.imageMode == PrinterImageMode.bitImageColumn,
                       onTap: () {
-                        ref.read(selectedPrinterProvider.notifier).updateImageMode(PrinterImageMode.bitImageColumn);
+                        ref
+                            .read(selectedPrinterProvider.notifier)
+                            .updateImageMode(PrinterImageMode.bitImageColumn);
                       },
                     ),
                   ),
@@ -513,42 +570,8 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
               ),
               const SizedBox(height: 16),
               _buildFeedLinesControl(selected),
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Cetak Otomatis Struk (Auto Print)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                subtitle: const Text('Struk otomatis dicetak setiap kali transaksi pembayaran selesai', style: TextStyle(fontSize: 12, color: SolluColors.textMuted)),
-                value: ref.watch(outletSettingsServiceProvider).getAutoPrint(),
-                activeTrackColor: SolluColors.primary,
-                onChanged: (val) {
-                  ref.read(selectedPrinterProvider.notifier).updateAutoPrint(val);
-                  setState(() {});
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Potong Kertas Otomatis (Auto-Cut)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                subtitle: const Text('Kirim perintah pemotong kertas jika didukung printer', style: TextStyle(fontSize: 12, color: SolluColors.textMuted)),
-                value: selected.autoCut,
-                activeTrackColor: SolluColors.primary,
-                onChanged: (val) {
-                  ref.read(selectedPrinterProvider.notifier).updateAutoCut(val);
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Buka Laci Kasir (Cash Drawer)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                subtitle: const Text('Buka laci kasir otomatis saat mencetak struk', style: TextStyle(fontSize: 12, color: SolluColors.textMuted)),
-                value: selected.openCashDrawer,
-                activeTrackColor: SolluColors.primary,
-                onChanged: (val) {
-                  ref.read(selectedPrinterProvider.notifier).updateCashDrawer(val);
-                },
-              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -563,99 +586,80 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: SolluColors.neutral),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Spasi Akhir Struk',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Jumlah baris kosong sebelum kertas disobek atau dipotong',
+                  style: TextStyle(fontSize: 11, color: SolluColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Jeda Kertas Akhir (Feed)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: SolluColors.textDark,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Jumlah baris kosong di akhir struk sebelum sobek/potong (lokal perangkat)',
-                      style: TextStyle(fontSize: 11, color: SolluColors.textMuted),
-                    ),
-                  ],
+              IconButton.outlined(
+                tooltip: 'Kurangi Spasi',
+                onPressed: feedLines > 0
+                    ? () => ref
+                        .read(selectedPrinterProvider.notifier)
+                        .updateFeedLines(feedLines - 1)
+                    : null,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                  side: const BorderSide(color: SolluColors.neutral),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.remove, size: 18),
+              ),
+              Container(
+                constraints: const BoxConstraints(minWidth: 70),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  '$feedLines baris',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: SolluColors.primary,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton.outlined(
-                    tooltip: 'Kurangi Jeda',
-                    onPressed: feedLines > 0
-                        ? () => ref
-                            .read(selectedPrinterProvider.notifier)
-                            .updateFeedLines(feedLines - 1)
-                        : null,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(36, 36),
-                      padding: EdgeInsets.zero,
-                      side: const BorderSide(color: SolluColors.neutral),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    icon: const Icon(Icons.remove, size: 18),
+              IconButton.outlined(
+                tooltip: 'Tambah Spasi',
+                onPressed: feedLines < 10
+                    ? () => ref
+                        .read(selectedPrinterProvider.notifier)
+                        .updateFeedLines(feedLines + 1)
+                    : null,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                  side: const BorderSide(color: SolluColors.neutral),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  Container(
-                    constraints: const BoxConstraints(minWidth: 74),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      '$feedLines baris',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: SolluColors.primary,
-                      ),
-                    ),
-                  ),
-                  IconButton.outlined(
-                    tooltip: 'Tambah Jeda',
-                    onPressed: feedLines < 10
-                        ? () => ref
-                            .read(selectedPrinterProvider.notifier)
-                            .updateFeedLines(feedLines + 1)
-                        : null,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(36, 36),
-                      padding: EdgeInsets.zero,
-                      side: const BorderSide(color: SolluColors.neutral),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    icon: const Icon(Icons.add, size: 18),
-                  ),
-                ],
+                ),
+                icon: const Icon(Icons.add, size: 18),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Slider(
-            value: feedLines.toDouble(),
-            min: 0,
-            max: 10,
-            divisions: 10,
-            activeColor: SolluColors.primary,
-            label: '$feedLines baris',
-            onChanged: (val) {
-              ref
-                  .read(selectedPrinterProvider.notifier)
-                  .updateFeedLines(val.round());
-            },
           ),
         ],
       ),
@@ -672,13 +676,16 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        constraints: const BoxConstraints(minHeight: 68),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? SolluColors.primary.withValues(alpha: 0.05) : SolluColors.background,
+          color: isSelected
+              ? SolluColors.primary.withValues(alpha: 0.06)
+              : SolluColors.background,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? SolluColors.primary : SolluColors.neutral,
-            width: isSelected ? 2 : 1,
+            width: isSelected ? 1.8 : 1,
           ),
         ),
         child: Column(
@@ -687,18 +694,26 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: isSelected ? SolluColors.primary : SolluColors.textDark,
+                Flexible(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color:
+                          isSelected ? SolluColors.primary : SolluColors.textDark,
+                    ),
                   ),
                 ),
-                if (isSelected)
-                  const Icon(Icons.check_circle, size: 18, color: SolluColors.primary)
-                else
-                  const Icon(Icons.radio_button_unchecked, size: 18, color: SolluColors.textMuted),
+                const SizedBox(width: 6),
+                Icon(
+                  isSelected
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  size: 18,
+                  color:
+                      isSelected ? SolluColors.primary : SolluColors.textMuted,
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -712,6 +727,111 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
     );
   }
 
+  Widget _buildPrinterSelectorCard({
+    required AsyncValue<List<DiscoveredPrinterInfo>> availablePrintersAsync,
+    required PrinterConfig? selectedPrinter,
+    required bool isDesktop,
+  }) {
+    return _buildCardContainer(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Pilih & Hubungkan Printer',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isDesktop
+                      ? 'Pilih printer yang terpasang di komputer atau hubungkan lewat jaringan.'
+                      : 'Pilih printer Bluetooth yang sudah dipasangkan atau hubungkan lewat jaringan.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: SolluColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  height: 48,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: SolluColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: SolluColors.neutral),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _buildSegmentTab(
+                          label: isDesktop
+                              ? 'Printer Kabel / USB'
+                              : 'Printer Bluetooth',
+                          isSelected: _selectedTabIndex == 0,
+                          onTap: () => setState(() => _selectedTabIndex = 0),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: _buildSegmentTab(
+                          label: 'Printer Jaringan',
+                          isSelected: _selectedTabIndex == 1,
+                          onTap: () => setState(() => _selectedTabIndex = 1),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_selectedTabIndex == 0)
+            _buildLocalPrintersTab(
+              availablePrintersAsync,
+              selectedPrinter,
+              isDesktop,
+            )
+          else
+            _buildNetworkPrinterTab(selectedPrinter),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegmentTab({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isSelected ? SolluColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: isSelected ? Colors.white : SolluColors.textDark,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLocalPrintersTab(
     AsyncValue<List<DiscoveredPrinterInfo>> availablePrintersAsync,
     PrinterConfig? selected,
@@ -720,29 +840,37 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
     return availablePrintersAsync.when(
       data: (devices) {
         if (devices.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
                     isDesktop ? Icons.print_disabled : Icons.bluetooth_searching,
-                    size: 44,
+                    size: 42,
                     color: SolluColors.textMuted.withValues(alpha: 0.5),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    isDesktop ? 'Tidak ada printer OS ditemukan' : 'Tidak ada perangkat Bluetooth ditemukan',
-                    style: const TextStyle(fontWeight: FontWeight.w600, color: SolluColors.textDark),
+                    isDesktop
+                        ? 'Belum ada printer terdeteksi'
+                        : 'Belum ada printer Bluetooth',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: SolluColors.textDark,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     isDesktop
-                        ? 'Pastikan driver printer sudah terpasang di Windows/macOS.'
-                        : 'Pastikan Bluetooth aktif & printer sudah di-Pairing di menu Pengaturan HP/Tablet.',
+                        ? 'Pastikan kabel printer terpasang dan driver printer sudah terinstal di perangkat ini.'
+                        : 'Pastikan Bluetooth aktif dan printer sudah dipasangkan (pair) melalui pengaturan perangkat.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: SolluColors.textMuted),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: SolluColors.textMuted,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
@@ -752,12 +880,13 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                     style: ElevatedButton.styleFrom(
                       backgroundColor: SolluColors.primary,
                       foregroundColor: Colors.white,
+                      minimumSize: const Size(140, 48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    icon: const Icon(Icons.refresh, size: 16),
-                    label: const Text('Segarkan'),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Cari Ulang'),
                   ),
                 ],
               ),
@@ -766,7 +895,9 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
         }
 
         return ListView.separated(
-          padding: const EdgeInsets.all(20),
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           itemCount: devices.length,
           separatorBuilder: (context, index) => const Divider(height: 16),
           itemBuilder: (context, index) {
@@ -787,7 +918,9 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                   dev.connectionType == PrinterConnectionType.bluetooth
                       ? Icons.bluetooth
                       : Icons.print,
-                  color: isCurrentSelected ? SolluColors.primary : SolluColors.textMuted,
+                  color: isCurrentSelected
+                      ? SolluColors.primary
+                      : SolluColors.textMuted,
                 ),
               ),
               title: Row(
@@ -797,19 +930,31 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                       dev.name,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: isCurrentSelected ? SolluColors.primary : SolluColors.textDark,
+                        color: isCurrentSelected
+                            ? SolluColors.primary
+                            : SolluColors.textDark,
                       ),
                     ),
                   ),
                   if (dev.isDefault)
                     Container(
                       margin: const EdgeInsets.only(left: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.amber.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text('Default OS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.brown)),
+                      child: const Text(
+                        'Utama',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.brown,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -817,11 +962,17 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                 dev.address,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: SolluColors.textMuted),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: SolluColors.textMuted,
+                ),
               ),
               trailing: isCurrentSelected
                   ? Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: SolluColors.success.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
@@ -832,7 +983,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                           Icon(Icons.check, size: 14, color: SolluColors.success),
                           SizedBox(width: 4),
                           Text(
-                            'Terpilih',
+                            'Terhubung',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -848,18 +999,24 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                           name: dev.name,
                           address: dev.address,
                           connectionType: dev.connectionType,
-                          paperSize: selected?.paperSize ?? (isDesktop ? PrinterPaperSize.mm80 : PrinterPaperSize.mm58),
+                          paperSize: selected?.paperSize ??
+                              (isDesktop
+                                  ? PrinterPaperSize.mm80
+                                  : PrinterPaperSize.mm58),
                           autoCut: selected?.autoCut ?? false,
                           openCashDrawer: selected?.openCashDrawer ?? false,
                           feedLines: selected?.feedLines ?? 3,
                           fontType: selected?.fontType ?? PrinterFontType.fontA,
-                          imageMode: selected?.imageMode ?? PrinterImageMode.raster,
+                          imageMode:
+                              selected?.imageMode ?? PrinterImageMode.raster,
                         );
-                        ref.read(selectedPrinterProvider.notifier).savePrinter(newConfig);
+                        ref
+                            .read(selectedPrinterProvider.notifier)
+                            .savePrinter(newConfig);
 
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Printer ${dev.name} berhasil dipilih!'),
+                            content: Text('Printer ${dev.name} terhubung.'),
                             backgroundColor: SolluColors.success,
                             behavior: SnackBarBehavior.floating,
                             duration: const Duration(seconds: 2),
@@ -870,8 +1027,9 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                         backgroundColor: SolluColors.primary,
                         foregroundColor: Colors.white,
                         elevation: 0,
+                        minimumSize: const Size(76, 44),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: const Text('Pilih'),
@@ -880,18 +1038,25 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
           },
         );
       },
-      loading: () => const Center(
-        child: CircularProgressIndicator(),
+      loading: () => const Padding(
+        padding: EdgeInsets.all(40),
+        child: Center(child: CircularProgressIndicator()),
       ),
-      error: (err, _) => Center(
-        child: Text('Gagal memuat perangkat: $err', style: const TextStyle(color: SolluColors.danger)),
+      error: (err, _) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: Text(
+            'Gagal memuat daftar printer. Silakan coba lagi.',
+            style: const TextStyle(color: SolluColors.danger),
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildNetworkPrinterTab(PrinterConfig? selected) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -899,15 +1064,18 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
             controller: _netNameController,
             decoration: InputDecoration(
               labelText: 'Nama Printer',
-              hintText: 'Contoh: Printer Kasir LAN / Printer Dapur',
+              hintText: 'Contoh: Printer Kasir atau Printer Dapur',
               prefixIcon: const Icon(Icons.badge_outlined),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               filled: true,
               fillColor: Colors.white,
             ),
           ),
           const SizedBox(height: 14),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 flex: 3,
@@ -915,10 +1083,12 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                   controller: _netIpController,
                   keyboardType: TextInputType.url,
                   decoration: InputDecoration(
-                    labelText: 'IP Address Printer',
-                    hintText: '192.168.1.200',
-                    prefixIcon: const Icon(Icons.lan_outlined),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    labelText: 'Alamat IP Printer',
+                    hintText: 'Contoh: 192.168.1.200',
+                    prefixIcon: const Icon(Icons.wifi),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     filled: true,
                     fillColor: Colors.white,
                   ),
@@ -933,8 +1103,11 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                   decoration: InputDecoration(
                     labelText: 'Port',
                     hintText: '9100',
+                    helperText: 'Standar: 9100',
                     prefixIcon: const Icon(Icons.numbers),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     filled: true,
                     fillColor: Colors.white,
                   ),
@@ -945,8 +1118,11 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
           const SizedBox(height: 14),
           Row(
             children: [
-              const Text('Ukuran Kertas: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              const SizedBox(width: 8),
+              const Text(
+                'Ukuran Kertas:',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+              const SizedBox(width: 10),
               ChoiceChip(
                 label: const Text('58 mm'),
                 selected: _netPaperSize == PrinterPaperSize.mm58,
@@ -969,38 +1145,51 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    final ip = _netIpController.text.trim();
-                    final port = int.tryParse(_netPortController.text.trim()) ?? 9100;
-                    if (ip.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('IP Address wajib diisi!'), backgroundColor: SolluColors.danger),
-                      );
-                      return;
-                    }
-                    final tempConfig = PrinterConfig(
-                      name: _netNameController.text.trim().isNotEmpty ? _netNameController.text.trim() : 'Network Printer',
-                      address: '$ip:$port',
-                      ipAddress: ip,
-                      port: port,
-                      connectionType: PrinterConnectionType.network,
-                      paperSize: _netPaperSize,
-                      autoCut: selected?.autoCut ?? false,
-                      openCashDrawer: selected?.openCashDrawer ?? false,
-                      feedLines: selected?.feedLines ?? 3,
-                      fontType: selected?.fontType ?? PrinterFontType.fontA,
-                      imageMode: selected?.imageMode ?? PrinterImageMode.raster,
-                    );
-                    _handleTestPrint(tempConfig);
-                  },
+                  onPressed: _isTesting
+                      ? null
+                      : () {
+                          final ip = _netIpController.text.trim();
+                          final port =
+                              int.tryParse(_netPortController.text.trim()) ??
+                                  9100;
+                          if (ip.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Alamat IP printer wajib diisi.'),
+                                backgroundColor: SolluColors.danger,
+                              ),
+                            );
+                            return;
+                          }
+                          final tempConfig = PrinterConfig(
+                            name: _netNameController.text.trim().isNotEmpty
+                                ? _netNameController.text.trim()
+                                : 'Printer Jaringan',
+                            address: '$ip:$port',
+                            ipAddress: ip,
+                            port: port,
+                            connectionType: PrinterConnectionType.network,
+                            paperSize: _netPaperSize,
+                            autoCut: selected?.autoCut ?? false,
+                            openCashDrawer: selected?.openCashDrawer ?? false,
+                            feedLines: selected?.feedLines ?? 3,
+                            fontType:
+                                selected?.fontType ?? PrinterFontType.fontA,
+                            imageMode:
+                                selected?.imageMode ?? PrinterImageMode.raster,
+                          );
+                          _handleTestPrint(tempConfig);
+                        },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: SolluColors.primary,
                     side: const BorderSide(color: SolluColors.primary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    minimumSize: const Size(0, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   icon: const Icon(Icons.wifi_tethering, size: 18),
-                  label: const Text('Uji Koneksi (Test)'),
+                  label: const Text('Uji Koneksi'),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1008,15 +1197,21 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                 child: ElevatedButton.icon(
                   onPressed: () {
                     final ip = _netIpController.text.trim();
-                    final port = int.tryParse(_netPortController.text.trim()) ?? 9100;
+                    final port =
+                        int.tryParse(_netPortController.text.trim()) ?? 9100;
                     if (ip.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('IP Address wajib diisi!'), backgroundColor: SolluColors.danger),
+                        const SnackBar(
+                          content: Text('Alamat IP printer wajib diisi.'),
+                          backgroundColor: SolluColors.danger,
+                        ),
                       );
                       return;
                     }
                     final config = PrinterConfig(
-                      name: _netNameController.text.trim().isNotEmpty ? _netNameController.text.trim() : 'Network Printer',
+                      name: _netNameController.text.trim().isNotEmpty
+                          ? _netNameController.text.trim()
+                          : 'Printer Jaringan',
                       address: '$ip:$port',
                       ipAddress: ip,
                       port: port,
@@ -1026,12 +1221,16 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                       openCashDrawer: selected?.openCashDrawer ?? false,
                       feedLines: selected?.feedLines ?? 3,
                       fontType: selected?.fontType ?? PrinterFontType.fontA,
-                      imageMode: selected?.imageMode ?? PrinterImageMode.raster,
+                      imageMode:
+                          selected?.imageMode ?? PrinterImageMode.raster,
                     );
-                    ref.read(selectedPrinterProvider.notifier).savePrinter(config);
+                    ref
+                        .read(selectedPrinterProvider.notifier)
+                        .savePrinter(config);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('Printer Jaringan ($ip:$port) berhasil disimpan!'),
+                        content:
+                            Text('Printer jaringan ($ip:$port) berhasil disimpan.'),
                         backgroundColor: SolluColors.success,
                       ),
                     );
@@ -1039,11 +1238,13 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: SolluColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    minimumSize: const Size(0, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   icon: const Icon(Icons.save, size: 18),
-                  label: const Text('Simpan Printer'),
+                  label: const Text('Simpan & Gunakan'),
                 ),
               ),
             ],

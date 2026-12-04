@@ -66,7 +66,7 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        COALESCE(i.stock, 0.0) as stock,
+        COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
         COALESCE(p.product_type, 'basic') as product_type,
@@ -107,6 +107,7 @@ class PosRepository {
             _database.productItems,
             _database.products,
             _database.inventories,
+            _database.localStockReservations,
             _database.variantGroups,
             _database.productModifierGroups,
             _database.productPrices,
@@ -197,7 +198,7 @@ class PosRepository {
       SELECT 
         p.*,
         (SELECT id FROM product_items WHERE product_id = p.id AND (variant_combination IS NULL OR variant_combination = '') LIMIT 1) as default_product_item_id,
-        COALESCE((SELECT SUM(stock) FROM inventories WHERE product_id = p.id), 0.0) as total_stock,
+        COALESCE((SELECT SUM(inv.stock + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = inv.id), 0.0)) FROM inventories inv WHERE inv.product_id = p.id), 0.0) as total_stock,
         (SELECT COUNT(id) FROM variant_groups WHERE product_id = p.id) as variant_count,
         (SELECT COUNT(modifier_group_id) FROM product_modifier_groups WHERE product_id = p.id) as modifier_count,
         COALESCE(
@@ -213,6 +214,7 @@ class PosRepository {
             _database.products,
             _database.productItems,
             _database.inventories,
+            _database.localStockReservations,
             _database.variantGroups,
             _database.productModifierGroups,
             _database.productPrices,
@@ -328,7 +330,7 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        COALESCE(i.stock, 0.0) as stock,
+        COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
         COALESCE(p.product_type, 'basic') as product_type,
@@ -363,6 +365,7 @@ class PosRepository {
             _database.productItems,
             _database.products,
             _database.inventories,
+            _database.localStockReservations,
             _database.productCategories,
             _database.variantGroups,
             _database.productModifierGroups,
@@ -465,7 +468,7 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        COALESCE(i.stock, 0.0) as stock,
+        COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
         COALESCE(p.product_type, 'basic') as product_type,
@@ -526,6 +529,7 @@ class PosRepository {
             _database.productItems,
             _database.products,
             _database.inventories,
+            _database.localStockReservations,
             _database.productPrices,
             _database.variantGroups,
             _database.productModifierGroups,
@@ -632,7 +636,7 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        COALESCE(i.stock, 0.0) as stock,
+        COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
         COALESCE(p.product_type, 'basic') as product_type,
@@ -698,6 +702,7 @@ class PosRepository {
             _database.productItems,
             _database.products,
             _database.inventories,
+            _database.localStockReservations,
             _database.productPrices,
             _database.variantGroups,
             _database.productModifierGroups,
@@ -831,7 +836,7 @@ class PosRepository {
         pi.barcode as barcode,
         pi.track_inventory as track_inventory,
         pi.is_active as item_is_active,
-        COALESCE(i.stock, 0.0) as stock,
+        COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
         COALESCE(pi.unit, p.unit, 'Pcs') as unit,
         p.category_id as category_id,
         COALESCE(p.product_type, 'basic') as product_type,
@@ -864,6 +869,7 @@ class PosRepository {
             _database.productItems,
             _database.products,
             _database.inventories,
+            _database.localStockReservations,
             _database.productPrices,
             _database.variantGroups,
             _database.productModifierGroups,
@@ -1085,11 +1091,17 @@ class PosRepository {
       final requiredQty = entry.value;
 
       final inventory = await (_database.select(_database.inventories)
-            ..where((i) => i.id.equals(invId)))
+            ..where((i) => i.id.equals(invId))
+            ..limit(1))
           .getSingleOrNull();
 
       if (inventory != null && inventory.trackInventory) {
-        if (inventory.stock < requiredQty) {
+        final pendingDeltaRow = await _database.customSelect(
+          'SELECT COALESCE(SUM(delta_qty), 0.0) AS delta FROM local_stock_reservations WHERE inventory_item_id = ?',
+          variables: [Variable.withString(invId)],
+        ).getSingle();
+        final effectiveStock = inventory.stock + pendingDeltaRow.read<double>('delta');
+        if (effectiveStock < requiredQty) {
           insufficientItems.add(itemNamesByInvId[invId] ?? inventory.name);
         }
       }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
@@ -344,9 +345,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       ),
                     );
 
-                    final success = await ref
-                        .read(transactionRepositoryProvider)
-                        .retryTransaction(transactionId);
+                    final result = await ref
+                        .read(syncEngineProvider)
+                        .retryItem(transactionId);
+                    final success = result.success;
 
                     messenger.showSnackBar(
                       SnackBar(

@@ -1,16 +1,14 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/enums/transaction_enums.dart';
-import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/services/outlet_settings_service.dart';
+import '../../../core/sync/data/sync_outbox_dao.dart';
+import '../../../core/sync/models/sync_models.dart';
 import '../../shift/data/shift_repository.dart';
 import '../presentation/providers/cart_provider.dart';
 
@@ -60,21 +58,23 @@ class TransactionDetailData {
 
 class TransactionRepository {
   final AppDatabase _database;
+  // ignore: unused_field
   final DioClient _dioClient;
   final OutletSettingsService? _outletSettingsService;
+  // ignore: unused_field
   final ShiftRepository? _shiftRepository;
+  final SyncOutboxDao _outboxDao;
+  final void Function(SyncTrigger)? _onOutboxEnqueued;
   final Uuid _uuid = const Uuid();
-
-  bool _isSyncQueueRunning = false;
-  bool get isSyncQueueRunning => _isSyncQueueRunning;
-  Completer<int>? _activeSyncCompleter;
 
   TransactionRepository(
     this._database,
     this._dioClient, [
     this._outletSettingsService,
     this._shiftRepository,
-  ]);
+    SyncOutboxDao? outboxDao,
+    this._onOutboxEnqueued,
+  ]) : _outboxDao = outboxDao ?? SyncOutboxDao(_database);
 
   /// Helper untuk mendapatkan inisial outlet
   String resolveOutletInitial(String outletName) {
@@ -195,10 +195,11 @@ class TransactionRepository {
             ),
           );
 
-      // 2. Simpan Item Transaksi & Potong Stok Lokal
+      // 2. Simpan Item Transaksi & Catat Local Stock Reservation (Anti-Drift)
       final List<TransactionItem> createdItems = [];
       final Map<String, List<TransactionItemModifier>>
       createdModifiersByItemId = {};
+      final List<StockReservationInput> stockReservations = [];
 
       for (final cartItem in items) {
         final itemId = _uuid.v4();
@@ -380,18 +381,21 @@ class TransactionRepository {
           ),
         );
 
-        // Potong stok dari database lokal HANYA jika produk melacak stok
+        // Catat reservasi stok lokal (negatif) tanpa memutasi inventories.stock (server_stock)
         if (cartItem.trackInventory && resolvedInventoryItemId != null) {
           final inventory =
               await (_database.select(_database.inventories)
-                    ..where((i) => i.id.equals(resolvedInventoryItemId!)))
-                    .getSingleOrNull();
+                    ..where((i) => i.id.equals(resolvedInventoryItemId!))
+                    ..limit(1))
+                  .getSingleOrNull();
 
           if (inventory != null && inventory.trackInventory) {
-            final newStock = inventory.stock - cartItem.qty;
-            await (_database.update(_database.inventories)
-                  ..where((i) => i.id.equals(resolvedInventoryItemId!)))
-                .write(InventoriesCompanion(stock: Value(newStock)));
+            stockReservations.add(
+              StockReservationInput(
+                inventoryItemId: resolvedInventoryItemId,
+                deltaQty: -cartItem.qty.toDouble(),
+              ),
+            );
           }
         }
 
@@ -542,6 +546,86 @@ class TransactionRepository {
         )..where((c) => c.id.equals(customerId))).getSingleOrNull();
       }
 
+      // 5. Enqueue ke Unified Sync Outbox + Local Stock Reservations secara atomik
+      final itemsPayload = createdItems.map((it) {
+        final mods = createdModifiersByItemId[it.id] ?? const [];
+        return {
+          'product_id': it.productId,
+          'product_item_id': it.productItemId,
+          'inventory_item_id': it.inventoryItemId,
+          'product_name': it.productName,
+          'price': it.price,
+          'qty': it.qty,
+          'discount_amount': it.discountAmount,
+          'subtotal': it.subtotal,
+          'promo_name': it.promoName,
+          'notes': it.notes,
+          'metadata': it.metadata != null ? jsonDecode(it.metadata!) : null,
+          'modifiers': mods
+              .map(
+                (m) => {
+                  'modifier_option_id': m.modifierOptionId,
+                  'modifier_name': m.modifierName,
+                  'price': m.price,
+                  'qty': m.qty,
+                },
+              )
+              .toList(),
+        };
+      }).toList();
+
+      await _outboxDao.enqueueOperation(
+        idempotencyKey: 'tx-create-$txId',
+        operationType: 'transaction.create',
+        entityId: txId,
+        occurredAt: now,
+        payload: {
+          'offline_id': txId,
+          'shift_id': shiftId,
+          'customer_id': customerId,
+          'cashier_id': cashierId,
+          'channel': createdTx.channel,
+          'type': createdTx.type,
+          'transaction_number': createdTx.transactionNumber,
+          'subtotal': createdTx.subtotal,
+          'discount_amount': createdTx.discountAmount,
+          'discount_type': createdTx.discountType,
+          'discount_value': createdTx.discountValue,
+          'promo_name': createdTx.promoName,
+          'tax_amount': createdTx.taxAmount,
+          'service_charge_amount': createdTx.serviceChargeAmount,
+          'shipping_fee': createdTx.shippingFee,
+          'total': createdTx.total,
+          'payment_status': createdTx.paymentStatus,
+          'status': createdTx.status,
+          'notes': createdTx.notes,
+          'items': itemsPayload,
+          'payments': createdPayments
+              .map(
+                (p) => {
+                  'payment_method_id': p.paymentMethodId,
+                  'amount': p.amount,
+                  'change_amount': p.changeAmount,
+                  'payment_reference': p.paymentReference,
+                  'paid_at': p.paidAt.toIso8601String(),
+                },
+              )
+              .toList(),
+          'promos': createdPromo != null
+              ? [
+                  {
+                    'promo_id': createdPromo.promoId,
+                    'promo_name': createdPromo.promoName,
+                    'discount_type': createdPromo.discountType,
+                    'discount_value': createdPromo.discountValue,
+                    'discount_amount': createdPromo.discountAmount,
+                  },
+                ]
+              : [],
+        },
+        stockReservations: stockReservations,
+      );
+
       final detailData = TransactionDetailData(
         transaction: createdTx,
         items: createdItems,
@@ -555,177 +639,10 @@ class TransactionRepository {
       return (transaction: createdTx, detail: detailData);
     });
 
-    // 5. Trigger pemrosesan antrean sinkronisasi latar belakang (FIFO) secara non-blocking
-    enqueueSyncQueue();
+    // 6. Trigger SyncEngine V2 secara non-blocking
+    _onOutboxEnqueued?.call(SyncTrigger.checkout);
 
     return result;
-  }
-
-  /// Sinkronisasi transaksi ke API backend Laravel dengan deteksi status & fallback
-  Future<SyncResult> _syncTransactionOnline({
-    required String txId,
-    required String txNumber,
-    String? shiftId,
-    String? customerId,
-    required double subtotal,
-    required double discountAmount,
-    String? discountType,
-    double? discountValue,
-    String? promoName,
-    String? promoId,
-    required double taxAmount,
-    required double serviceChargeAmount,
-    required double total,
-    required List<Map<String, dynamic>> itemsPayload,
-    List<Map<String, dynamic>>? paymentsPayload,
-    String? paymentMethodId,
-    double? paymentAmount,
-    double? changeAmount,
-    String? notes,
-    String channel = 'pos',
-    String type = 'walk_in',
-  }) async {
-    final now = DateTime.now();
-    await (_database.update(_database.transactions)
-          ..where((t) => t.id.equals(txId)))
-        .write(TransactionsCompanion(
-          syncStatus: const Value('syncing'),
-          lastSyncAttemptAt: Value(now),
-        ));
-
-    try {
-      final response = await _dioClient.dio.post(
-        ApiEndpoints.transactions,
-        data: {
-          'offline_id': txId,
-          'transaction_number': txNumber,
-          'channel': channel,
-          'type': type,
-          'shift_id': shiftId,
-          'customer_id': customerId,
-          'subtotal': subtotal,
-          'discount_amount': discountAmount,
-          'discount_type': discountType,
-          'discount_value': discountValue,
-          'promo_name': promoName,
-          'tax_amount': taxAmount,
-          'service_charge_amount': serviceChargeAmount,
-          'total': total,
-          'payment_status': TransactionPaymentStatus.paid.value,
-          'status': TransactionStatus.completed.value,
-          'notes': notes,
-          'items': itemsPayload,
-          'payments': (paymentsPayload != null && paymentsPayload.isNotEmpty)
-              ? paymentsPayload
-              : [
-                  {
-                    'payment_method_id': paymentMethodId,
-                    'amount': paymentAmount ?? total,
-                    'change_amount': changeAmount ?? 0.0,
-                  },
-                ],
-          if (promoName != null)
-            'promos': [
-              {
-                'promo_id': promoId,
-                'promo_name': promoName,
-                'discount_type': discountType ?? 'fixed',
-                'discount_value': discountValue ?? discountAmount,
-                'discount_amount': discountAmount,
-              },
-            ],
-        },
-      );
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        // Tandai transaksi lokal sebagai tersinkronisasi
-        await (_database.update(_database.transactions)
-              ..where((t) => t.id.equals(txId)))
-            .write(const TransactionsCompanion(
-              isOffline: Value(false),
-              syncStatus: Value('synced'),
-              lastSyncError: Value(null),
-            ));
-        return const SyncResult.success();
-      }
-
-      final err = 'Server mengembalikan status ${response.statusCode}';
-      await _recordSyncFailure(txId: txId, error: err, statusCode: response.statusCode);
-      return SyncResult.serverError(response.statusCode, err);
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.sendTimeout ||
-          e.type == DioExceptionType.receiveTimeout ||
-          e.type == DioExceptionType.connectionError ||
-          e.error is SocketException) {
-        // Transient network offline: jangan jadikan failed permanen
-        await (_database.update(_database.transactions)
-              ..where((t) => t.id.equals(txId)))
-            .write(const TransactionsCompanion(syncStatus: Value('pending')));
-        return SyncResult.networkOffline(e.message);
-      }
-
-      final statusCode = e.response?.statusCode ?? 500;
-      String errorMessage = 'Error $statusCode';
-      if (e.response?.data is Map) {
-        final data = e.response!.data as Map;
-        errorMessage = data['message']?.toString() ??
-            data['error']?.toString() ??
-            'Error $statusCode: ${e.response?.statusMessage}';
-      } else if (e.response?.statusMessage != null) {
-        errorMessage = 'Error $statusCode: ${e.response?.statusMessage}';
-      } else {
-        errorMessage = e.message ?? 'Unknown server error';
-      }
-
-      await _recordSyncFailure(txId: txId, error: errorMessage, statusCode: statusCode);
-      _logErrorToBackend(txNumber: txNumber, error: errorMessage, statusCode: statusCode);
-      return SyncResult.serverError(statusCode, errorMessage);
-    } catch (e) {
-      final err = e.toString();
-      await _recordSyncFailure(txId: txId, error: err, statusCode: 500);
-      return SyncResult.serverError(500, err);
-    }
-  }
-
-  Future<void> _recordSyncFailure({
-    required String txId,
-    required String error,
-    int? statusCode,
-  }) async {
-    final tx = await (_database.select(_database.transactions)
-          ..where((t) => t.id.equals(txId)))
-        .getSingleOrNull();
-    final currentAttempts = (tx?.syncAttempts ?? 0) + 1;
-    final isPermanentFailure = statusCode == 422 || currentAttempts >= 3;
-
-    await (_database.update(_database.transactions)
-          ..where((t) => t.id.equals(txId)))
-        .write(TransactionsCompanion(
-          syncStatus: Value(isPermanentFailure ? 'failed' : 'pending'),
-          syncAttempts: Value(currentAttempts),
-          lastSyncError: Value(error),
-          lastSyncAttemptAt: Value(DateTime.now()),
-        ));
-  }
-
-  Future<void> _logErrorToBackend({
-    required String txNumber,
-    required String error,
-    int? statusCode,
-  }) async {
-    try {
-      await _dioClient.dio.post(
-        ApiEndpoints.logsError,
-        data: {
-          'error': 'Gagal sinkronisasi transaksi $txNumber (HTTP $statusCode): $error',
-          'app_version': '1.0.0',
-          'device_info': {'transaction_number': txNumber, 'status_code': statusCode},
-        },
-      );
-    } catch (_) {
-      // Ignore background diagnostic logging failure
-    }
   }
 
   /// Mendapatkan jumlah transaksi yang belum tersinkron
@@ -778,526 +695,6 @@ class TransactionRepository {
           ..where((t) => t.isOffline.equals(true) & t.syncStatus.isNotValue('synced')))
         .watch()
         .map((rows) => rows.length);
-  }
-
-  /// Memasukkan pemrosesan antrean transaksi ke latar belakang secara non-blocking (FIFO).
-  /// Memastikan UI kasir tetap responsif (< 20 ms commit SQLite) untuk mendukung kasir cepat.
-  void enqueueSyncQueue() {
-    if (_isSyncQueueRunning) {
-      debugPrint('[TransactionQueue] Antrean sinkronisasi sudah sedang berjalan di background.');
-      return;
-    }
-    unawaited(syncPendingTransactions());
-  }
-
-  /// Mendapatkan jumlah transaksi yang berstatus pending (antrean aktif yang siap dikirim)
-  Future<int> getUnsyncedPendingCount({bool includeFailed = false}) async {
-    final rows = await (_database.select(_database.transactions)
-          ..where((t) {
-            final isOfflineMatch = t.isOffline.equals(true);
-            if (includeFailed) {
-              return isOfflineMatch;
-            }
-            return isOfflineMatch & t.syncStatus.isNotValue('failed');
-          }))
-        .get();
-    return rows.length;
-  }
-
-  /// Sinkronisasi seluruh antrean transaksi lokal pending secara berurutan (FIFO).
-  /// Dilindungi mutex (_isSyncQueueRunning & _activeSyncCompleter) untuk mencegah
-  /// pemrosesan ganda / race condition saat banyak transaksi terjadi cepat.
-  Future<int> syncPendingTransactions({bool force = false}) async {
-    if (_isSyncQueueRunning) {
-      if (_activeSyncCompleter != null) {
-        return await _activeSyncCompleter!.future;
-      }
-      return 0;
-    }
-
-    _isSyncQueueRunning = true;
-    final completer = Completer<int>();
-    _activeSyncCompleter = completer;
-
-    int totalSynced = 0;
-    try {
-      // 1. Sinkronkan antrean shift & cash log terlebih dahulu jika ShiftRepository tersedia
-      if (_shiftRepository != null) {
-        try {
-          await _shiftRepository.syncPendingShifts();
-          await _shiftRepository.syncPendingCashLogs();
-        } catch (e) {
-          debugPrint('[TransactionQueue] Gagal menyinkronkan shift/cash log: $e');
-        }
-      }
-
-      // 2. Loop memproses antrean transaksi pending secara berurutan (FIFO: ORDER BY createdAt ASC).
-      // Jika saat proses ada transaksi baru yang masuk ke database SQLite lokal,
-      // loop ini akan otomatis memprosesnya hingga antrean pending habis atau jaringan offline.
-      while (true) {
-        final syncedCount = await _executePendingTransactionsBatch(force: force);
-        totalSynced += syncedCount;
-
-        final remainingPending = await getUnsyncedPendingCount(includeFailed: force);
-        if (remainingPending == 0 || syncedCount == 0) {
-          break;
-        }
-      }
-
-      completer.complete(totalSynced);
-      return totalSynced;
-    } catch (e, stack) {
-      completer.completeError(e, stack);
-      rethrow;
-    } finally {
-      _isSyncQueueRunning = false;
-      _activeSyncCompleter = null;
-    }
-  }
-
-  /// Eksekusi satu batch transaksi pending terurut createdAt ASC (FIFO)
-  Future<int> _executePendingTransactionsBatch({bool force = false}) async {
-    final unsynced = await (_database.select(_database.transactions)
-          ..where((t) {
-            final isOfflineMatch = t.isOffline.equals(true);
-            if (force) {
-              return isOfflineMatch;
-            }
-            return isOfflineMatch & t.syncStatus.isNotValue('failed');
-          })
-          ..orderBy([
-            (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.asc),
-          ]))
-        .get();
-
-    if (unsynced.isEmpty) return 0;
-
-    int successCount = 0;
-    for (final tx in unsynced) {
-      final details = await getTransactionDetails(tx.id);
-      if (details == null) continue;
-
-      final itemsPayload = <Map<String, dynamic>>[];
-      for (final item in details.items) {
-        final mods = details.modifiersByItemId[item.id] ?? [];
-        final modPayload = mods
-            .map(
-              (m) => {
-                'modifier_option_id': m.modifierOptionId,
-                'modifier_name': m.modifierName,
-                'price': m.price,
-                'qty': m.qty,
-              },
-            )
-            .toList();
-
-        bool isTrackInventory = false;
-        if (item.inventoryItemId != null) {
-          final inv = await (_database.select(_database.inventories)
-                ..where((i) => i.id.equals(item.inventoryItemId!)))
-              .getSingleOrNull();
-          isTrackInventory = inv?.trackInventory ?? false;
-        }
-
-        Map<String, dynamic> itemMetadata = {};
-        if (item.metadata != null && item.metadata!.isNotEmpty) {
-          try {
-            itemMetadata = jsonDecode(item.metadata!) as Map<String, dynamic>;
-          } catch (_) {}
-        }
-
-        itemsPayload.add({
-          'product_id': item.productId,
-          'product_item_id': item.productItemId,
-          'inventory_item_id': isTrackInventory ? item.inventoryItemId : null,
-          'track_inventory': isTrackInventory,
-          'variant_group_option_id': item.variantGroupOptionId,
-          'product_name': item.productName,
-          'price': item.price,
-          'qty': item.qty,
-          'discount_type': item.discountType,
-          'discount_value': item.discountValue,
-          'discount_amount': item.discountAmount,
-          'subtotal': item.subtotal,
-          'modifiers': modPayload,
-          'metadata': itemMetadata,
-        });
-      }
-
-      if (details.payments.isEmpty) continue;
-
-      final paymentsPayload = details.payments
-          .map(
-            (p) => {
-              'payment_method_id': p.paymentMethodId,
-              'amount': p.amount,
-              'change_amount': p.changeAmount,
-              'payment_reference': p.paymentReference,
-            },
-          )
-          .toList();
-
-      final firstPayment = details.payments.first;
-
-      final result = await _syncTransactionOnline(
-        txId: tx.id,
-        txNumber: tx.transactionNumber,
-        shiftId: tx.shiftId,
-        customerId: tx.customerId,
-        subtotal: tx.subtotal,
-        discountAmount: tx.discountAmount,
-        discountType: tx.discountType,
-        discountValue: tx.discountValue,
-        promoName: tx.promoName,
-        promoId: details.promo?.promoId,
-        taxAmount: tx.taxAmount,
-        serviceChargeAmount: tx.serviceChargeAmount,
-        total: tx.total,
-        itemsPayload: itemsPayload,
-        paymentsPayload: paymentsPayload,
-        paymentMethodId: firstPayment.paymentMethodId ?? 'cash',
-        paymentAmount: firstPayment.amount,
-        changeAmount: firstPayment.changeAmount,
-        notes: tx.notes,
-        channel: tx.channel,
-        type: tx.type,
-      );
-
-      if (result.outcome == SyncOutcome.success) {
-        successCount++;
-      } else if (result.outcome == SyncOutcome.networkOffline) {
-        // Hentikan pemrosesan batch saat jaringan offline
-        break;
-      } else {
-        // Anti Head-of-Line Blocking:
-        // Jika server menolak transaksi ini (422/500), lanjutkan ke transaksi berikutnya!
-        continue;
-      }
-    }
-    return successCount;
-  }
-
-  /// Push transaksi offline dalam jumlah besar (25-50 transaksi) secara efisien
-  /// menggunakan batch query SQLite untuk mengeliminasi query N+1 dan dikirim
-  /// ke backend endpoint POST /api/v1/pos/transactions/batch dalam single HTTP request.
-  Future<int> pushPendingTransactionsBatch({
-    int batchSize = 30,
-    bool force = false,
-  }) async {
-    final unsynced = await (_database.select(_database.transactions)
-          ..where((t) {
-            final isOfflineMatch = t.isOffline.equals(true);
-            if (force) {
-              return isOfflineMatch;
-            }
-            return isOfflineMatch & t.syncStatus.isNotValue('failed');
-          })
-          ..orderBy([
-            (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.asc),
-          ])
-          ..limit(batchSize))
-        .get();
-
-    if (unsynced.isEmpty) return 0;
-
-    final txIds = unsynced.map((t) => t.id).toList();
-
-    // Single batch query untuk mengeliminasi N+1
-    final allItems = await (_database.select(_database.transactionItems)
-          ..where((i) => i.transactionId.isIn(txIds)))
-        .get();
-
-    final allItemIds = allItems.map((i) => i.id).toList();
-    final allModifiers = allItemIds.isEmpty
-        ? <TransactionItemModifier>[]
-        : await (_database.select(_database.transactionItemModifiers)
-              ..where((m) => m.transactionItemId.isIn(allItemIds)))
-            .get();
-
-    final allPayments = await (_database.select(_database.transactionPayments)
-          ..where((p) => p.transactionId.isIn(txIds)))
-        .get();
-
-    final allPromos = await (_database.select(_database.transactionPromos)
-          ..where((pr) => pr.transactionId.isIn(txIds)))
-        .get();
-
-    final invIds = allItems
-        .map((i) => i.inventoryItemId)
-        .whereType<String>()
-        .where((id) => id.isNotEmpty)
-        .toSet()
-        .toList();
-    final allInventories = invIds.isEmpty
-        ? <Inventory>[]
-        : await (_database.select(_database.inventories)
-              ..where((inv) => inv.id.isIn(invIds)))
-            .get();
-    final inventoryTrackMap = {
-      for (final inv in allInventories) inv.id: inv.trackInventory,
-    };
-
-    // Grouping in-memory
-    final modifiersByItemId = <String, List<TransactionItemModifier>>{};
-    for (final m in allModifiers) {
-      modifiersByItemId.putIfAbsent(m.transactionItemId, () => []).add(m);
-    }
-
-    final itemsByTxId = <String, List<TransactionItem>>{};
-    for (final it in allItems) {
-      itemsByTxId.putIfAbsent(it.transactionId, () => []).add(it);
-    }
-
-    final paymentsByTxId = <String, List<TransactionPayment>>{};
-    for (final p in allPayments) {
-      paymentsByTxId.putIfAbsent(p.transactionId, () => []).add(p);
-    }
-
-    final promoByTxId = <String, TransactionPromo>{};
-    for (final pr in allPromos) {
-      promoByTxId[pr.transactionId] = pr;
-    }
-
-    final batchPayload = <Map<String, dynamic>>[];
-    final validTxIdsInBatch = <String>[];
-
-    for (final tx in unsynced) {
-      final txItems = itemsByTxId[tx.id] ?? [];
-      final txPayments = paymentsByTxId[tx.id] ?? [];
-      if (txPayments.isEmpty) continue;
-
-      final itemsPayload = txItems.map((item) {
-        final mods = modifiersByItemId[item.id] ?? [];
-        final modPayload = mods
-            .map((m) => {
-                  'modifier_option_id': m.modifierOptionId,
-                  'modifier_name': m.modifierName,
-                  'price': m.price,
-                  'qty': m.qty,
-                })
-            .toList();
-
-        final isTrackInventory = item.inventoryItemId != null
-            ? (inventoryTrackMap[item.inventoryItemId] ?? false)
-            : false;
-
-        return {
-          'product_id': item.productId,
-          'product_item_id': item.productItemId,
-          'inventory_item_id': isTrackInventory ? item.inventoryItemId : null,
-          'track_inventory': isTrackInventory,
-          'variant_group_option_id': item.variantGroupOptionId,
-          'product_name': item.productName,
-          'price': item.price,
-          'qty': item.qty,
-          'discount_type': item.discountType,
-          'discount_value': item.discountValue,
-          'discount_amount': item.discountAmount,
-          'subtotal': item.subtotal,
-          'modifiers': modPayload,
-        };
-      }).toList();
-
-      final paymentsPayload = txPayments
-          .map((p) => {
-                'payment_method_id': p.paymentMethodId,
-                'amount': p.amount,
-                'change_amount': p.changeAmount,
-                'payment_reference': p.paymentReference,
-              })
-          .toList();
-
-      final promo = promoByTxId[tx.id];
-
-      batchPayload.add({
-        'offline_id': tx.id,
-        'transaction_number': tx.transactionNumber,
-        'channel': tx.channel,
-        'type': tx.type,
-        'shift_id': tx.shiftId,
-        'customer_id': tx.customerId,
-        'subtotal': tx.subtotal,
-        'discount_amount': tx.discountAmount,
-        'discount_type': tx.discountType,
-        'discount_value': tx.discountValue,
-        'promo_name': tx.promoName,
-        'tax_amount': tx.taxAmount,
-        'service_charge_amount': tx.serviceChargeAmount,
-        'total': tx.total,
-        'payment_status': tx.paymentStatus,
-        'status': tx.status,
-        'notes': tx.notes,
-        'items': itemsPayload,
-        'payments': paymentsPayload,
-        if (tx.promoName != null || promo != null)
-          'promos': [
-            {
-              'promo_id': promo?.promoId,
-              'promo_name': tx.promoName ?? promo?.promoName,
-              'discount_type': tx.discountType ?? promo?.discountType ?? 'fixed',
-              'discount_value': tx.discountValue ?? promo?.discountValue ?? tx.discountAmount,
-              'discount_amount': tx.discountAmount,
-            },
-          ],
-      });
-      validTxIdsInBatch.add(tx.id);
-    }
-
-    if (batchPayload.isEmpty) return 0;
-
-    final now = DateTime.now();
-    await (_database.update(_database.transactions)
-          ..where((t) => t.id.isIn(validTxIdsInBatch)))
-        .write(TransactionsCompanion(
-          syncStatus: const Value('syncing'),
-          lastSyncAttemptAt: Value(now),
-        ));
-
-    try {
-      final response = await _dioClient.dio.post(
-        ApiEndpoints.transactionsBatch,
-        data: {'transactions': batchPayload},
-      );
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        await _database.batch((batch) {
-          for (final txId in validTxIdsInBatch) {
-            batch.update(
-              _database.transactions,
-              const TransactionsCompanion(
-                isOffline: Value(false),
-                syncStatus: Value('synced'),
-                lastSyncError: Value(null),
-              ),
-              where: (t) => t.id.equals(txId),
-            );
-          }
-        });
-        return validTxIdsInBatch.length;
-      }
-
-      final err = 'Server mengembalikan status ${response.statusCode}';
-      for (final txId in validTxIdsInBatch) {
-        await _recordSyncFailure(txId: txId, error: err, statusCode: response.statusCode);
-      }
-      return 0;
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.sendTimeout ||
-          e.type == DioExceptionType.receiveTimeout ||
-          e.type == DioExceptionType.connectionError ||
-          e.error is SocketException) {
-        // Transient network offline: jangan jadikan failed permanen
-        await (_database.update(_database.transactions)
-              ..where((t) => t.id.isIn(validTxIdsInBatch)))
-            .write(const TransactionsCompanion(syncStatus: Value('pending')));
-        return 0;
-      }
-
-      final statusCode = e.response?.statusCode ?? 500;
-      final msg = e.message ?? 'Unknown batch sync error';
-      for (final txId in validTxIdsInBatch) {
-        await _recordSyncFailure(txId: txId, error: msg, statusCode: statusCode);
-      }
-      return 0;
-    } catch (e) {
-      for (final txId in validTxIdsInBatch) {
-        await _recordSyncFailure(txId: txId, error: e.toString(), statusCode: 500);
-      }
-      return 0;
-    }
-  }
-
-  /// Manual retry untuk transaksi tertentu yang sebelumnya gagal sinkron
-  Future<bool> retryTransaction(String transactionId) async {
-    await (_database.update(_database.transactions)
-          ..where((t) => t.id.equals(transactionId)))
-        .write(const TransactionsCompanion(
-          syncStatus: Value('pending'),
-          syncAttempts: Value(0),
-        ));
-
-    final details = await getTransactionDetails(transactionId);
-    if (details == null) return false;
-
-    final tx = details.transaction;
-    final itemsPayload = <Map<String, dynamic>>[];
-    for (final item in details.items) {
-      final mods = details.modifiersByItemId[item.id] ?? [];
-      final modPayload = mods
-          .map(
-            (m) => {
-              'modifier_option_id': m.modifierOptionId,
-              'modifier_name': m.modifierName,
-              'price': m.price,
-              'qty': m.qty,
-            },
-          )
-          .toList();
-
-      bool isTrackInventory = false;
-      if (item.inventoryItemId != null) {
-        final inv = await (_database.select(_database.inventories)
-              ..where((i) => i.id.equals(item.inventoryItemId!)))
-            .getSingleOrNull();
-        isTrackInventory = inv?.trackInventory ?? false;
-      }
-
-      itemsPayload.add({
-        'product_id': item.productId,
-        'product_item_id': item.productItemId,
-        'inventory_item_id': isTrackInventory ? item.inventoryItemId : null,
-        'track_inventory': isTrackInventory,
-        'variant_group_option_id': item.variantGroupOptionId,
-        'product_name': item.productName,
-        'price': item.price,
-        'qty': item.qty,
-        'discount_type': item.discountType,
-        'discount_value': item.discountValue,
-        'discount_amount': item.discountAmount,
-        'subtotal': item.subtotal,
-        'modifiers': modPayload,
-      });
-    }
-
-    if (details.payments.isEmpty) return false;
-
-    final paymentsPayload = details.payments
-        .map(
-          (p) => {
-            'payment_method_id': p.paymentMethodId,
-            'amount': p.amount,
-            'change_amount': p.changeAmount,
-            'payment_reference': p.paymentReference,
-          },
-        )
-        .toList();
-
-    final firstPayment = details.payments.first;
-
-    final result = await _syncTransactionOnline(
-      txId: tx.id,
-      txNumber: tx.transactionNumber,
-      shiftId: tx.shiftId,
-      customerId: tx.customerId,
-      subtotal: tx.subtotal,
-      discountAmount: tx.discountAmount,
-      discountType: tx.discountType,
-      discountValue: tx.discountValue,
-      promoName: tx.promoName,
-      promoId: details.promo?.promoId,
-      taxAmount: tx.taxAmount,
-      serviceChargeAmount: tx.serviceChargeAmount,
-      total: tx.total,
-      itemsPayload: itemsPayload,
-      paymentsPayload: paymentsPayload,
-      paymentMethodId: firstPayment.paymentMethodId ?? 'cash',
-      paymentAmount: firstPayment.amount,
-      changeAmount: firstPayment.changeAmount,
-      notes: tx.notes,
-    );
-
-    return result.outcome == SyncOutcome.success;
   }
 
   /// Memantau transaksi pada shift yang sedang aktif
@@ -1532,68 +929,63 @@ class TransactionRepository {
         return (success: false, message: 'Transaksi tidak ditemukan.');
       }
 
-      final previousStatus = existingTx.status;
-      final previousNotes = existingTx.notes;
-
       final fullNotes = notes != null && notes.isNotEmpty
           ? '[VOID] Alasan: $reason | Catatan: $notes'
           : '[VOID] Alasan: $reason';
 
-      // 1. Tulis status void secara optimis ke database lokal (Drift)
-      await (_database.update(_database.transactions)
-            ..where((t) => t.id.equals(transactionId)))
-          .write(TransactionsCompanion(
-            status: Value(TransactionStatus.voided.value),
-            notes: Value(fullNotes),
-            updatedAt: Value(now),
-          ));
-
-      // 2. Kirim status void ke backend via API
-      try {
-        final payload = <String, dynamic>{
-          'reason': reason,
-          if (notes != null && notes.isNotEmpty) 'notes': notes,
-        };
-        if (supervisorId != null) {
-          payload['supervisor_id'] = supervisorId;
-        }
-        if (supervisorPin != null) {
-          payload['supervisor_pin'] = supervisorPin;
-        }
-
-        await _dioClient.dio.post(
-          ApiEndpoints.transactionVoid(transactionId),
-          data: payload,
-        );
-      } on DioException catch (dioError) {
-        final statusCode = dioError.response?.statusCode;
-        // Jika server menolak dengan HTTP 422 (PIN salah/invalid) atau 403 (Forbidden)
-        if (statusCode == 422 || statusCode == 403) {
-          // Rollback status lokal ke status awal
-          await (_database.update(_database.transactions)
-                ..where((t) => t.id.equals(transactionId)))
-              .write(TransactionsCompanion(
-                status: Value(previousStatus),
-                notes: Value(previousNotes),
+      // 1. Atomic local void + positive stock reservation + outbox enqueue
+      await _database.transaction(() async {
+        await (_database.update(_database.transactions)
+              ..where((t) => t.id.equals(transactionId)))
+            .write(
+              TransactionsCompanion(
+                status: Value(TransactionStatus.voided.value),
+                notes: Value(fullNotes),
+                isOffline: const Value(true),
+                syncStatus: const Value('pending'),
                 updatedAt: Value(now),
-              ));
+              ),
+            );
 
-          final serverMsg = dioError.response?.data is Map
-              ? (dioError.response?.data['message']?.toString() ??
-                  dioError.response?.data['error']?.toString())
-              : null;
-          final errorMsg = serverMsg ??
-              (statusCode == 422
-                  ? 'PIN supervisor tidak valid.'
-                  : 'Tidak memiliki izin untuk membatalkan transaksi.');
+        final txItems = await (_database.select(
+          _database.transactionItems,
+        )..where((i) => i.transactionId.equals(transactionId))).get();
 
-          return (success: false, message: errorMsg);
+        final voidReservations = <StockReservationInput>[];
+        for (final item in txItems) {
+          final invId = item.inventoryItemId;
+          if (invId == null || invId.isEmpty) continue;
+          final inv = await (_database.select(_database.inventories)
+                ..where((i) => i.id.equals(invId))
+                ..limit(1))
+              .getSingleOrNull();
+          if (inv != null && inv.trackInventory) {
+            voidReservations.add(
+              StockReservationInput(
+                inventoryItemId: invId,
+                deltaQty: item.qty, // Positive delta restores effective local stock
+              ),
+            );
+          }
         }
-        // Jika error jaringan / offline, biarkan void lokal tetap berlaku untuk disinkronkan nanti
-        debugPrint('Warning: Void sync to backend failed (offline/network): $dioError');
-      } catch (dioError) {
-        debugPrint('Warning: Void sync to backend failed: $dioError');
-      }
+
+        await _outboxDao.enqueueOperation(
+          idempotencyKey: 'tx-void-$transactionId',
+          operationType: 'transaction.void',
+          entityId: transactionId,
+          occurredAt: now,
+          payload: {
+            'transaction_id': transactionId,
+            'reason': reason,
+            if (notes != null && notes.isNotEmpty) 'notes': notes,
+            'supervisor_id': ?supervisorId,
+            'supervisor_pin': ?supervisorPin,
+          },
+          stockReservations: voidReservations,
+        );
+      });
+
+      _onOutboxEnqueued?.call(SyncTrigger.voidTx);
 
       return (success: true, message: 'Transaksi berhasil dibatalkan (void).');
     } catch (e) {

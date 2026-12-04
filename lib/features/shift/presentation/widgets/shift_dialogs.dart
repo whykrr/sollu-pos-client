@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/theme/sollu_spacing.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
@@ -664,6 +666,7 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
           (_actualCash - clampedRetained).clamp(0.0, _actualCash);
       final String closingNote = _closingNoteController.text.trim();
 
+      final activeEmployee = ref.read(activeEmployeeProvider);
       await repository.closeShift(
         shiftId: shift.id,
         closingCash: _actualCash,
@@ -672,6 +675,7 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
         retainedCash: clampedRetained,
         depositedCash: resolvedDeposited,
         closingNote: closingNote.isNotEmpty ? closingNote : null,
+        closedByUserId: activeEmployee?['id']?.toString(),
       );
 
       // --- Cetak otomatis laporan shift (Z-Report lengkap dengan data aktual) ---
@@ -745,8 +749,8 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
     try {
       final txRepo = ref.read(transactionRepositoryProvider);
 
-      // Paksa sinkronisasi sebelum menutup shift
-      await txRepo.syncPendingTransactions(force: true);
+      // Paksa sinkronisasi terpusat via SyncEngine V2 sebelum menutup shift
+      await ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.shift);
 
       // Pastikan semua transaksi sudah tersinkronisasi
       final unsyncedCount = await txRepo.getUnsyncedTransactionsCount();

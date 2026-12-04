@@ -10,18 +10,13 @@ import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
-import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/widgets/change_pin_dialog.dart';
 import 'package:sollu_pos_client/features/auth/presentation/widgets/employee_login_dialog.dart';
-import 'package:sollu_pos_client/features/settings/presentation/providers/sync_provider.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_center_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
-import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/widgets/device_unpair_dialog.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/services/window_service.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/hold_cart_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -32,7 +27,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _isSyncing = false;
+  final bool _isSyncing = false;
   final FocusNode _focusNode = FocusNode();
   int _spacePressCount = 0;
   DateTime? _lastSpacePressTime;
@@ -498,69 +493,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
   Future<void> _syncData() async {
-    setState(() {
-      _isSyncing = true;
-    });
-
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Menyinkronkan transaksi dan pembaruan data...',
-        ),
-        duration: Duration(seconds: 1),
-      ),
-    );
-
-    try {
-      final syncCoordinator = ref.read(
-        syncCoordinatorServiceProvider,
-      );
-      final result = await syncCoordinator.synchronizeAll();
-
-      ref.invalidate(employeeListProvider);
-      ref.invalidate(posItemsProvider);
-      ref.invalidate(posCategoriesProvider);
-      ref.invalidate(
-        currentShiftTransactionsProvider,
-      );
-      ref.invalidate(allTransactionsProvider);
-      ref.invalidate(heldTransactionsStreamProvider);
-      ref.invalidate(outletSettingsProvider);
-      ref.invalidate(outletProfileProvider);
-
-      ref.read(lastSyncProvider.notifier).updateTimestamp();
-
-      if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              result.userFriendlyMessage,
-            ),
-            backgroundColor: result.hasFailures
-                ? SolluColors.warning
-                : Colors.green,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Tidak dapat terhubung ke server. Data transaksi tetap aman di perangkat kasir.',
-            ),
-            backgroundColor: SolluColors.danger,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSyncing = false;
-        });
-      }
-    }
+    await SyncCenterDialog.show(context);
   }
 
   void _showDeviceInfoDialog(BuildContext context) async {

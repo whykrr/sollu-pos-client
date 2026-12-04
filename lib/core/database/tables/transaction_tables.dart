@@ -5,7 +5,10 @@ import 'package:sollu_pos_client/core/database/tables/master_data_tables.dart';
 class Shifts extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get outletId => text()();
+  TextColumn get outletDeviceId => text().nullable()();
+  TextColumn get outletDeviceName => text().nullable()();
   TextColumn get userId => text()();
+  TextColumn get closedBy => text().nullable()();
   TextColumn get previousShiftId => text().nullable()();
   IntColumn get shiftNumber => integer()();
   RealColumn get openingCash => real()();
