@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:sollu_pos_client/features/auth/presentation/pages/splash_screen.dart';
 import 'package:sollu_pos_client/features/auth/presentation/pages/login_screen.dart';
+import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/dashboard/presentation/pages/dashboard_screen.dart';
 import 'package:sollu_pos_client/features/pos/presentation/pages/pos_layout.dart';
 import 'package:sollu_pos_client/features/history/presentation/pages/history_screen.dart';
@@ -16,13 +17,45 @@ import 'package:sollu_pos_client/features/pos/presentation/services/pos_route_ob
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
+class _AuthRouterRefreshNotifier extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final posRouteObserver = ref.watch(posRouteObserverProvider);
+  final refreshNotifier = _AuthRouterRefreshNotifier();
+
+  ref.listen<AuthState>(authNotifierProvider, (_, _) {
+    refreshNotifier.notify();
+  });
+  ref.onDispose(refreshNotifier.dispose);
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
+    refreshListenable: refreshNotifier,
     observers: [posRouteObserver],
+    redirect: (context, state) {
+      final authState = ref.read(authNotifierProvider);
+      final location = state.matchedLocation;
+
+      if (authState == AuthState.initial || authState == AuthState.loading) {
+        return null;
+      }
+
+      if (authState == AuthState.unauthenticated ||
+          authState == AuthState.error) {
+        return location == '/login' ? null : '/login';
+      }
+
+      if (authState == AuthState.authenticated) {
+        if (location == '/login' || location == '/splash') {
+          return '/dashboard';
+        }
+      }
+
+      return null;
+    },
     routes: [
       GoRoute(
         path: '/splash',

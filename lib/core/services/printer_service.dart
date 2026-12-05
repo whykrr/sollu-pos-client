@@ -77,6 +77,7 @@ class PrinterService {
       final resized = await _getProcessedLogo(ctx.logoBytes!, paperWidthDots);
       if (resized != null) {
         builder.image(resized, mode: config.imageMode);
+        builder.feed(1);
       }
     } catch (e) {
       debugPrint('Error rasterizing logo for ESC/POS: $e');
@@ -728,25 +729,6 @@ class PrinterService {
     bool hideExpected = false,
   }) async {
     final builder = await _createBuilder(config);
-    final ctx = ReceiptPrintContext.resolve(
-      config: config,
-      outletSetting: outletSetting,
-      outletProfile: outletProfile,
-      logoBytes: logoBytes,
-      outletName: outletName,
-      outletAddress: outletAddress,
-      outletPhone: outletPhone,
-      outletEmail: outletEmail,
-    );
-
-    // 1. Header Toko Terpusat (konsisten dengan struk toko)
-    await _appendStoreHeader(
-      builder: builder,
-      config: config,
-      ctx: ctx,
-      includeLogo: true,
-      includeHeaderNote: true,
-    );
 
     builder.text(
       'LAPORAN TUTUP SHIFT',
@@ -893,25 +875,6 @@ class PrinterService {
     String? outletEmail,
   }) async {
     final builder = await _createBuilder(config);
-    final ctx = ReceiptPrintContext.resolve(
-      config: config,
-      outletSetting: outletSetting,
-      outletProfile: outletProfile,
-      logoBytes: logoBytes,
-      outletName: storeName,
-      outletAddress: outletAddress,
-      outletPhone: outletPhone,
-      outletEmail: outletEmail,
-    );
-
-    // 1. Header Toko Terpusat
-    await _appendStoreHeader(
-      builder: builder,
-      config: config,
-      ctx: ctx,
-      includeLogo: true,
-      includeHeaderNote: true,
-    );
 
     builder.text(
       type == 'cash_in' ? 'BUKTI KAS MASUK' : 'BUKTI KAS KELUAR',

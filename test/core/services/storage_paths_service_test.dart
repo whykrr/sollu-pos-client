@@ -15,6 +15,8 @@ void main() {
       final sysTempDir = Directory(p.join(root.path, 'sys_temp'))..createSync();
 
       await File(p.join(docsDir.path, 'sollu_pos.sqlite')).writeAsString('db');
+      final logsDir = Directory(p.join(supportDir.path, 'logs'))..createSync();
+      await File(p.join(logsDir.path, 'error-2026-12-05.log')).writeAsString('err');
       final updateDir = Directory(p.join(sysTempDir.path, 'sollu_pos_update'))
         ..createSync();
       await File(p.join(updateDir.path, 'apply_update.log')).writeAsString('log');
@@ -25,6 +27,7 @@ void main() {
         getTempDir: () async => tempDir,
         getExecutablePath: () => p.join(installDir.path, 'sollu_pos_app.exe'),
         getSystemTempDir: () => sysTempDir,
+        now: () => DateTime(2026, 12, 5),
       );
 
       final items = await service.getStoragePaths();
@@ -33,6 +36,8 @@ void main() {
         'sqlite_db',
         'documents_dir',
         'app_support_dir',
+        'error_logs_dir',
+        'error_log_file',
         'update_cache_dir',
         'update_log_file',
         'system_temp_dir',
@@ -42,6 +47,19 @@ void main() {
       expect(dbItem.exists, isTrue);
       expect(dbItem.isFile, isTrue);
       expect(dbItem.path, p.join(docsDir.path, 'sollu_pos.sqlite'));
+
+      final errorLogsDirItem = items.firstWhere((e) => e.id == 'error_logs_dir');
+      expect(errorLogsDirItem.exists, isTrue);
+      expect(errorLogsDirItem.isFile, isFalse);
+      expect(errorLogsDirItem.path, logsDir.path);
+
+      final errorLogFileItem = items.firstWhere((e) => e.id == 'error_log_file');
+      expect(errorLogFileItem.exists, isTrue);
+      expect(errorLogFileItem.isFile, isTrue);
+      expect(
+        errorLogFileItem.path,
+        p.join(logsDir.path, 'error-2026-12-05.log'),
+      );
 
       final updateLogItem = items.firstWhere((e) => e.id == 'update_log_file');
       expect(updateLogItem.exists, isTrue);

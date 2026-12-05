@@ -49,6 +49,7 @@ class AuthRepository {
   /// Pair device using OTP
   Future<bool> connectDevice(String otp) async {
     try {
+      _deviceInfoService.clearRuntimeCache();
       final deviceUuid = await _deviceInfoService.getOrCreateDeviceUuid();
       final hardwareSignature = await _deviceInfoService
           .getOrCreateHardwareSignature();
@@ -71,6 +72,7 @@ class AuthRepository {
         if (data != null && data['token'] != null) {
           // Save the token & authenticated outlet device identity returned by server
           await _secureStorage.saveToken(data['token'].toString());
+          await _secureStorage.saveLastAuthVerifiedAt(DateTime.now());
           final device = data['device'];
           if (device is Map && device['id'] != null) {
             await _secureStorage.saveOutletDeviceInfo(
@@ -91,9 +93,14 @@ class AuthRepository {
     }
   }
 
-  /// Verify device status on startup without misinterpreting transient network
-  /// errors or server restarts as unpair revocations.
+  /// Verify local hardware binding and server device status on startup without
+  /// misinterpreting transient network errors or server restarts as unpair revocations.
   Future<DeviceAuthCheckResult> verifyStartupAuth() async {
+    final integrity = await _deviceInfoService.verifyLocalDeviceIntegrity();
+    if (integrity != DeviceIntegrityResult.valid) {
+      return DeviceAuthCheckResult.unpaired;
+    }
+
     try {
       final appVersion = await _deviceInfoService.getAppVersion();
       final platformType = _deviceInfoService.getPlatformType();
@@ -106,6 +113,7 @@ class AuthRepository {
         },
       );
       if (response.statusCode == 200) {
+        await _secureStorage.saveLastAuthVerifiedAt(DateTime.now());
         return DeviceAuthCheckResult.valid;
       }
       return DeviceAuthCheckResult.unreachable;
@@ -113,7 +121,11 @@ class AuthRepository {
       final statusCode = e.response?.statusCode;
       final data = e.response?.data;
       final errorCode = data is Map ? data['error_code']?.toString() : null;
-      if (statusCode == 401 || errorCode == 'DEVICE_UNPAIRED') {
+      if (statusCode == 401 ||
+          errorCode == 'DEVICE_UNPAIRED' ||
+          errorCode == 'DEVICE_FINGERPRINT_MISMATCH' ||
+          errorCode == 'DEVICE_TOKEN_INVALID' ||
+          errorCode == 'DEVICE_HEADERS_MISSING') {
         return DeviceAuthCheckResult.unpaired;
       }
       // Network timeout, DNS failure, 5xx, or offline boot: preserve local session & data
@@ -121,6 +133,18 @@ class AuthRepository {
     } catch (_) {
       return DeviceAuthCheckResult.unreachable;
     }
+  }
+
+  /// Lightweight background verification when returning online, skipped if verified recently.
+  Future<DeviceAuthCheckResult> verifyOnlineStatusIfStale({
+    Duration minInterval = const Duration(minutes: 5),
+  }) async {
+    final lastVerified = await _secureStorage.getLastAuthVerifiedAt();
+    if (lastVerified != null &&
+        DateTime.now().toUtc().difference(lastVerified.toUtc()) < minInterval) {
+      return DeviceAuthCheckResult.valid;
+    }
+    return verifyStartupAuth();
   }
 
   /// Check if the device is currently online, connected, and valid

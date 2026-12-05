@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
-import 'package:bcrypt/bcrypt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/utils/pin_security_helper.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
 
@@ -33,9 +34,12 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
   String _inputPin = '';
   String _errorMessage = '';
   bool _isSyncing = false;
+  final PinAttemptLimiter _pinLimiter = PinAttemptLimiter();
+  Timer? _lockoutTimer;
 
   @override
   void dispose() {
+    _lockoutTimer?.cancel();
     _searchController.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -43,17 +47,36 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
 
   bool _hasPin(Employee emp) => emp.pin != null && emp.pin!.trim().isNotEmpty;
 
-  bool _isValidPin(String inputPin, String? storedPin) {
-    if (storedPin == null || storedPin.isEmpty) return false;
-    if (inputPin == storedPin) return true;
-    try {
-      return BCrypt.checkpw(inputPin, storedPin);
-    } catch (_) {
-      return false;
-    }
+  void _startLockoutTicker() {
+    _lockoutTimer?.cancel();
+    _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final remaining = _pinLimiter.remainingLockoutSeconds;
+      if (remaining <= 0) {
+        timer.cancel();
+        setState(() {
+          _errorMessage = '';
+        });
+      } else {
+        setState(() {
+          _errorMessage =
+              'Terlalu banyak percobaan PIN gagal. Coba lagi dalam $remaining detik.';
+        });
+      }
+    });
   }
 
   void _onDigitPressed(String digit) {
+    if (_pinLimiter.isLocked) {
+      setState(() {
+        _errorMessage =
+            'Terlalu banyak percobaan PIN gagal. Coba lagi dalam ${_pinLimiter.remainingLockoutSeconds} detik.';
+      });
+      return;
+    }
     if (_inputPin.length < 6) {
       setState(() {
         _inputPin += digit;
@@ -82,8 +105,19 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
   }
 
   void _verifyPin(String inputPin) {
+    if (_pinLimiter.isLocked) {
+      setState(() {
+        _errorMessage =
+            'Terlalu banyak percobaan PIN gagal. Coba lagi dalam ${_pinLimiter.remainingLockoutSeconds} detik.';
+        _inputPin = '';
+      });
+      return;
+    }
+
     final storedPin = _selectedEmployee?.pin;
-    if (_selectedEmployee != null && _isValidPin(inputPin, storedPin)) {
+    if (_selectedEmployee != null &&
+        PinSecurityHelper.verifyPin(inputPin, storedPin)) {
+      _pinLimiter.reset();
       // PIN Valid
       List<String> perms = [];
       if (_selectedEmployee!.permissions != null) {
@@ -109,8 +143,14 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
       Navigator.of(context).pop();
     } else {
       // PIN Salah
+      final locked = _pinLimiter.recordFailure();
+      if (locked) {
+        _startLockoutTicker();
+      }
       setState(() {
-        _errorMessage = 'PIN tidak valid!';
+        _errorMessage = locked
+            ? 'Terlalu banyak percobaan PIN gagal. Coba lagi dalam ${_pinLimiter.remainingLockoutSeconds} detik.'
+            : 'PIN tidak valid!';
         _inputPin = '';
       });
     }

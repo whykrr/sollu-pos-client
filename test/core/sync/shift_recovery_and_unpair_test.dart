@@ -524,6 +524,7 @@ void main() {
       () async {
         await secureStorage.saveToken('token-abc');
         await secureStorage.saveDeviceUuid('dev-uuid-1');
+        await DeviceInfoService(secureStorage).getOrCreateHardwareSignature();
         await shiftRepo.openShift(
           outletId: 'outlet-1',
           userId: 'cashier-1',

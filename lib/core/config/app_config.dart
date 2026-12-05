@@ -117,6 +117,20 @@ class AppConfig {
   /// Cek apakah berjalan di environment production
   static bool get isProduction => appEnv.toLowerCase() == 'production';
 
+  /// Mengizinkan HTTP cleartext di build release (hanya untuk on-premise LAN)
+  static bool get allowInsecureHttp {
+    if (dotenv.isInitialized) {
+      final envVal = dotenv.env['ALLOW_INSECURE_HTTP'];
+      if (envVal != null) {
+        return envVal.toLowerCase() == 'true';
+      }
+    }
+    return const bool.fromEnvironment(
+      'ALLOW_INSECURE_HTTP',
+      defaultValue: false,
+    );
+  }
+
   /// Reverb WebSocket Configuration
   static String get reverbHost =>
       dotenv.env['REVERB_HOST'] ??

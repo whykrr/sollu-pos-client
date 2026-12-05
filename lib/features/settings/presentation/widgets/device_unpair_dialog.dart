@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:bcrypt/bcrypt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/utils/pin_security_helper.dart';
 import 'package:sollu_pos_client/features/auth/data/auth_repository.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart'
     as auth_pres;
@@ -32,18 +32,17 @@ class DeviceUnpairDialog extends ConsumerStatefulWidget {
 class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
   bool _isLoading = false;
   String? _errorMessage;
-
-  bool _isValidPin(String inputPin, String? storedPin) {
-    if (storedPin == null || storedPin.isEmpty) return false;
-    if (inputPin == storedPin) return true;
-    try {
-      return BCrypt.checkpw(inputPin, storedPin);
-    } catch (_) {
-      return false;
-    }
-  }
+  final PinAttemptLimiter _pinLimiter = PinAttemptLimiter();
 
   Future<void> _handleUnpair(String pin) async {
+    if (_pinLimiter.isLocked) {
+      setState(() {
+        _errorMessage =
+            'Terlalu banyak percobaan PIN gagal. Coba lagi dalam ${_pinLimiter.remainingLockoutSeconds} detik.';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -72,9 +71,16 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
             ..where((tbl) => tbl.id.equals(activeUserId)))
           .getSingleOrNull();
 
-      if (currentEmp == null || !_isValidPin(pin, currentEmp.pin)) {
+      if (currentEmp == null || !PinSecurityHelper.verifyPin(pin, currentEmp.pin)) {
+        final locked = _pinLimiter.recordFailure();
+        if (locked) {
+          throw Exception(
+            'Terlalu banyak percobaan PIN gagal. Coba lagi dalam ${_pinLimiter.remainingLockoutSeconds} detik.',
+          );
+        }
         throw Exception('PIN yang Anda masukkan salah.');
       }
+      _pinLimiter.reset();
 
       // 2. Pastikan tidak ada shift kasir terbuka di perangkat ini
       final activeShift =

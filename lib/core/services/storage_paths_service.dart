@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sollu_pos_client/core/services/local_error_log_service.dart';
 
 class StoragePathItem {
   final String id;
@@ -40,6 +41,7 @@ class StoragePathsService {
   final Future<Directory> Function() _getTempDir;
   final String Function() _getExecutablePath;
   final Directory Function() _getSystemTempDir;
+  final DateTime Function() _now;
 
   StoragePathsService({
     Future<Directory> Function()? getDocumentsDir,
@@ -47,12 +49,14 @@ class StoragePathsService {
     Future<Directory> Function()? getTempDir,
     String Function()? getExecutablePath,
     Directory Function()? getSystemTempDir,
+    DateTime Function()? now,
   }) : _getDocumentsDir = getDocumentsDir ?? getApplicationDocumentsDirectory,
        _getSupportDir = getSupportDir ?? getApplicationSupportDirectory,
        _getTempDir = getTempDir ?? getTemporaryDirectory,
        _getExecutablePath =
            getExecutablePath ?? (() => Platform.resolvedExecutable),
-       _getSystemTempDir = getSystemTempDir ?? (() => Directory.systemTemp);
+       _getSystemTempDir = getSystemTempDir ?? (() => Directory.systemTemp),
+       _now = now ?? DateTime.now;
 
   Future<List<StoragePathItem>> getStoragePaths() async {
     if (kIsWeb) return const [];
@@ -64,6 +68,11 @@ class StoragePathsService {
     final exeDir = File(_getExecutablePath()).parent;
 
     final dbPath = p.join(docsDir.path, 'sollu_pos.sqlite');
+    final errorLogsDirPath = p.join(supportDir.path, 'logs');
+    final todayErrorLogPath = p.join(
+      errorLogsDirPath,
+      LocalErrorLogService.fileNameForDate(_now()),
+    );
     final updateDirPath = p.join(systemTemp.path, 'sollu_pos_update');
     final updateLogPath = p.join(updateDirPath, 'apply_update.log');
 
@@ -99,6 +108,23 @@ class StoragePathsService {
         path: supportDir.path,
         isFile: false,
         exists: await supportDir.exists(),
+      ),
+      StoragePathItem(
+        id: 'error_logs_dir',
+        label: 'Folder Log Error Lokal',
+        description:
+            'Direktori catatan error aplikasi harian (retensi 14 hari)',
+        path: errorLogsDirPath,
+        isFile: false,
+        exists: await Directory(errorLogsDirPath).exists(),
+      ),
+      StoragePathItem(
+        id: 'error_log_file',
+        label: 'File Log Error Hari Ini',
+        description: 'Catatan error produksi lokal untuk tanggal hari ini',
+        path: todayErrorLogPath,
+        isFile: true,
+        exists: await File(todayErrorLogPath).exists(),
       ),
       StoragePathItem(
         id: 'update_cache_dir',

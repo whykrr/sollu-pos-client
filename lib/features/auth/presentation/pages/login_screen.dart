@@ -16,6 +16,25 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   String _otpCode = '';
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final revokedMsg = ref
+          .read(authNotifierProvider.notifier)
+          .consumeSessionRevokedMessage();
+      if (revokedMsg != null && revokedMsg.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(revokedMsg),
+            backgroundColor: SolluColors.danger,
+          ),
+        );
+      }
+    });
+  }
+
   void _verifyOtp(String otp) {
     setState(() {
       _otpCode = otp;

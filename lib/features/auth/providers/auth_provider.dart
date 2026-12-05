@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/providers/connectivity_provider.dart';
 import '../../../core/providers/preferences_provider.dart';
 import '../../../core/services/device_info_service.dart';
 import '../../../core/services/secure_storage_service.dart';
@@ -30,7 +31,16 @@ final deviceInfoServiceProvider = Provider<DeviceInfoService>((ref) {
 
 final dioClientProvider = Provider<DioClient>((ref) {
   final storage = ref.watch(secureStorageProvider);
-  return DioClient(storage);
+  final deviceInfoService = ref.watch(deviceInfoServiceProvider);
+  return DioClient(
+    storage,
+    deviceInfoService: deviceInfoService,
+    onUnauthorized: (message, errorCode) async {
+      await ref
+          .read(authNotifierProvider.notifier)
+          .handleSessionRevoked(message: message, errorCode: errorCode);
+    },
+  );
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -55,11 +65,28 @@ enum AuthState { initial, loading, authenticated, unauthenticated, error }
 
 class AuthNotifier extends Notifier<AuthState> {
   String? errorMessage;
+  String? sessionRevokedMessage;
 
   @override
   AuthState build() {
+    ref.listen<bool>(connectivityProvider, (previous, next) {
+      if (previous == false &&
+          next == true &&
+          state == AuthState.authenticated) {
+        unawaited(_verifyOnReconnect());
+      }
+    });
     _checkInitialAuth();
     return AuthState.initial;
+  }
+
+  Future<void> _verifyOnReconnect() async {
+    final result = await ref
+        .read(authRepositoryProvider)
+        .verifyOnlineStatusIfStale();
+    if (result == DeviceAuthCheckResult.unpaired) {
+      await handleSessionRevoked();
+    }
   }
 
   Future<void> _checkInitialAuth() async {
@@ -70,10 +97,12 @@ class AuthNotifier extends Notifier<AuthState> {
       final repo = ref.read(authRepositoryProvider);
       final token = await storage.getToken();
       if (token != null && token.isNotEmpty) {
-        // Verify device status safely: offline / unreachable server keeps local session & data
+        // Verify local hardware integrity + server device status safely:
+        // offline / unreachable server keeps local session & data
         final status = await repo.verifyStartupAuth();
         if (status == DeviceAuthCheckResult.unpaired) {
           await repo.disconnect(clearDatabase: false);
+          ref.read(activeEmployeeProvider.notifier).logout();
           state = AuthState.unauthenticated;
         } else {
           state = AuthState.authenticated;
@@ -82,6 +111,35 @@ class AuthNotifier extends Notifier<AuthState> {
         state = AuthState.unauthenticated;
       }
     });
+  }
+
+  /// Centralized revocation handler called by AuthInterceptor on any 401.
+  /// Preserves local SQLite database so offline shifts/outbox survive re-pair.
+  Future<void> handleSessionRevoked({
+    String? message,
+    String? errorCode,
+  }) async {
+    if (state == AuthState.unauthenticated) return;
+
+    final repo = ref.read(authRepositoryProvider);
+    await repo.disconnect(clearDatabase: false);
+
+    try {
+      ref.read(syncEngineProvider).pauseOnAuthRevoked();
+    } catch (_) {}
+
+    ref.read(activeEmployeeProvider.notifier).logout();
+
+    sessionRevokedMessage =
+        message ??
+        'Perangkat ini telah diputus atau sesi autentikasi tidak valid.';
+    state = AuthState.unauthenticated;
+  }
+
+  String? consumeSessionRevokedMessage() {
+    final msg = sessionRevokedMessage;
+    sessionRevokedMessage = null;
+    return msg;
   }
 
   Future<void> connectDevice(String otp) async {

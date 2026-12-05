@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:bcrypt/bcrypt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/utils/pin_security_helper.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
 
 class SupervisorChallengeDialog extends ConsumerStatefulWidget {
@@ -151,17 +151,7 @@ class _SupervisorChallengeDialogState
 
     try {
       final storedPin = _selectedSupervisor!.pin;
-      bool isMatch = false;
-
-      if (storedPin != null && storedPin.isNotEmpty) {
-        if (_inputPin == storedPin) {
-          isMatch = true;
-        } else {
-          try {
-            isMatch = BCrypt.checkpw(_inputPin, storedPin);
-          } catch (_) {}
-        }
-      }
+      final isMatch = PinSecurityHelper.verifyPin(_inputPin, storedPin);
 
       if (isMatch && mounted) {
         Navigator.of(context).pop({

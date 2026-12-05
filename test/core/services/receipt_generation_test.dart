@@ -235,6 +235,13 @@ void main() {
     // Memastikan Font A (ESC M 0) dan logo raster GS v 0 dipancarkan
     expect(_containsSequence(bytes, [0x1B, 0x4D, 0x00]), isTrue);
     expect(_containsSequence(bytes, [0x1D, 0x76, 0x30, 0x00]), isTrue);
+    // Memastikan jeda 1 baris (ESC d 1) dipancarkan setelah logo sebelum nama toko
+    final logoIndex = latin1.decode(bytes, allowInvalid: true).indexOf('\x1Dv0\x00');
+    final feedAfterLogoIndex = latin1.decode(bytes, allowInvalid: true).indexOf('\x1Bd\x01');
+    final storeNameIndex = text.indexOf('SM Central');
+    expect(logoIndex, isNot(-1));
+    expect(feedAfterLogoIndex, greaterThan(logoIndex));
+    expect(feedAfterLogoIndex, lessThan(storeNameIndex));
     // Memastikan default feedLines (3) dipancarkan di akhir (ESC d 3)
     expect(_containsSequence(bytes, [0x1B, 0x64, 0x03]), isTrue);
   });
@@ -276,6 +283,7 @@ void main() {
     final smIndex = text.indexOf('SM Central');
     expect(smIndex, isNot(-1));
     expect(smIndex, lessThan(50));
+    expect(_containsSequence(bytes.sublist(0, smIndex), [0x1B, 0x64, 0x01]), isFalse);
 
     // Verifikasi baris kolom terformat presisi 32 karakter (Font A 58mm)
     final lines = text.split('\n');
@@ -515,13 +523,24 @@ void main() {
       allowInvalid: true,
     );
 
-    for (final output in [testText, txText, shiftText, slipText]) {
+    for (final output in [testText, txText]) {
       expect(output, contains('Kopi Nusantara - Cabang Malang'));
       expect(output, isNot(contains('Fallback Lama')));
       expect(output, contains('Jl. Soekarno Hatta No. 12'));
       expect(output, contains('Telp: 08123456789'));
       expect(output, contains('Email: malang@kopinusantara.id'));
     }
+
+    // Laporan Tutup Shift dan Slip Kas tidak mencetak header toko
+    for (final output in [shiftText, slipText]) {
+      expect(output, isNot(contains('Kopi Nusantara - Cabang Malang')));
+      expect(output, isNot(contains('Fallback Lama')));
+      expect(output, isNot(contains('Jl. Soekarno Hatta No. 12')));
+      expect(output, isNot(contains('Telp: 08123456789')));
+      expect(output, isNot(contains('Email: malang@kopinusantara.id')));
+    }
+    expect(shiftText, contains('LAPORAN TUTUP SHIFT'));
+    expect(slipText, contains('BUKTI KAS MASUK'));
 
     // Shift Report wajib memisahkan Kas Masuk, Kas Keluar, dan daftar rincian log per item
     expect(shiftText, contains('Kas Masuk'));

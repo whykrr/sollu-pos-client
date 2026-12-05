@@ -6,17 +6,27 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sollu_pos_client/core/config/app_config.dart';
 import 'package:sollu_pos_client/core/network/api_endpoints.dart';
 import 'package:sollu_pos_client/core/network/dio_client.dart';
+import 'package:sollu_pos_client/core/services/local_error_log_service.dart';
 import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 
 class ErrorLoggingService {
   final DioClient _dioClient;
   final SecureStorageService? _secureStorage;
+  final LocalErrorLogService _localLogger;
 
-  ErrorLoggingService(this._dioClient, {SecureStorageService? storage})
-    : _secureStorage = storage;
+  ErrorLoggingService(
+    this._dioClient, {
+    SecureStorageService? storage,
+    LocalErrorLogService? localLogger,
+  }) : _secureStorage = storage,
+       _localLogger = localLogger ?? LocalErrorLogService();
 
-  /// Mengirim log error ke backend `/v1/pos/logs/error` (diteruskan ke Discord pada production).
-  /// Mengembalikan `true` jika berhasil terkirim (`2xx`), atau `false` jika dilewati/gagal.
+  /// Membersihkan file log error lokal yang melewati masa retensi.
+  Future<int> cleanupOldLocalLogs() => _localLogger.cleanupOldLogs();
+
+  /// Mencatat log error ke file lokal dan mengirimnya ke backend `/v1/pos/logs/error`
+  /// (diteruskan ke Discord pada production).
+  /// Mengembalikan `true` jika berhasil terkirim ke backend (`2xx`), atau `false` jika dilewati/gagal.
   Future<bool> logError(
     dynamic exception,
     StackTrace? stackTrace, {
@@ -25,7 +35,7 @@ class ErrorLoggingService {
   }) async {
     final isRelease = releaseModeOverride ?? kReleaseMode;
 
-    // Only forward logs to Discord if running in release mode
+    // Only forward/persist production logs when running in release mode
     if (!isRelease) {
       debugPrint(
         'ErrorLoggingService: Not in release mode, ignoring error log.',
@@ -35,6 +45,31 @@ class ErrorLoggingService {
         debugPrint('StackTrace: $stackTrace');
       }
       return false;
+    }
+
+    String appVersionString =
+        '${AppConfig.appVersion} (${AppConfig.buildNumber})';
+    try {
+      final packageInfo = await PackageInfo.fromPlatform();
+      if (packageInfo.version.isNotEmpty) {
+        appVersionString =
+            '${packageInfo.version} (${packageInfo.buildNumber})';
+      }
+    } catch (_) {}
+
+    final deviceData = await _collectDeviceData();
+
+    // Tulis ke log lokal terlebih dahulu agar tetap tercatat saat offline / belum pairing
+    try {
+      await _localLogger.writeError(
+        exception: exception ?? 'Unknown error',
+        stackTrace: stackTrace,
+        appVersion: appVersionString,
+        deviceInfo: deviceData,
+        extraContext: extraContext,
+      );
+    } catch (e) {
+      debugPrint('Failed to write local error log: $e');
     }
 
     try {
@@ -48,17 +83,6 @@ class ErrorLoggingService {
         }
       }
 
-      String appVersionString =
-          '${AppConfig.appVersion} (${AppConfig.buildNumber})';
-      try {
-        final packageInfo = await PackageInfo.fromPlatform();
-        if (packageInfo.version.isNotEmpty) {
-          appVersionString =
-              '${packageInfo.version} (${packageInfo.buildNumber})';
-        }
-      } catch (_) {}
-
-      final deviceData = await _collectDeviceData();
       if (extraContext != null && extraContext.isNotEmpty) {
         deviceData.addAll(extraContext);
       }

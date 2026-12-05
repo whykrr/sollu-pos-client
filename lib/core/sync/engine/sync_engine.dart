@@ -71,6 +71,15 @@ class SyncEngine {
     _emit(_state.copyWith(isReverbConnected: connected));
   }
 
+  /// Stops background heartbeat without clearing local outbox/sync state
+  /// (used when device auth token is revoked so offline data survives).
+  void pauseOnAuthRevoked() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _pendingReplay = false;
+    _emit(_state.copyWith(isReverbConnected: false));
+  }
+
   /// Schedules a lightweight push-only cycle (e.g., immediately after checkout, void, or shift).
   /// Push response already carries authoritative `updated_inventory_balances`, avoiding extra pull load.
   Future<SyncRunResult> schedulePush({

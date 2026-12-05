@@ -5,16 +5,19 @@ class SecureStorageService {
   final FlutterSecureStorage _storage;
   bool _isStorageReady = false;
 
-  SecureStorageService()
-    : _storage = const FlutterSecureStorage(
-        mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-      );
+  SecureStorageService({FlutterSecureStorage? storage})
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+          );
 
   static const String _keyToken = 'auth_token';
   static const String _keyDeviceUuid = 'device_uuid';
   static const String _keyHardwareSignature = 'hardware_signature';
   static const String _keyOutletDeviceId = 'outlet_device_id';
   static const String _keyOutletDeviceName = 'outlet_device_name';
+  static const String _keyLastAuthVerifiedAt = 'last_auth_verified_at';
 
   // Ensure storage is accessible, handle incompatible model configurations
   Future<void> _ensureReady() async {
@@ -27,10 +30,8 @@ class SecureStorageService {
         await _storage.deleteAll();
       }
       _isStorageReady = true;
-    } catch (e) {
-      try {
-        await _storage.deleteAll();
-      } catch (_) {}
+    } catch (_) {
+      // Do not wipe stored credentials on transient platform/storage errors.
       _isStorageReady = true;
     }
   }
@@ -93,6 +94,22 @@ class SecureStorageService {
   Future<String?> getOutletDeviceName() async {
     await _ensureReady();
     return await _storage.read(key: _keyOutletDeviceName);
+  }
+
+  // Last successful server auth verification timestamp
+  Future<void> saveLastAuthVerifiedAt(DateTime timestamp) async {
+    await _ensureReady();
+    await _storage.write(
+      key: _keyLastAuthVerifiedAt,
+      value: timestamp.toUtc().toIso8601String(),
+    );
+  }
+
+  Future<DateTime?> getLastAuthVerifiedAt() async {
+    await _ensureReady();
+    final raw = await _storage.read(key: _keyLastAuthVerifiedAt);
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw);
   }
 
   // Clear all

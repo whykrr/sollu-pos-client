@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,6 +47,12 @@ void main() async {
     container.read(errorLoggingServiceProvider).logError(error, stack);
     return true;
   };
+
+  if (kReleaseMode) {
+    unawaited(
+      container.read(errorLoggingServiceProvider).cleanupOldLocalLogs(),
+    );
+  }
 
   // Cek pembaruan Windows di background tanpa memblokir startup
   if (Platform.isWindows) {

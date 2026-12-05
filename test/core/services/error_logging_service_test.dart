@@ -1,11 +1,14 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/services/error_logging_service.dart';
+import 'package:sollu_pos_client/core/services/local_error_log_service.dart';
 import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 
 class _FakeSecureStorage extends Fake implements SecureStorageService {
@@ -130,5 +133,68 @@ void main() {
     );
 
     expect(ok, isFalse);
+  });
+
+  test('ErrorLoggingService writes local log in release mode even when unpaired or offline', () async {
+    final tempDir = await Directory.systemTemp.createTemp('sollu_err_svc_');
+    try {
+      final storage = _FakeSecureStorage(token: null);
+      final dioClient = DioClient(storage);
+      final localLogger = LocalErrorLogService(
+        getSupportDir: () async => tempDir,
+        now: () => DateTime(2026, 12, 5, 16, 0),
+      );
+
+      final service = ErrorLoggingService(
+        dioClient,
+        storage: storage,
+        localLogger: localLogger,
+      );
+      final ok = await service.logError(
+        'Offline crash',
+        StackTrace.fromString('#0 main (main.dart:10)'),
+        extraContext: {'screen': 'pos'},
+        releaseModeOverride: true,
+      );
+
+      expect(ok, isFalse);
+      final logFile = File(p.join(tempDir.path, 'logs', 'error-2026-12-05.log'));
+      expect(await logFile.exists(), isTrue);
+      final content = await logFile.readAsString();
+      expect(content, contains('Offline crash'));
+      expect(content, contains('#0 main (main.dart:10)'));
+      expect(content, contains('"screen":"pos"'));
+    } finally {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  test('ErrorLoggingService does not write local log when not in release mode', () async {
+    final tempDir = await Directory.systemTemp.createTemp('sollu_err_dbg_');
+    try {
+      final storage = _FakeSecureStorage(token: 'valid-token');
+      final dioClient = DioClient(storage);
+      final localLogger = LocalErrorLogService(
+        getSupportDir: () async => tempDir,
+        now: () => DateTime(2026, 12, 5, 16, 0),
+      );
+
+      final service = ErrorLoggingService(
+        dioClient,
+        storage: storage,
+        localLogger: localLogger,
+      );
+      final ok = await service.logError(
+        'Debug error',
+        null,
+        releaseModeOverride: false,
+      );
+
+      expect(ok, isFalse);
+      final logFile = File(p.join(tempDir.path, 'logs', 'error-2026-12-05.log'));
+      expect(await logFile.exists(), isFalse);
+    } finally {
+      await tempDir.delete(recursive: true);
+    }
   });
 }

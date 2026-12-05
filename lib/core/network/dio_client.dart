@@ -1,14 +1,20 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
-import 'auth_interceptor.dart';
+import '../services/device_info_service.dart';
 import '../services/secure_storage_service.dart';
+import 'auth_interceptor.dart';
 
 class DioClient {
   late final Dio dio;
 
   static String get baseUrl => AppConfig.apiBaseUrl;
 
-  DioClient(SecureStorageService secureStorage) {
+  DioClient(
+    SecureStorageService secureStorage, {
+    DeviceInfoService? deviceInfoService,
+    UnauthorizedCallback? onUnauthorized,
+  }) {
     dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiBaseUrl,
@@ -21,20 +27,105 @@ class DioClient {
       ),
     );
 
-    dio.interceptors.add(AuthInterceptor(secureStorage));
-
-    // Add logging interceptor if enabled in configuration
-    if (AppConfig.enableLogging) {
+    if (kReleaseMode && !AppConfig.allowInsecureHttp) {
       dio.interceptors.add(
-        LogInterceptor(
-          request: true,
-          requestHeader: true,
-          requestBody: true,
-          responseHeader: true,
-          responseBody: true,
-          error: true,
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.uri.scheme.toLowerCase() == 'http') {
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.badCertificate,
+                  error:
+                      'Insecure HTTP requests are blocked in release builds. Use HTTPS.',
+                ),
+              );
+              return;
+            }
+            handler.next(options);
+          },
         ),
       );
     }
+
+    dio.interceptors.add(
+      AuthInterceptor(
+        secureStorage,
+        deviceInfoService: deviceInfoService,
+        onUnauthorized: onUnauthorized,
+      ),
+    );
+
+    // Add redacted logging interceptor only in non-release builds
+    if (!kReleaseMode && AppConfig.enableLogging) {
+      dio.interceptors.add(_RedactingLogInterceptor());
+    }
+  }
+}
+
+class _RedactingLogInterceptor extends Interceptor {
+  static const _sensitiveHeaders = {
+    'authorization',
+    'x-hardware-signature',
+    'cookie',
+    'set-cookie',
+  };
+
+  static const _sensitiveBodyKeys = {
+    'otp',
+    'pin',
+    'current_pin',
+    'pin_confirmation',
+    'password',
+    'token',
+    'hardware_fingerprint',
+  };
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final redactedHeaders = <String, dynamic>{};
+    options.headers.forEach((key, value) {
+      redactedHeaders[key] = _sensitiveHeaders.contains(key.toLowerCase())
+          ? '[REDACTED]'
+          : value;
+    });
+    debugPrint('[DIO REQ] ${options.method} ${options.uri}');
+    debugPrint('[DIO HDR] $redactedHeaders');
+    if (options.data != null) {
+      debugPrint('[DIO BODY] ${_redactData(options.data)}');
+    }
+    handler.next(options);
+  }
+
+  @override
+  void onResponse(Response response, ResponseInterceptorHandler handler) {
+    debugPrint(
+      '[DIO RES] ${response.statusCode} ${response.requestOptions.method} ${response.requestOptions.uri}',
+    );
+    handler.next(response);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    debugPrint(
+      '[DIO ERR] ${err.response?.statusCode} ${err.requestOptions.method} ${err.requestOptions.uri}: ${err.message}',
+    );
+    handler.next(err);
+  }
+
+  dynamic _redactData(dynamic data) {
+    if (data is Map) {
+      return data.map((key, value) {
+        final k = key.toString().toLowerCase();
+        if (_sensitiveBodyKeys.contains(k)) {
+          return MapEntry(key, '[REDACTED]');
+        }
+        return MapEntry(key, _redactData(value));
+      });
+    }
+    if (data is List) {
+      return data.map(_redactData).toList();
+    }
+    return data;
   }
 }
