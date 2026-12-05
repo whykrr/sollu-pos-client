@@ -77,6 +77,7 @@ final Provider<SyncEngine> syncEngineProvider = Provider<SyncEngine>((ref) {
         ref.invalidate(outletProfileProvider);
         ref.invalidate(outletSettingsProvider);
         ref.invalidate(posItemsProvider);
+        ref.invalidate(productsManagementItemsProvider);
         ref.invalidate(posCategoriesProvider);
         ref.invalidate(activePaymentMethodsProvider);
         ref.invalidate(unsyncedTransactionsCountProvider);

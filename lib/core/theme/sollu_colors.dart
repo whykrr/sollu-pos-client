@@ -18,6 +18,13 @@ class SolluColors {
   // Backgrounds - Stronger contrast against surface white
   static const Color background = Color(0xFFF1F5F9); // Slate 100
   static const Color surface = Color(0xFFFFFFFF);
+  static const Color surfaceMuted = Color(0xFFF8FAFC); // Slate 50
+
+  // Borders & Active Tints (sollu-app Slate parity)
+  static const Color border = Color(0xFFE2E8F0); // Slate 200
+  static const Color borderHover = Color(0xFFCBD5E1); // Slate 300
+  static const Color primaryTint = Color(0xFFEFF6FF); // Blue 50
+  static const Color primaryBorder = Color(0xFF93C5FD); // Blue 300
 
   // Neutrals and Text - WCAG compliant
   static const Color neutral = Color(0xFFCBD5E1);

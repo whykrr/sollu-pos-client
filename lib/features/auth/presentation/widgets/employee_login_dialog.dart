@@ -227,7 +227,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
         return KeyEventResult.ignored;
       },
       child: Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Container(
@@ -267,6 +267,12 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
                 ),
               ),
               TextButton.icon(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 onPressed: _isSyncing
                     ? null
                     : () async {
@@ -277,7 +283,11 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
                         } catch (e) {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(e.toString())),
+                              const SnackBar(
+                                content: Text(
+                                  'Gagal memuat daftar karyawan. Periksa koneksi internet.',
+                                ),
+                              ),
                             );
                           }
                         } finally {
@@ -290,8 +300,8 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.sync, size: 18),
-                label: const Text('Load Karyawan'),
+                    : const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Segarkan'),
               ),
             ],
           ),
@@ -311,7 +321,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
             decoration: InputDecoration(
               hintText: 'Cari nama atau jabatan karyawan...',
               prefixIcon: const Icon(Icons.search),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
             ),
           ),
@@ -326,7 +336,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
                       child: Text(
                         _searchQuery.isNotEmpty
                             ? 'Tidak ada karyawan cocok dengan "$_searchQuery"'
-                            : 'Tidak ada data karyawan. Klik Load Karyawan.',
+                            : 'Belum ada data karyawan. Ketuk Segarkan untuk memuat ulang.',
                         style: const TextStyle(color: SolluColors.textMuted),
                       ),
                     )
@@ -450,6 +460,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
             IconButton(
               icon: const Icon(Icons.arrow_back),
               tooltip: 'Kembali (Esc)',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () {
                 setState(() {
                   _selectedEmployee = null;
@@ -600,15 +611,15 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
     return Expanded(
       child: Material(
         color: SolluColors.background,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => _onDigitPressed(digit),
           child: Container(
             height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: SolluColors.neutral, width: 1.2),
             ),
             child: Text(
@@ -633,15 +644,15 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
     return Expanded(
       child: Material(
         color: SolluColors.background,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           onTap: onPressed,
           child: Container(
             height: 56,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: SolluColors.neutral, width: 1.2),
             ),
             child: Icon(icon, color: SolluColors.neutralDark, size: 22),

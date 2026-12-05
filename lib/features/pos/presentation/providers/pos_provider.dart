@@ -19,6 +19,18 @@ final posItemsProvider = StreamProvider<List<PosItem>>((ref) {
   }
 });
 
+/// Stream manajemen Data Produk (memuat item aktif & nonaktif, terpisah dari mode kasir).
+final productsManagementItemsProvider = StreamProvider<List<PosItem>>((ref) {
+  final repository = ref.watch(posRepositoryProvider);
+  final groupingMode = ref.watch(productsGroupingModeProvider);
+
+  if (groupingMode == 'product') {
+    return repository.watchProductModeItems();
+  } else {
+    return repository.watchAllVariantItems();
+  }
+});
+
 class PosSearchQueryNotifier extends Notifier<String> {
   @override
   String build() => '';

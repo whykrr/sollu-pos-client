@@ -46,6 +46,84 @@ class PosItem {
   bool get isService => productType == 'service';
 }
 
+class PosProductVariantSummary {
+  final String id;
+  final String name;
+  final String? variantCombination;
+  final String? sku;
+  final String? barcode;
+  final double price;
+  final double stock;
+  final double reservedDelta;
+  final String unit;
+  final bool trackInventory;
+  final bool isActive;
+
+  const PosProductVariantSummary({
+    required this.id,
+    required this.name,
+    this.variantCombination,
+    this.sku,
+    this.barcode,
+    required this.price,
+    required this.stock,
+    this.reservedDelta = 0.0,
+    required this.unit,
+    required this.trackInventory,
+    required this.isActive,
+  });
+}
+
+class PosProductModifierOptionSummary {
+  final String id;
+  final String name;
+  final double price;
+
+  const PosProductModifierOptionSummary({
+    required this.id,
+    required this.name,
+    required this.price,
+  });
+}
+
+class PosProductModifierGroupSummary {
+  final String id;
+  final String name;
+  final String? type;
+  final int minSelected;
+  final int maxSelected;
+  final List<PosProductModifierOptionSummary> options;
+
+  const PosProductModifierGroupSummary({
+    required this.id,
+    required this.name,
+    this.type,
+    required this.minSelected,
+    required this.maxSelected,
+    required this.options,
+  });
+}
+
+class PosProductDetail {
+  final PosItem item;
+  final String? categoryName;
+  final String parentProductName;
+  final bool parentProductAvailable;
+  final double reservedDelta;
+  final List<PosProductVariantSummary> variants;
+  final List<PosProductModifierGroupSummary> modifierGroups;
+
+  const PosProductDetail({
+    required this.item,
+    required this.categoryName,
+    required this.parentProductName,
+    required this.parentProductAvailable,
+    required this.reservedDelta,
+    required this.variants,
+    required this.modifierGroups,
+  });
+}
+
 class PosRepository {
   final AppDatabase _database;
 
@@ -54,54 +132,106 @@ class PosRepository {
   /// Mengambil kueri katalog produk kasir POS.
   /// Secara ketat memfilter: p.is_available = 1 AND pi.is_active = 1.
   Selectable<PosItem> getCatalogProducts([String? outletId]) {
+    return _selectVariantItems(onlyActive: true);
+  }
+
+  /// Mengambil seluruh item varian/SKU (termasuk yang nonaktif) untuk manajemen Data Produk.
+  Stream<List<PosItem>> watchAllVariantItems() {
+    return _selectVariantItems(onlyActive: false).watch();
+  }
+
+  Selectable<PosItem> _selectVariantItems({required bool onlyActive}) {
+    final whereClause =
+        onlyActive ? 'WHERE p.is_available = 1 AND pi.is_active = 1' : '';
     return _database
         .customSelect(
           '''
-      SELECT 
-        pi.id as id,
-        pi.product_id as product_id,
-        pi.name as name,
-        pi.variant_combination as variant_combination,
-        pi.sku as sku,
-        pi.barcode as barcode,
-        pi.track_inventory as track_inventory,
-        pi.is_active as item_is_active,
+      SELECT
+        base.id as id,
+        base.product_id as product_id,
+        base.name as name,
+        base.variant_combination as variant_combination,
+        base.sku as sku,
+        base.barcode as barcode,
+        base.track_inventory as track_inventory,
+        base.item_is_active as item_is_active,
         COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
-        COALESCE(pi.unit, p.unit, 'Pcs') as unit,
-        p.category_id as category_id,
-        COALESCE(p.product_type, 'basic') as product_type,
-        p.is_available as product_is_available,
-        p.has_variants as product_has_variants,
-        p.has_modifiers as product_has_modifiers,
-        p.has_recipe as product_has_recipe,
-        COALESCE(vg.cnt, 0) as variant_count,
-        COALESCE(pmg.cnt, 0) as modifier_count,
+        base.unit as unit,
+        base.category_id as category_id,
+        base.product_type as product_type,
+        base.product_is_available as product_is_available,
+        base.product_has_variants as product_has_variants,
+        base.product_has_modifiers as product_has_modifiers,
+        base.product_has_recipe as product_has_recipe,
+        base.product_name as product_name,
+        base.product_barcode as product_barcode,
+        base.product_sku as product_sku,
+        base.variant_count as variant_count,
+        base.modifier_count as modifier_count,
         COALESCE(
-          pp_item.amount,
-          pp_inv.amount,
-          pp_prod.amount,
-          p.price,
+          (SELECT amount FROM product_prices WHERE product_item_id = base.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE inventory_item_id = i.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id AND product_item_id IS NULL AND inventory_item_id IS NULL LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id LIMIT 1),
+          base.product_price,
           0.0
         ) as item_price,
         i.id as inventory_id
-      FROM product_items pi
-      INNER JOIN products p ON pi.product_id = p.id
-      LEFT JOIN inventories i ON i.product_item_id = pi.id OR (i.product_id = p.id AND pi.variant_combination IS NULL)
-      LEFT JOIN (
-        SELECT product_id, COUNT(id) as cnt 
-        FROM variant_groups 
-        GROUP BY product_id
-      ) vg ON vg.product_id = p.id
-      LEFT JOIN (
-        SELECT product_id, COUNT(modifier_group_id) as cnt 
-        FROM product_modifier_groups 
-        GROUP BY product_id
-      ) pmg ON pmg.product_id = p.id
-      LEFT JOIN product_prices pp_item ON pp_item.product_item_id = pi.id
-      LEFT JOIN product_prices pp_inv ON pp_inv.inventory_item_id = i.id
-      LEFT JOIN product_prices pp_prod ON pp_prod.product_id = p.id AND pp_prod.product_item_id IS NULL AND pp_prod.inventory_item_id IS NULL
-      WHERE p.is_available = 1 AND pi.is_active = 1
-      ORDER BY pi.name COLLATE NOCASE ASC
+      FROM (
+        SELECT
+          pi.id as id,
+          pi.product_id as product_id,
+          pi.name as name,
+          pi.variant_combination as variant_combination,
+          pi.sku as sku,
+          pi.barcode as barcode,
+          pi.track_inventory as track_inventory,
+          pi.is_active as item_is_active,
+          COALESCE(pi.unit, p.unit, 'Pcs') as unit,
+          p.category_id as category_id,
+          COALESCE(p.product_type, 'basic') as product_type,
+          p.is_available as product_is_available,
+          p.has_variants as product_has_variants,
+          p.has_modifiers as product_has_modifiers,
+          p.has_recipe as product_has_recipe,
+          p.name as product_name,
+          p.barcode as product_barcode,
+          p.sku as product_sku,
+          p.price as product_price,
+          COALESCE(vg.cnt, 0) as variant_count,
+          COALESCE(pmg.cnt, 0) as modifier_count,
+          COALESCE(
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_item_id = pi.id
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            ),
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_id = p.id AND pi.variant_combination IS NULL
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            )
+          ) as resolved_inventory_id
+        FROM product_items pi
+        INNER JOIN products p ON pi.product_id = p.id
+        LEFT JOIN (
+          SELECT product_id, COUNT(id) as cnt
+          FROM variant_groups
+          GROUP BY product_id
+        ) vg ON vg.product_id = p.id
+        LEFT JOIN (
+          SELECT product_id, COUNT(modifier_group_id) as cnt
+          FROM product_modifier_groups
+          GROUP BY product_id
+        ) pmg ON pmg.product_id = p.id
+        $whereClause
+      ) base
+      LEFT JOIN inventories i ON i.id = base.resolved_inventory_id
+      ORDER BY base.name COLLATE NOCASE ASC
       ''',
           readsFrom: {
             _database.productItems,
@@ -127,12 +257,17 @@ class PosRepository {
           final unit = row.read<String>('unit');
           final categoryId = row.read<String?>('category_id');
           final productType = row.read<String>('product_type');
+          final productName = row.read<String>('product_name');
+          final productBarcode = row.read<String?>('product_barcode');
+          final productSku = row.read<String?>('product_sku');
           final variantCount = row.read<int>('variant_count');
           final modifierCount = row.read<int>('modifier_count');
           final itemPrice = row.read<double>('item_price');
           final inventoryId = row.read<String?>('inventory_id');
-          final hasVariants = row.read<bool?>('product_has_variants') ?? (variantCount > 0);
-          final hasModifiers = row.read<bool?>('product_has_modifiers') ?? (modifierCount > 0);
+          final hasVariants =
+              row.read<bool?>('product_has_variants') ?? (variantCount > 0);
+          final hasModifiers =
+              row.read<bool?>('product_has_modifiers') ?? (modifierCount > 0);
           final hasRecipe = row.read<bool?>('product_has_recipe') ?? false;
 
           final effectiveActive = isItemActive && isProductAvailable;
@@ -170,10 +305,10 @@ class PosRepository {
                 : null,
             product: Product(
               id: productId,
-              name: name,
+              name: productName,
               categoryId: categoryId,
-              sku: sku,
-              barcode: barcode,
+              sku: productSku,
+              barcode: productBarcode,
               price: itemPrice,
               isAvailable: isProductAvailable,
               productType: productType,
@@ -300,7 +435,184 @@ class PosRepository {
       await (_database.update(_database.inventories)
             ..where((t) => t.id.equals(id) | t.productItemId.equals(id)))
           .write(InventoriesCompanion(isActive: Value(isActive)));
+
+      // Jika item varian diaktifkan kembali namun produk induk nonaktif, aktifkan induknya agar efektif tampil di kasir.
+      if (isActive) {
+        final pi = await (_database.select(_database.productItems)
+              ..where((t) => t.id.equals(id))
+              ..limit(1))
+            .getSingleOrNull();
+        if (pi != null) {
+          await (_database.update(_database.products)
+                ..where(
+                  (t) => t.id.equals(pi.productId) & t.isAvailable.equals(false),
+                ))
+              .write(const ProductsCompanion(isAvailable: Value(true)));
+        }
+      }
     }
+  }
+
+  /// Mengambil detail lengkap produk, seluruh varian/SKU, dan grup modifier untuk dialog detail ERP.
+  Future<PosProductDetail?> getProductDetail(PosItem item) async {
+    final productId = item.product?.id ?? item.id;
+    final parentProduct = await (_database.select(_database.products)
+          ..where((p) => p.id.equals(productId))
+          ..limit(1))
+        .getSingleOrNull();
+
+    String? categoryName;
+    final catId = parentProduct?.categoryId ?? item.categoryId;
+    if (catId != null) {
+      final cat = await (_database.select(_database.productCategories)
+            ..where((c) => c.id.equals(catId))
+            ..limit(1))
+          .getSingleOrNull();
+      categoryName = cat?.name;
+    }
+
+    final variantRows = await _database.customSelect(
+      '''
+      SELECT
+        base.id as id,
+        base.name as name,
+        base.variant_combination as variant_combination,
+        base.sku as sku,
+        base.barcode as barcode,
+        base.track_inventory as track_inventory,
+        base.item_is_active as item_is_active,
+        base.unit as unit,
+        COALESCE(i.stock, 0.0) as base_stock,
+        COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as reserved_delta,
+        COALESCE(
+          (SELECT amount FROM product_prices WHERE product_item_id = base.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE inventory_item_id = i.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id AND product_item_id IS NULL AND inventory_item_id IS NULL LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id LIMIT 1),
+          base.product_price,
+          0.0
+        ) as item_price
+      FROM (
+        SELECT
+          pi.id as id,
+          pi.product_id as product_id,
+          pi.name as name,
+          pi.variant_combination as variant_combination,
+          pi.sku as sku,
+          pi.barcode as barcode,
+          pi.track_inventory as track_inventory,
+          pi.is_active as item_is_active,
+          COALESCE(pi.unit, p.unit, 'Pcs') as unit,
+          p.price as product_price,
+          COALESCE(
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_item_id = pi.id
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            ),
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_id = p.id AND pi.variant_combination IS NULL
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            )
+          ) as resolved_inventory_id
+        FROM product_items pi
+        INNER JOIN products p ON pi.product_id = p.id
+        WHERE pi.product_id = ?
+      ) base
+      LEFT JOIN inventories i ON i.id = base.resolved_inventory_id
+      ORDER BY base.name COLLATE NOCASE ASC
+      ''',
+      variables: [Variable.withString(productId)],
+    ).get();
+
+    final parentAvailable = parentProduct?.isAvailable ?? item.isActive;
+    final variants = variantRows.map((row) {
+      final baseStock = row.read<double>('base_stock');
+      final delta = row.read<double>('reserved_delta');
+      return PosProductVariantSummary(
+        id: row.read<String>('id'),
+        name: row.read<String>('name'),
+        variantCombination: row.read<String?>('variant_combination'),
+        sku: row.read<String?>('sku'),
+        barcode: row.read<String?>('barcode'),
+        price: row.read<double>('item_price'),
+        stock: baseStock + delta,
+        reservedDelta: delta,
+        unit: row.read<String>('unit'),
+        trackInventory: row.read<bool>('track_inventory'),
+        isActive: row.read<bool>('item_is_active') && parentAvailable,
+      );
+    }).toList();
+
+    double selectedReservedDelta = 0.0;
+    if (item.isProductMode) {
+      final deltaRow = await _database.customSelect(
+        '''
+        SELECT COALESCE(SUM(lsr.delta_qty), 0.0) as delta
+        FROM local_stock_reservations lsr
+        INNER JOIN inventories i ON i.id = lsr.inventory_item_id
+        WHERE i.product_id = ?
+        ''',
+        variables: [Variable.withString(productId)],
+      ).getSingleOrNull();
+      selectedReservedDelta = deltaRow?.read<double>('delta') ?? 0.0;
+    } else {
+      final match = variants.where((v) => v.id == item.id).firstOrNull;
+      selectedReservedDelta = match?.reservedDelta ?? 0.0;
+    }
+
+    final modifierGroupRows = await _database.customSelect(
+      '''
+      SELECT mg.id, mg.name, mg.type, mg.min_selected, mg.max_selected
+      FROM modifier_groups mg
+      INNER JOIN product_modifier_groups pmg ON pmg.modifier_group_id = mg.id
+      WHERE pmg.product_id = ?
+      ORDER BY mg.name COLLATE NOCASE ASC
+      ''',
+      variables: [Variable.withString(productId)],
+    ).get();
+
+    final modifierGroups = <PosProductModifierGroupSummary>[];
+    for (final mg in modifierGroupRows) {
+      final mgId = mg.read<String>('id');
+      final optRows = await (_database.select(_database.modifierOptions)
+            ..where((o) => o.modifierGroupId.equals(mgId))
+            ..orderBy([(o) => OrderingTerm.asc(o.name)]))
+          .get();
+      modifierGroups.add(
+        PosProductModifierGroupSummary(
+          id: mgId,
+          name: mg.read<String>('name'),
+          type: mg.read<String?>('type'),
+          minSelected: mg.read<int>('min_selected'),
+          maxSelected: mg.read<int>('max_selected'),
+          options: optRows
+              .map(
+                (o) => PosProductModifierOptionSummary(
+                  id: o.id,
+                  name: o.name,
+                  price: o.price,
+                ),
+              )
+              .toList(),
+        ),
+      );
+    }
+
+    return PosProductDetail(
+      item: item,
+      categoryName: categoryName,
+      parentProductName: parentProduct?.name ?? item.name,
+      parentProductAvailable: parentAvailable,
+      reservedDelta: selectedReservedDelta,
+      variants: variants,
+      modifierGroups: modifierGroups,
+    );
   }
 
   Stream<List<ProductCategory>> watchCategories() {
@@ -322,40 +634,77 @@ class PosRepository {
         .customSelect(
           '''
       SELECT 
-        pi.id as id,
-        pi.product_id as product_id,
-        pi.name as name,
-        pi.variant_combination as variant_combination,
-        pi.sku as sku,
-        pi.barcode as barcode,
-        pi.track_inventory as track_inventory,
-        pi.is_active as item_is_active,
+        base.id as id,
+        base.product_id as product_id,
+        base.name as name,
+        base.variant_combination as variant_combination,
+        base.sku as sku,
+        base.barcode as barcode,
+        base.track_inventory as track_inventory,
+        base.item_is_active as item_is_active,
         COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
-        COALESCE(pi.unit, p.unit, 'Pcs') as unit,
-        p.category_id as category_id,
-        COALESCE(p.product_type, 'basic') as product_type,
-        p.is_available as product_is_available,
-        p.has_variants as product_has_variants,
-        p.has_modifiers as product_has_modifiers,
-        p.has_recipe as product_has_recipe,
-        (SELECT COUNT(id) FROM variant_groups WHERE product_id = p.id) as variant_count,
-        (SELECT COUNT(modifier_group_id) FROM product_modifier_groups WHERE product_id = p.id) as modifier_count,
+        base.unit as unit,
+        base.category_id as category_id,
+        base.product_type as product_type,
+        base.product_is_available as product_is_available,
+        base.product_has_variants as product_has_variants,
+        base.product_has_modifiers as product_has_modifiers,
+        base.product_has_recipe as product_has_recipe,
+        base.variant_count as variant_count,
+        base.modifier_count as modifier_count,
         COALESCE(
-          (SELECT amount FROM product_prices WHERE product_item_id = pi.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_item_id = base.id LIMIT 1),
           (SELECT amount FROM product_prices WHERE inventory_item_id = i.id LIMIT 1),
-          (SELECT amount FROM product_prices WHERE product_id = p.id AND product_item_id IS NULL AND inventory_item_id IS NULL LIMIT 1),
-          (SELECT amount FROM product_prices WHERE product_id = p.id LIMIT 1),
-          p.price,
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id AND product_item_id IS NULL AND inventory_item_id IS NULL LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id LIMIT 1),
+          base.product_price,
           0.0
         ) as item_price,
         i.id as inventory_id
-      FROM product_items pi
-      INNER JOIN products p ON pi.product_id = p.id
-      LEFT JOIN inventories i ON i.product_item_id = pi.id OR (i.product_id = p.id AND pi.variant_combination IS NULL)
-      WHERE p.category_id IN (
-        SELECT id FROM product_categories WHERE id = ? OR parent_id = ?
-      ) AND p.is_available = 1 AND pi.is_active = 1
-      ORDER BY pi.name COLLATE NOCASE ASC
+      FROM (
+        SELECT
+          pi.id as id,
+          pi.product_id as product_id,
+          pi.name as name,
+          pi.variant_combination as variant_combination,
+          pi.sku as sku,
+          pi.barcode as barcode,
+          pi.track_inventory as track_inventory,
+          pi.is_active as item_is_active,
+          COALESCE(pi.unit, p.unit, 'Pcs') as unit,
+          p.category_id as category_id,
+          COALESCE(p.product_type, 'basic') as product_type,
+          p.is_available as product_is_available,
+          p.has_variants as product_has_variants,
+          p.has_modifiers as product_has_modifiers,
+          p.has_recipe as product_has_recipe,
+          p.price as product_price,
+          (SELECT COUNT(id) FROM variant_groups WHERE product_id = p.id) as variant_count,
+          (SELECT COUNT(modifier_group_id) FROM product_modifier_groups WHERE product_id = p.id) as modifier_count,
+          COALESCE(
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_item_id = pi.id
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            ),
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_id = p.id AND pi.variant_combination IS NULL
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            )
+          ) as resolved_inventory_id
+        FROM product_items pi
+        INNER JOIN products p ON pi.product_id = p.id
+        WHERE p.category_id IN (
+          SELECT id FROM product_categories WHERE id = ? OR parent_id = ?
+        ) AND p.is_available = 1 AND pi.is_active = 1
+      ) base
+      LEFT JOIN inventories i ON i.id = base.resolved_inventory_id
+      ORDER BY base.name COLLATE NOCASE ASC
       ''',
           variables: [
             Variable.withString(categoryId),
@@ -628,56 +977,96 @@ class PosRepository {
         .customSelect(
           '''
       SELECT 
-        pi.id as id,
-        pi.product_id as product_id,
-        pi.name as name,
-        pi.variant_combination as variant_combination,
-        pi.sku as sku,
-        pi.barcode as barcode,
-        pi.track_inventory as track_inventory,
-        pi.is_active as item_is_active,
+        base.id as id,
+        base.product_id as product_id,
+        base.name as name,
+        base.variant_combination as variant_combination,
+        base.sku as sku,
+        base.barcode as barcode,
+        base.track_inventory as track_inventory,
+        base.item_is_active as item_is_active,
         COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
-        COALESCE(pi.unit, p.unit, 'Pcs') as unit,
-        p.category_id as category_id,
-        COALESCE(p.product_type, 'basic') as product_type,
-        p.is_available as product_is_available,
-        p.has_variants as product_has_variants,
-        p.has_modifiers as product_has_modifiers,
-        p.has_recipe as product_has_recipe,
-        (SELECT COUNT(id) FROM variant_groups WHERE product_id = p.id) as variant_count,
-        (SELECT COUNT(modifier_group_id) FROM product_modifier_groups WHERE product_id = p.id) as modifier_count,
+        base.unit as unit,
+        base.category_id as category_id,
+        base.product_type as product_type,
+        base.product_is_available as product_is_available,
+        base.product_has_variants as product_has_variants,
+        base.product_has_modifiers as product_has_modifiers,
+        base.product_has_recipe as product_has_recipe,
+        base.variant_count as variant_count,
+        base.modifier_count as modifier_count,
         COALESCE(
-          (SELECT amount FROM product_prices WHERE product_item_id = pi.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_item_id = base.id LIMIT 1),
           (SELECT amount FROM product_prices WHERE inventory_item_id = i.id LIMIT 1),
-          (SELECT amount FROM product_prices WHERE product_id = p.id AND product_item_id IS NULL AND inventory_item_id IS NULL LIMIT 1),
-          (SELECT amount FROM product_prices WHERE product_id = p.id LIMIT 1),
-          p.price,
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id AND product_item_id IS NULL AND inventory_item_id IS NULL LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id LIMIT 1),
+          base.product_price,
           0.0
         ) as item_price,
         i.id as inventory_id,
-        p.name as product_name,
-        p.barcode as product_barcode,
-        p.sku as product_sku
-      FROM product_items pi
-      INNER JOIN products p ON pi.product_id = p.id
-      LEFT JOIN inventories i ON i.product_item_id = pi.id OR (i.product_id = p.id AND pi.variant_combination IS NULL)
-      WHERE (
-        pi.barcode = ? OR 
-        pi.sku = ? OR 
-        p.barcode = ? OR 
-        p.sku = ? OR
-        pi.name LIKE ? OR
-        p.name LIKE ? OR
-        pi.variant_combination LIKE ?
-      ) AND pi.is_active = 1 AND p.is_available = 1
+        base.product_name as product_name,
+        base.product_barcode as product_barcode,
+        base.product_sku as product_sku
+      FROM (
+        SELECT
+          pi.id as id,
+          pi.product_id as product_id,
+          pi.name as name,
+          pi.variant_combination as variant_combination,
+          pi.sku as sku,
+          pi.barcode as barcode,
+          pi.track_inventory as track_inventory,
+          pi.is_active as item_is_active,
+          COALESCE(pi.unit, p.unit, 'Pcs') as unit,
+          p.category_id as category_id,
+          COALESCE(p.product_type, 'basic') as product_type,
+          p.is_available as product_is_available,
+          p.has_variants as product_has_variants,
+          p.has_modifiers as product_has_modifiers,
+          p.has_recipe as product_has_recipe,
+          p.price as product_price,
+          p.name as product_name,
+          p.barcode as product_barcode,
+          p.sku as product_sku,
+          (SELECT COUNT(id) FROM variant_groups WHERE product_id = p.id) as variant_count,
+          (SELECT COUNT(modifier_group_id) FROM product_modifier_groups WHERE product_id = p.id) as modifier_count,
+          COALESCE(
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_item_id = pi.id
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            ),
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_id = p.id AND pi.variant_combination IS NULL
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            )
+          ) as resolved_inventory_id
+        FROM product_items pi
+        INNER JOIN products p ON pi.product_id = p.id
+        WHERE (
+          pi.barcode = ? OR 
+          pi.sku = ? OR 
+          p.barcode = ? OR 
+          p.sku = ? OR
+          pi.name LIKE ? OR
+          p.name LIKE ? OR
+          pi.variant_combination LIKE ?
+        ) AND pi.is_active = 1 AND p.is_available = 1
+      ) base
+      LEFT JOIN inventories i ON i.id = base.resolved_inventory_id
       ORDER BY 
         CASE 
-          WHEN pi.barcode = ? THEN 1
-          WHEN pi.sku = ? THEN 2
-          WHEN p.barcode = ? THEN 3
-          WHEN p.sku = ? THEN 4
-          WHEN pi.name = ? THEN 5
-          WHEN p.name = ? THEN 6
+          WHEN base.barcode = ? THEN 1
+          WHEN base.sku = ? THEN 2
+          WHEN base.product_barcode = ? THEN 3
+          WHEN base.product_sku = ? THEN 4
+          WHEN base.name = ? THEN 5
+          WHEN base.product_name = ? THEN 6
           ELSE 7
         END
       LIMIT ?

@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/enums/transaction_enums.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/services/outlet_settings_service.dart';
 import '../../../core/sync/data/sync_outbox_dao.dart';
@@ -53,6 +55,24 @@ class TransactionDetailData {
     this.promo,
     this.paymentMethod,
     this.customer,
+  });
+}
+
+class RemoteTransactionFetchResult {
+  final bool success;
+  final int fetchedCount;
+  final int totalRemote;
+  final int currentPage;
+  final bool hasMore;
+  final String? errorMessage;
+
+  const RemoteTransactionFetchResult({
+    required this.success,
+    this.fetchedCount = 0,
+    this.totalRemote = 0,
+    this.currentPage = 1,
+    this.hasMore = false,
+    this.errorMessage,
   });
 }
 
@@ -720,7 +740,10 @@ class TransactionRepository {
             Expression<bool> predicate = const Constant(true);
             if (searchQuery != null && searchQuery.isNotEmpty) {
               predicate =
-                  predicate & t.transactionNumber.like('%$searchQuery%');
+                  predicate &
+                  (t.transactionNumber.like('%$searchQuery%') |
+                      t.promoName.like('%$searchQuery%') |
+                      t.notes.like('%$searchQuery%'));
             }
             if (date != null) {
               final startOfDay = DateTime(date.year, date.month, date.day);
@@ -747,6 +770,8 @@ class TransactionRepository {
                 predicate = predicate & t.syncStatus.equals('failed');
               } else if (syncStatus == 'pending') {
                 predicate = predicate & t.isOffline.equals(true) & t.syncStatus.isNotValue('failed');
+              } else if (syncStatus == 'unsynced') {
+                predicate = predicate & t.isOffline.equals(true);
               }
             }
             return predicate;
@@ -758,33 +783,91 @@ class TransactionRepository {
         .watch();
   }
 
-  /// Memantau ringkasan metode pembayaran
+  /// Memantau ringkasan metode pembayaran (parameterized, epoch-safe, null-safe).
   Stream<List<PaymentMethodSummary>> watchPaymentMethodSummary({
     String? searchQuery,
     DateTime? date,
     String? channel,
+    String? syncStatus,
+    String? statusFilter,
   }) {
     final t = _database.transactions;
     final p = _database.transactionPayments;
     final m = _database.paymentMethods;
 
-    // We can use a custom query to group by payment method
+    final conditions = <String>['1 = 1'];
+    final variables = <Variable>[];
+
+    final cleanQuery = searchQuery?.trim();
+    if (cleanQuery != null && cleanQuery.isNotEmpty) {
+      final likePattern = '%${cleanQuery.toLowerCase()}%';
+      conditions.add(
+        "(LOWER(t.transaction_number) LIKE ? OR LOWER(COALESCE(t.promo_name, '')) LIKE ? OR LOWER(COALESCE(t.notes, '')) LIKE ?)",
+      );
+      variables.addAll([
+        Variable.withString(likePattern),
+        Variable.withString(likePattern),
+        Variable.withString(likePattern),
+      ]);
+    }
+
+    if (date != null) {
+      final startOfDay = DateTime(date.year, date.month, date.day);
+      final endOfDay = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        23,
+        59,
+        59,
+        999,
+      );
+      conditions.add('t.created_at >= ? AND t.created_at <= ?');
+      variables.add(Variable.withDateTime(startOfDay));
+      variables.add(Variable.withDateTime(endOfDay));
+    }
+
+    if (channel != null && channel.isNotEmpty) {
+      conditions.add('t.channel = ?');
+      variables.add(Variable.withString(channel));
+    }
+
+    if (syncStatus != null && syncStatus.isNotEmpty) {
+      if (syncStatus == 'synced') {
+        conditions.add('t.is_offline = 0');
+      } else if (syncStatus == 'failed') {
+        conditions.add("t.sync_status = 'failed'");
+      } else if (syncStatus == 'pending') {
+        conditions.add("t.is_offline = 1 AND t.sync_status != 'failed'");
+      } else if (syncStatus == 'unsynced') {
+        conditions.add('t.is_offline = 1');
+      }
+    }
+
+    if (statusFilter == 'void') {
+      conditions.add("t.status = 'void'");
+    } else if (statusFilter == 'paid') {
+      conditions.add("t.status != 'void' AND t.payment_status = 'paid'");
+    } else {
+      conditions.add("t.status != 'void'");
+    }
+
     return _database
         .customSelect(
           '''
-      SELECT 
-        COALESCE(m.name, 'Tunai') as method_name,
-        SUM(p.amount - p.change_amount) as total_amount,
-        COUNT(t.id) as count
+      SELECT
+        COALESCE(m.name, 'Tunai') AS method_name,
+        COALESCE(SUM(COALESCE(p.amount, 0.0) - COALESCE(p.change_amount, 0.0)), 0.0) AS total_amount,
+        COUNT(DISTINCT t.id) AS count
       FROM transactions t
       LEFT JOIN transaction_payments p ON p.transaction_id = t.id
       LEFT JOIN payment_methods m ON m.id = p.payment_method_id
-      WHERE 1=1
-      ${searchQuery != null && searchQuery.isNotEmpty ? "AND t.transaction_number LIKE '%$searchQuery%'" : ""}
-      ${date != null ? "AND t.created_at >= '${DateTime(date.year, date.month, date.day).toIso8601String()}' AND t.created_at <= '${DateTime(date.year, date.month, date.day, 23, 59, 59).toIso8601String()}'" : ""}
-      ${channel != null && channel.isNotEmpty ? "AND t.channel = '$channel'" : ""}
-      GROUP BY m.name
+      WHERE ${conditions.join(' AND ')}
+      GROUP BY COALESCE(m.name, 'Tunai')
+      HAVING COUNT(DISTINCT t.id) > 0
+      ORDER BY total_amount DESC
       ''',
+          variables: variables,
           readsFrom: {t, p, m},
         )
         .watch()
@@ -792,11 +875,377 @@ class TransactionRepository {
           return rows.map((row) {
             return PaymentMethodSummary(
               row.read<String>('method_name'),
-              row.read<double>('total_amount'),
+              row.readNullable<double>('total_amount') ?? 0.0,
               row.read<int>('count'),
             );
           }).toList();
         });
+  }
+
+  /// Mengambil riwayat transaksi historis milik device dari server (/v2/pos/transactions)
+  /// lalu menyimpannya ke SQLite lokal tanpa menimpa transaksi offline/pending lokal.
+  Future<RemoteTransactionFetchResult> fetchRemoteDeviceTransactions({
+    String? searchQuery,
+    DateTime? date,
+    String? channel,
+    String? statusFilter,
+    int page = 1,
+    int perPage = 30,
+  }) async {
+    try {
+      final queryParams = <String, dynamic>{
+        'page': page,
+        'per_page': perPage,
+      };
+      if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+        queryParams['search'] = searchQuery.trim();
+      }
+      if (date != null) {
+        queryParams['date'] = DateFormat('yyyy-MM-dd').format(date);
+      }
+      if (channel != null && channel.isNotEmpty) {
+        queryParams['channel'] = channel;
+      }
+      if (statusFilter != null &&
+          (statusFilter == 'paid' || statusFilter == 'void')) {
+        queryParams['status'] = statusFilter;
+      }
+
+      final response = await _dioClient.dio.get(
+        ApiEndpoints.transactionsV2,
+        queryParameters: queryParams,
+      );
+
+      final body = response.data;
+      if (body is! Map) {
+        return const RemoteTransactionFetchResult(
+          success: false,
+          errorMessage: 'Format respons server tidak valid.',
+        );
+      }
+
+      final data = body['data'];
+      if (data is! Map) {
+        return const RemoteTransactionFetchResult(
+          success: false,
+          errorMessage: 'Data transaksi tidak ditemukan pada respons server.',
+        );
+      }
+
+      final rawTxs = data['transactions'];
+      final txMaps = rawTxs is List
+          ? rawTxs
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : const <Map<String, dynamic>>[];
+
+      final meta = data['meta'] is Map
+          ? Map<String, dynamic>.from(data['meta'] as Map)
+          : const <String, dynamic>{};
+
+      if (txMaps.isNotEmpty) {
+        await _upsertSyncedTransactions(txMaps);
+      }
+
+      return RemoteTransactionFetchResult(
+        success: true,
+        fetchedCount: txMaps.length,
+        totalRemote: _parseInt(meta['total'], fallback: txMaps.length),
+        currentPage: _parseInt(meta['current_page'], fallback: page),
+        hasMore: meta['has_more'] == true,
+      );
+    } on DioException catch (e) {
+      final msg =
+          (e.response?.data is Map
+              ? e.response?.data['message']?.toString()
+              : null) ??
+          e.message ??
+          'Gagal mengambil riwayat dari server.';
+      return RemoteTransactionFetchResult(success: false, errorMessage: msg);
+    } catch (e) {
+      return RemoteTransactionFetchResult(
+        success: false,
+        errorMessage: 'Gagal memuat riwayat cloud: $e',
+      );
+    }
+  }
+
+  Future<void> _upsertSyncedTransactions(
+    List<Map<String, dynamic>> txMaps,
+  ) async {
+    final txIds = txMaps
+        .map((m) => m['id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (txIds.isEmpty) return;
+
+    await _database.transaction(() async {
+      final knownPmIds = (await _database.select(_database.paymentMethods).get())
+          .map((e) => e.id)
+          .toSet();
+      final knownPromoIds = (await _database.select(_database.promos).get())
+          .map((e) => e.id)
+          .toSet();
+      final existingById = {
+        for (final tx in await (_database.select(
+          _database.transactions,
+        )..where((t) => t.id.isIn(txIds))).get())
+          tx.id: tx,
+      };
+
+      for (final txMap in txMaps) {
+        final txId = txMap['id']?.toString();
+        if (txId == null || txId.isEmpty) continue;
+
+        final existing = existingById[txId];
+        if (existing != null &&
+            (existing.isOffline || existing.syncStatus != 'synced')) {
+          continue;
+        }
+
+        final existingItems = await (_database.select(
+          _database.transactionItems,
+        )..where((t) => t.transactionId.equals(txId))).get();
+        if (existingItems.isNotEmpty) {
+          await (_database.delete(_database.transactionItemModifiers)..where(
+            (t) => t.transactionItemId.isIn(
+              existingItems.map((e) => e.id).toList(),
+            ),
+          )).go();
+        }
+        await (_database.delete(
+          _database.transactionItems,
+        )..where((t) => t.transactionId.equals(txId))).go();
+        await (_database.delete(
+          _database.transactionPayments,
+        )..where((t) => t.transactionId.equals(txId))).go();
+        await (_database.delete(
+          _database.transactionPromos,
+        )..where((t) => t.transactionId.equals(txId))).go();
+
+        await _database
+            .into(_database.transactions)
+            .insertOnConflictUpdate(
+              TransactionsCompanion(
+                id: Value(txId),
+                outletId: Value(txMap['outlet_id']?.toString() ?? ''),
+                shiftId: Value(txMap['shift_id']?.toString()),
+                customerId: Value(txMap['customer_id']?.toString()),
+                channel: Value(txMap['channel']?.toString() ?? 'pos'),
+                type: Value(txMap['type']?.toString() ?? 'walk_in'),
+                transactionNumber: Value(
+                  txMap['transaction_number']?.toString() ?? txId,
+                ),
+                subtotal: Value(_parseDouble(txMap['subtotal'])),
+                discountAmount: Value(_parseDouble(txMap['discount_amount'])),
+                discountType: Value(txMap['discount_type']?.toString()),
+                discountValue: txMap['discount_value'] != null
+                    ? Value(_parseDouble(txMap['discount_value']))
+                    : const Value.absent(),
+                promoName: Value(txMap['promo_name']?.toString()),
+                taxAmount: Value(_parseDouble(txMap['tax_amount'])),
+                serviceChargeAmount: Value(
+                  _parseDouble(txMap['service_charge_amount']),
+                ),
+                shippingFee: Value(_parseDouble(txMap['shipping_fee'])),
+                total: Value(_parseDouble(txMap['total'])),
+                paymentStatus: Value(
+                  txMap['payment_status']?.toString() ?? 'paid',
+                ),
+                status: Value(txMap['status']?.toString() ?? 'completed'),
+                notes: Value(txMap['notes']?.toString()),
+                isOffline: const Value(false),
+                offlineId: Value(txMap['offline_id']?.toString() ?? txId),
+                syncStatus: const Value('synced'),
+                createdAt: Value(
+                  _parseDateTime(txMap['created_at']) ?? DateTime.now(),
+                ),
+                updatedAt: Value(_parseDateTime(txMap['updated_at'])),
+              ),
+            );
+
+        final rawItems = txMap['items'];
+        final items = rawItems is List
+            ? rawItems
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+            : const <Map<String, dynamic>>[];
+
+        for (var i = 0; i < items.length; i++) {
+          final itemMap = items[i];
+          final itemId = itemMap['id']?.toString().isNotEmpty == true
+              ? itemMap['id'].toString()
+              : '${txId}_item_$i';
+          final rawMeta = itemMap['metadata'];
+          final encodedMeta = rawMeta == null
+              ? null
+              : (rawMeta is String ? rawMeta : jsonEncode(rawMeta));
+
+          await _database
+              .into(_database.transactionItems)
+              .insertOnConflictUpdate(
+                TransactionItemsCompanion(
+                  id: Value(itemId),
+                  transactionId: Value(txId),
+                  productId: Value(itemMap['product_id']?.toString()),
+                  productItemId: Value(itemMap['product_item_id']?.toString()),
+                  inventoryItemId: Value(
+                    itemMap['inventory_item_id']?.toString(),
+                  ),
+                  variantGroupOptionId: Value(
+                    itemMap['variant_group_option_id']?.toString(),
+                  ),
+                  productName: Value(
+                    itemMap['product_name']?.toString() ?? 'Produk',
+                  ),
+                  price: Value(_parseDouble(itemMap['price'])),
+                  qty: Value(_parseDouble(itemMap['qty'], fallback: 1.0)),
+                  discountType: Value(itemMap['discount_type']?.toString()),
+                  discountValue: itemMap['discount_value'] != null
+                      ? Value(_parseDouble(itemMap['discount_value']))
+                      : const Value.absent(),
+                  discountAmount: Value(
+                    _parseDouble(itemMap['discount_amount']),
+                  ),
+                  promoName: Value(itemMap['promo_name']?.toString()),
+                  subtotal: Value(_parseDouble(itemMap['subtotal'])),
+                  notes: Value(itemMap['notes']?.toString()),
+                  metadata: Value(encodedMeta),
+                  createdAt: Value(
+                    _parseDateTime(itemMap['created_at']) ?? DateTime.now(),
+                  ),
+                ),
+              );
+
+          final rawMods = itemMap['modifiers'];
+          final mods = rawMods is List
+              ? rawMods
+                    .whereType<Map>()
+                    .map((e) => Map<String, dynamic>.from(e))
+                    .toList()
+              : const <Map<String, dynamic>>[];
+          for (var mIdx = 0; mIdx < mods.length; mIdx++) {
+            final modMap = mods[mIdx];
+            final modId = modMap['id']?.toString().isNotEmpty == true
+                ? modMap['id'].toString()
+                : '${itemId}_mod_$mIdx';
+            await _database
+                .into(_database.transactionItemModifiers)
+                .insertOnConflictUpdate(
+                  TransactionItemModifiersCompanion(
+                    id: Value(modId),
+                    transactionItemId: Value(itemId),
+                    modifierOptionId: Value(
+                      modMap['modifier_option_id']?.toString(),
+                    ),
+                    modifierName: Value(
+                      modMap['modifier_name']?.toString() ?? 'Modifier',
+                    ),
+                    price: Value(_parseDouble(modMap['price'])),
+                    qty: Value(_parseDouble(modMap['qty'], fallback: 1.0)),
+                  ),
+                );
+          }
+        }
+
+        final rawPayments = txMap['payments'];
+        final payments = rawPayments is List
+            ? rawPayments
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+            : const <Map<String, dynamic>>[];
+        for (var pIdx = 0; pIdx < payments.length; pIdx++) {
+          final payMap = payments[pIdx];
+          final payId = payMap['id']?.toString().isNotEmpty == true
+              ? payMap['id'].toString()
+              : '${txId}_pay_$pIdx';
+          final rawPmId = payMap['payment_method_id']?.toString();
+          final resolvedPmId =
+              (rawPmId != null && knownPmIds.contains(rawPmId))
+              ? rawPmId
+              : null;
+
+          await _database
+              .into(_database.transactionPayments)
+              .insertOnConflictUpdate(
+                TransactionPaymentsCompanion(
+                  id: Value(payId),
+                  transactionId: Value(txId),
+                  paymentMethodId: Value(resolvedPmId),
+                  amount: Value(_parseDouble(payMap['amount'])),
+                  changeAmount: Value(_parseDouble(payMap['change_amount'])),
+                  paymentReference: Value(
+                    payMap['payment_reference']?.toString(),
+                  ),
+                  paidAt: Value(
+                    _parseDateTime(payMap['paid_at']) ?? DateTime.now(),
+                  ),
+                ),
+              );
+        }
+
+        final rawPromos = txMap['promos'];
+        final promos = rawPromos is List
+            ? rawPromos
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+            : const <Map<String, dynamic>>[];
+        for (var prIdx = 0; prIdx < promos.length; prIdx++) {
+          final prMap = promos[prIdx];
+          final prId = prMap['id']?.toString().isNotEmpty == true
+              ? prMap['id'].toString()
+              : '${txId}_promo_$prIdx';
+          final rawPromoRefId = prMap['promo_id']?.toString();
+          final resolvedPromoRefId =
+              (rawPromoRefId != null && knownPromoIds.contains(rawPromoRefId))
+              ? rawPromoRefId
+              : null;
+
+          await _database
+              .into(_database.transactionPromos)
+              .insertOnConflictUpdate(
+                TransactionPromosCompanion(
+                  id: Value(prId),
+                  transactionId: Value(txId),
+                  promoId: Value(resolvedPromoRefId),
+                  promoName: Value(prMap['promo_name']?.toString() ?? 'Promo'),
+                  promoCode: Value(prMap['promo_code']?.toString()),
+                  discountType: Value(
+                    prMap['discount_type']?.toString() ?? 'fixed',
+                  ),
+                  discountValue: Value(_parseDouble(prMap['discount_value'])),
+                  discountAmount: Value(_parseDouble(prMap['discount_amount'])),
+                  createdAt: Value(
+                    _parseDateTime(prMap['created_at']) ?? DateTime.now(),
+                  ),
+                ),
+              );
+        }
+      }
+    });
+  }
+
+  static double _parseDouble(dynamic value, {double fallback = 0.0}) {
+    if (value == null) return fallback;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString()) ?? fallback;
+  }
+
+  static int _parseInt(dynamic value, {int fallback = 0}) {
+    if (value == null) return fallback;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString()) ?? fallback;
+  }
+
+  static DateTime? _parseDateTime(dynamic value) {
+    if (value == null) return null;
+    if (value is DateTime) return value;
+    return DateTime.tryParse(value.toString())?.toLocal();
   }
 
   /// Mengambil rincian lengkap transaksi

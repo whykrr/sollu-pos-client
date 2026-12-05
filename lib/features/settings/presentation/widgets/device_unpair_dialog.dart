@@ -1,16 +1,17 @@
 import 'dart:async';
+import 'package:bcrypt/bcrypt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:bcrypt/bcrypt.dart';
 import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/auth/data/auth_repository.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart'
+    as auth_pres;
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
-import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart' as auth_pres;
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 
 class DeviceUnpairDialog extends ConsumerStatefulWidget {
@@ -51,7 +52,7 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
     try {
       final activeEmployee = ref.read(auth_pres.activeEmployeeProvider);
       if (activeEmployee == null) {
-        throw Exception('Sesi pengguna tidak ditemukan.');
+        throw Exception('Sesi akun tidak ditemukan.');
       }
 
       final hasPermission =
@@ -59,10 +60,12 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
               .hasPermission('setting.device');
 
       if (!hasPermission) {
-        throw Exception('Anda tidak memiliki hak akses pengelolaan perangkat.');
+        throw Exception(
+          'Anda tidak memiliki izin untuk mengelola perangkat ini.',
+        );
       }
 
-      // 1. Validasi PIN lokal terhadap user yang sedang login
+      // 1. Validasi PIN lokal terhadap user yang sedang aktif
       final database = ref.read(databaseProvider);
       final activeUserId = (activeEmployee['id'] ?? '').toString();
       final currentEmp = await (database.select(database.employees)
@@ -74,14 +77,15 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
       }
 
       // 2. Pastikan tidak ada shift kasir terbuka di perangkat ini
-      final activeShift = await ref.read(shiftRepositoryProvider).getActiveShift();
+      final activeShift =
+          await ref.read(shiftRepositoryProvider).getActiveShift();
       if (activeShift != null) {
         throw Exception(
-          'Shift #${activeShift.shiftNumber} masih terbuka. Tutup shift terlebih dahulu sebelum memutus perangkat.',
+          'Shift #${activeShift.shiftNumber} masih terbuka. Tutup shift terlebih dahulu sebelum memutuskan perangkat.',
         );
       }
 
-      // 3. Flush antrean outbox bila ada data belum tersinkron agar server up-to-date
+      // 3. Kirim antrean tertunda agar seluruh data transaksi aman
       final outboxDao = ref.read(syncOutboxDaoProvider);
       var unsyncedCount = await outboxDao.getUnsyncedCount();
       if (unsyncedCount > 0) {
@@ -89,25 +93,25 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
         unsyncedCount = await outboxDao.getUnsyncedCount();
         if (unsyncedCount > 0) {
           throw Exception(
-            'Masih ada $unsyncedCount data transaksi/shift yang belum tersinkron ke server. Selesaikan sinkronisasi sebelum memutus perangkat.',
+            'Masih ada $unsyncedCount data transaksi atau shift yang belum tersinkron. Selesaikan sinkronisasi terlebih dahulu.',
           );
         }
       }
 
-      // 4. Unpair ke backend dengan identitas user terverifikasi (tanpa mengirimkan PIN)
+      // 4. Putus koneksi perangkat di sistem pusat dengan identitas terverifikasi
       await ref
           .read(authNotifierProvider.notifier)
           .unpairDevice(userId: activeUserId);
 
-      // 5. Clear sesi login user
+      // 5. Bersihkan sesi akun aktif
       ref.read(auth_pres.activeEmployeeProvider.notifier).logout();
 
       if (mounted) {
-        Navigator.of(context).pop(); // Close dialog
-        context.go('/login'); // Redirect to login
+        Navigator.of(context).pop();
+        context.go('/login');
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Row(
+          SnackBar(
+            content: const Row(
               children: [
                 Icon(Icons.check_circle, color: Colors.white),
                 SizedBox(width: 12),
@@ -116,12 +120,16 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
             ),
             backgroundColor: SolluColors.success,
             behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }
     } on OpenShiftUnpairException catch (e) {
-      // Server detected an open shift for this device — sync immediately so it restores locally
-      unawaited(ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual));
+      unawaited(
+        ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual),
+      );
       if (mounted) {
         setState(() {
           _errorMessage = e.message;
@@ -148,36 +156,46 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
     if (!isAuthorized) {
       return Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
+        backgroundColor: SolluColors.surface,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
-          child: Container(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.lock_outline,
-                  size: 48,
-                  color: SolluColors.danger,
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: SolluColors.danger.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 30,
+                    color: SolluColors.danger,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 const Text(
                   'Akses Ditolak',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                    color: SolluColors.textDark,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   activeEmployee == null
-                      ? 'Silakan masuk dengan akun yang memiliki hak akses pengelolaan perangkat.'
-                      : 'Akun Anda (${activeEmployee['name']}) tidak memiliki hak akses pengelolaan perangkat.',
+                      ? 'Silakan masuk dengan akun yang memiliki izin mengelola perangkat.'
+                      : 'Akun Anda (${activeEmployee['name']}) tidak memiliki izin mengelola perangkat.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: SolluColors.textMuted, fontSize: 13),
+                  style: const TextStyle(
+                    color: SolluColors.textMuted,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
@@ -187,7 +205,7 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
                     foregroundColor: Colors.white,
                     minimumSize: const Size(120, 48),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   child: const Text('Tutup'),
@@ -201,184 +219,195 @@ class _DeviceUnpairDialogState extends ConsumerState<DeviceUnpairDialog> {
 
     final employeeName = (activeEmployee['name'] ?? 'Pengguna').toString();
     final employeeRole = (activeEmployee['role'] ?? 'Kasir').toString();
+    final activeShift = ref.watch(activeShiftProvider).asData?.value;
+    final hasBlockingShift = activeShift != null;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      elevation: 0,
-      backgroundColor: Colors.transparent,
+      backgroundColor: SolluColors.surface,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: Container(
-          padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: SolluColors.surface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.red.shade200, width: 1.5),
-          ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header Icon & Title
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: SolluColors.danger.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.link_off_rounded,
-                    color: SolluColors.danger,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Putuskan Hubungan Perangkat',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: SolluColors.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Otorisasi: $employeeName ($employeeRole)',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: SolluColors.danger,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            border: Border.all(
+              color: SolluColors.danger.withValues(alpha: 0.25),
+              width: 1.5,
             ),
-            const SizedBox(height: 16),
-
-            // Warning Information
-            Builder(
-              builder: (context) {
-                final activeShift = ref.watch(activeShiftProvider).asData?.value;
-                final hasBlockingShift = activeShift != null;
-
-                return Container(
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: SolluColors.danger.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.link_off_rounded,
+                        color: SolluColors.danger,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Putuskan Perangkat dari Outlet',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: SolluColors.textDark,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Diproses oleh: $employeeName ($employeeRole)',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: SolluColors.danger,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: hasBlockingShift ? Colors.amber.shade50 : Colors.red.shade50,
+                    color: (hasBlockingShift
+                            ? SolluColors.warning
+                            : SolluColors.danger)
+                        .withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: hasBlockingShift ? Colors.amber.shade200 : Colors.red.shade100,
+                      color: (hasBlockingShift
+                              ? SolluColors.warning
+                              : SolluColors.danger)
+                          .withValues(alpha: 0.25),
                     ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        hasBlockingShift ? Icons.lock_clock_outlined : Icons.warning_amber_rounded,
+                        hasBlockingShift
+                            ? Icons.lock_clock_outlined
+                            : Icons.warning_amber_rounded,
                         size: 20,
-                        color: hasBlockingShift ? Colors.amber.shade800 : Colors.red.shade700,
+                        color: hasBlockingShift
+                            ? SolluColors.warning
+                            : SolluColors.danger,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           hasBlockingShift
-                              ? 'Tidak dapat memutuskan perangkat: Shift #${activeShift.shiftNumber} masih terbuka. Tutup shift kasir terlebih dahulu sebelum melakukan unpair.'
-                              : 'Memutuskan perangkat ini akan menghapus seluruh data lokal kasir dan sesi login. Masukkan PIN akun Anda untuk memproses tindakan ini.',
-                          style: TextStyle(
+                              ? 'Tidak dapat memutuskan perangkat: Shift #${activeShift.shiftNumber} masih terbuka. Tutup shift kasir terlebih dahulu sebelum memutuskan perangkat.'
+                              : 'Tindakan ini akan menghapus seluruh data kasir di perangkat ini dan mengeluarkan akun aktif. Masukkan PIN Anda untuk melanjutkan.',
+                          style: const TextStyle(
                             fontSize: 12,
-                            color: hasBlockingShift ? Colors.amber.shade900 : Colors.red.shade900,
+                            color: SolluColors.textDark,
                             height: 1.4,
                           ),
                         ),
                       ),
                     ],
                   ),
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-
-            if (ref.watch(activeShiftProvider).asData?.value != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12.0),
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      context.go('/pos');
-                    },
-                    icon: const Icon(Icons.point_of_sale, size: 18),
-                    label: const Text('Buka Kasir untuk Tutup Shift'),
-                  ),
                 ),
-              )
-            else ...[
-              // PIN Input Field
-              Center(
-                child: Text(
-                  'Masukkan PIN $employeeName',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: SolluColors.textDark,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              _isLoading
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24.0),
-                        child: CircularProgressIndicator(),
+                const SizedBox(height: 20),
+                if (hasBlockingShift)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          context.go('/pos');
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: SolluColors.primary,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.point_of_sale, size: 18),
+                        label: const Text('Buka Kasir untuk Tutup Shift'),
                       ),
-                    )
-                  : _PinSingleCharForm(
-                      errorMessage: _errorMessage ?? '',
-                      onCompleted: (pin) {
-                        _handleUnpair(pin);
-                      },
                     ),
-            ],
-
-            const SizedBox(height: 24),
-
-            // Action Buttons
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+                  )
+                else ...[
+                  Center(
+                    child: Text(
+                      'Masukkan PIN $employeeName',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: SolluColors.textDark,
+                      ),
                     ),
-                    minimumSize: const Size(64, 48),
-                    foregroundColor: SolluColors.textMuted,
                   ),
-                  child: const Text('Batal'),
+                  const SizedBox(height: 16),
+                  _isLoading
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: CircularProgressIndicator(),
+                          ),
+                        )
+                      : _PinSingleCharForm(
+                          errorMessage: _errorMessage ?? '',
+                          onCompleted: _handleUnpair,
+                        ),
+                ],
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed:
+                          _isLoading ? null : () => Navigator.of(context).pop(),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        minimumSize: const Size(72, 48),
+                        foregroundColor: SolluColors.textMuted,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('Batal'),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
 }
 
 class _PinSingleCharForm extends StatefulWidget {
-  final Function(String) onCompleted;
+  final ValueChanged<String> onCompleted;
   final String errorMessage;
 
   const _PinSingleCharForm({
@@ -396,6 +425,10 @@ class _PinSingleCharFormState extends State<_PinSingleCharForm> {
     (_) => TextEditingController(),
   );
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  final List<FocusNode> _listenerFocusNodes = List.generate(
+    6,
+    (_) => FocusNode(skipTraversal: true),
+  );
 
   @override
   void initState() {
@@ -412,7 +445,7 @@ class _PinSingleCharFormState extends State<_PinSingleCharForm> {
     super.didUpdateWidget(oldWidget);
     if (widget.errorMessage.isNotEmpty &&
         oldWidget.errorMessage != widget.errorMessage) {
-      for (var c in _controllers) {
+      for (final c in _controllers) {
         c.clear();
       }
       if (mounted) {
@@ -423,10 +456,13 @@ class _PinSingleCharFormState extends State<_PinSingleCharForm> {
 
   @override
   void dispose() {
-    for (var c in _controllers) {
+    for (final c in _controllers) {
       c.dispose();
     }
-    for (var f in _focusNodes) {
+    for (final f in _focusNodes) {
+      f.dispose();
+    }
+    for (final f in _listenerFocusNodes) {
       f.dispose();
     }
     super.dispose();
@@ -449,10 +485,10 @@ class _PinSingleCharFormState extends State<_PinSingleCharForm> {
   Widget _buildSingleBox(int index) {
     final hasError = widget.errorMessage.isNotEmpty;
     return SizedBox(
-      width: 44,
+      width: 48,
       height: 54,
       child: KeyboardListener(
-        focusNode: FocusNode(),
+        focusNode: _listenerFocusNodes[index],
         onKeyEvent: (event) {
           if (event is KeyDownEvent &&
               event.logicalKey == LogicalKeyboardKey.backspace) {
@@ -479,7 +515,7 @@ class _PinSingleCharFormState extends State<_PinSingleCharForm> {
             counterText: '',
             contentPadding: EdgeInsets.zero,
             filled: true,
-            fillColor: Colors.white,
+            fillColor: SolluColors.surface,
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(

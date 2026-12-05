@@ -13,6 +13,7 @@ class ApiEndpoints {
   // --- Sync Engine V2 (Unified Push & Pull) ---
   static const String syncV2Push = '$posV2Prefix/sync/push';
   static const String syncV2Pull = '$posV2Prefix/sync/pull';
+  static const String transactionsV2 = '$posV2Prefix/transactions';
 
   // --- Device Management & Pairing ---
   static const String deviceConnect = '$posPrefix/device/connect';

@@ -6,8 +6,8 @@ import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 
-/// Centralized Sync Center modal for inspecting offline outbox queue,
-/// retrying failed operations, triggering Full Resync, and viewing the last 20 sync logs.
+/// Pusat Sinkronisasi terpusat untuk memantau antrean pengiriman,
+/// mencoba ulang data tertunda, dan melihat riwayat sinkronisasi.
 class SyncCenterDialog extends ConsumerStatefulWidget {
   const SyncCenterDialog({super.key});
 
@@ -22,21 +22,9 @@ class SyncCenterDialog extends ConsumerStatefulWidget {
   ConsumerState<SyncCenterDialog> createState() => _SyncCenterDialogState();
 }
 
-class _SyncCenterDialogState extends ConsumerState<SyncCenterDialog>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
+class _SyncCenterDialogState extends ConsumerState<SyncCenterDialog> {
+  int _selectedTabIndex = 0;
+  bool _showAdvanced = false;
 
   @override
   Widget build(BuildContext context) {
@@ -50,77 +38,87 @@ class _SyncCenterDialogState extends ConsumerState<SyncCenterDialog>
         syncStateAsync.value?.lastSuccessSyncAt ?? status.lastSuccessSyncAt;
     final formattedLastSync = lastSuccess != null
         ? DateFormat('dd MMM yyyy, HH:mm:ss').format(lastSuccess)
-        : 'Belum pernah sinkron';
+        : 'Belum pernah sinkronisasi';
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: SolluColors.surface,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 620),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-              child: Row(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Icon(
-                    Icons.sync_rounded,
-                    color: status.hasFailed
-                        ? SolluColors.danger
-                        : SolluColors.primary,
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: (status.hasFailed
+                              ? SolluColors.danger
+                              : SolluColors.primary)
+                          .withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.sync_rounded,
+                      color: status.hasFailed
+                          ? SolluColors.danger
+                          : SolluColors.primary,
+                      size: 22,
+                    ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
-                      'Pusat Sinkronisasi POS',
+                      'Pusat Sinkronisasi',
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.bold,
+                        color: SolluColors.textDark,
                       ),
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    tooltip: 'Tutup',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: SolluColors.textMuted,
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
-            ),
-
-            // Status summary card
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Container(
-                padding: const EdgeInsets.all(12),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: SolluColors.background,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: SolluColors.neutral),
+                  border: Border.all(color: SolluColors.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(
-                      spacing: 12,
+                      spacing: 8,
                       runSpacing: 8,
                       children: [
                         _StatusChip(
-                          label: status.isOnline ? 'API Online' : 'Offline',
+                          label: status.isOnline ? 'Terhubung' : 'Offline',
                           color: status.isOnline
                               ? SolluColors.success
                               : SolluColors.warning,
                         ),
                         _StatusChip(
-                          label: status.isReverbConnected
-                              ? 'Realtime Aktif'
-                              : 'Realtime Standby',
-                          color: status.isReverbConnected
-                              ? SolluColors.primary
-                              : SolluColors.textMuted,
-                        ),
-                        _StatusChip(
-                          label: 'Antrean: ${status.pendingCount}',
+                          label: 'Menunggu Terkirim: ${status.pendingCount}',
                           color: status.pendingCount > 0
                               ? SolluColors.warning
                               : SolluColors.textMuted,
@@ -132,100 +130,244 @@ class _SyncCenterDialogState extends ConsumerState<SyncCenterDialog>
                           ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Text(
-                      'Sinkron terakhir (Server): $formattedLastSync',
-                      style: TextStyle(
+                      'Sinkron terakhir: $formattedLastSync',
+                      style: const TextStyle(
                         fontSize: 12,
                         color: SolluColors.textMuted,
                       ),
                     ),
                     if (status.lastError != null &&
                         status.lastError!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Text(
-                        'Error terakhir: ${status.lastError}',
-                        style: TextStyle(
+                        'Kendala terakhir: ${status.lastError}',
+                        style: const TextStyle(
                           fontSize: 12,
                           color: SolluColors.danger,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 10,
+                      runSpacing: 10,
                       children: [
                         ElevatedButton.icon(
                           onPressed: status.isSyncing
                               ? null
                               : () => engine.syncNow(
-                                  trigger: SyncTrigger.manual,
-                                ),
+                                    trigger: SyncTrigger.manual,
+                                  ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: SolluColors.primary,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
                           icon: status.isSyncing
                               ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
+                                  width: 16,
+                                  height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
+                                    color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.sync_rounded, size: 16),
-                          label: const Text('Sinkron Sekarang'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: status.isSyncing
-                              ? null
-                              : () => engine.fullResync(),
-                          icon: const Icon(Icons.cloud_download_outlined, size: 16),
-                          label: const Text('Full Resync Master'),
+                              : const Icon(Icons.sync_rounded, size: 18),
+                          label: Text(
+                            status.isSyncing
+                                ? 'Menyinkronkan...'
+                                : 'Sinkron Sekarang',
+                          ),
                         ),
                         if (status.hasFailed)
-                          TextButton.icon(
+                          OutlinedButton.icon(
                             onPressed: status.isSyncing
                                 ? null
                                 : () => engine.retryAllFailed(),
-                            icon: Icon(
-                              Icons.replay_rounded,
-                              size: 16,
-                              color: SolluColors.danger,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: SolluColors.danger,
+                              side: const BorderSide(color: SolluColors.danger),
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
-                            label: Text(
-                              'Coba Ulang Semua Gagal',
-                              style: TextStyle(color: SolluColors.danger),
-                            ),
+                            icon: const Icon(Icons.replay_rounded, size: 18),
+                            label: const Text('Coba Ulang Semua'),
                           ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: () =>
+                          setState(() => _showAdvanced = !_showAdvanced),
+                      borderRadius: BorderRadius.circular(12),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.tune_rounded,
+                                size: 18,
+                                color: SolluColors.textMuted,
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Pengaturan Lanjutan',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: SolluColors.textDark,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                _showAdvanced
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                color: SolluColors.textMuted,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_showAdvanced) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Pembaruan Otomatis',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                          ),
+                          _StatusChip(
+                            label:
+                                status.isReverbConnected ? 'Aktif' : 'Siaga',
+                            color: status.isReverbConnected
+                                ? SolluColors.primary
+                                : SolluColors.textMuted,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Gunakan opsi di bawah jika daftar produk, stok, atau karyawan perlu dimuat ulang seluruhnya dari pusat.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SolluColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: status.isSyncing
+                            ? null
+                            : () => engine.fullResync(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: SolluColors.primary,
+                          side: const BorderSide(color: SolluColors.primary),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.cloud_download_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Muat Ulang Semua Data'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                height: 48,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: SolluColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: SolluColors.neutral),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildSegmentTab(
+                        label: 'Antrean Data (${status.totalUnsynced})',
+                        isSelected: _selectedTabIndex == 0,
+                        onTap: () => setState(() => _selectedTabIndex = 0),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: _buildSegmentTab(
+                        label: 'Riwayat',
+                        isSelected: _selectedTabIndex == 1,
+                        onTap: () => setState(() => _selectedTabIndex = 1),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
+              const SizedBox(height: 12),
+              if (_selectedTabIndex == 0)
+                _OutboxListSection(
+                  outboxAsync: outboxAsync,
+                  isSyncing: status.isSyncing,
+                  onRetry: (key) => engine.retryItem(key),
+                )
+              else
+                _LogsListSection(logsAsync: logsAsync),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-            const SizedBox(height: 12),
-            TabBar(
-              controller: _tabController,
-              tabs: [
-                Tab(text: 'Antrean Outbox (${status.totalUnsynced})'),
-                const Tab(text: '20 Log Terakhir'),
-              ],
-            ),
-
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  _OutboxListTab(
-                    outboxAsync: outboxAsync,
-                    isSyncing: status.isSyncing,
-                    onRetry: (key) => engine.retryItem(key),
-                  ),
-                  _LogsListTab(logsAsync: logsAsync),
-                ],
-              ),
-            ),
-          ],
+  Widget _buildSegmentTab({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isSelected ? SolluColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: isSelected ? Colors.white : SolluColors.textDark,
+          ),
         ),
       ),
     );
@@ -241,15 +383,15 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: color,
         ),
@@ -258,85 +400,165 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
-class _OutboxListTab extends StatelessWidget {
+class _OutboxListSection extends StatelessWidget {
   final AsyncValue<List<SyncOutboxEntry>> outboxAsync;
   final bool isSyncing;
   final Future<void> Function(String idempotencyKey) onRetry;
 
-  const _OutboxListTab({
+  const _OutboxListSection({
     required this.outboxAsync,
     required this.isSyncing,
     required this.onRetry,
   });
 
+  String _formatOperationLabel(String operationType) {
+    switch (operationType) {
+      case 'transaction.create':
+        return 'Transaksi Penjualan';
+      case 'transaction.void':
+        return 'Pembatalan Transaksi';
+      case 'shift.open':
+        return 'Buka Shift Kasir';
+      case 'shift.close':
+        return 'Tutup Shift Kasir';
+      case 'shift.cash_log':
+        return 'Catatan Kas Shift';
+      default:
+        return 'Aktivitas Kasir';
+    }
+  }
+
+  String _formatStatusLabel(String status) {
+    switch (status) {
+      case 'pending':
+        return 'Menunggu';
+      case 'syncing':
+        return 'Mengirim';
+      case 'failed':
+        return 'Gagal';
+      default:
+        return 'Tertunda';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return outboxAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(child: Text('Gagal memuat antrean: $err')),
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 32),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (_, _) => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(
+          child: Text(
+            'Gagal memuat daftar antrean data.',
+            style: TextStyle(color: SolluColors.danger),
+          ),
+        ),
+      ),
       data: (items) {
         if (items.isEmpty) {
-          return const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.check_circle_outline, size: 40, color: Colors.green),
-                SizedBox(height: 8),
-                Text('Semua data lokal sudah tersinkron ke cloud.'),
-              ],
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 40,
+                    color: SolluColors.success,
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Semua data sudah tersinkron.',
+                    style: TextStyle(color: SolluColors.textMuted),
+                  ),
+                ],
+              ),
             ),
           );
         }
 
         return ListView.separated(
-          padding: const EdgeInsets.all(16),
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: items.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, index) {
             final item = items[index];
             final isFailed = item.status == 'failed';
             final timeStr = DateFormat('dd/MM HH:mm:ss').format(item.occurredAt);
-            return ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                isFailed
-                    ? Icons.error_outline_rounded
-                    : Icons.schedule_rounded,
-                color: isFailed ? SolluColors.danger : SolluColors.warning,
-              ),
-              title: Text(
-                '${item.operationType} • ${item.entityId.substring(0, 8)}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            final statusLabel = _formatStatusLabel(item.status);
+            final attemptsText =
+                item.attempts > 0 ? ' • Percobaan: ${item.attempts}' : '';
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    'Waktu: $timeStr • Percobaan: ${item.attempts} • Status: ${item.status}',
-                    style: const TextStyle(fontSize: 11),
+                  Icon(
+                    isFailed
+                        ? Icons.error_outline_rounded
+                        : Icons.schedule_rounded,
+                    color: isFailed ? SolluColors.danger : SolluColors.warning,
                   ),
-                  if (item.lastErrorMessage != null &&
-                      item.lastErrorMessage!.isNotEmpty)
-                    Text(
-                      item.lastErrorMessage!,
-                      style: TextStyle(fontSize: 11, color: SolluColors.danger),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _formatOperationLabel(item.operationType),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: SolluColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Waktu: $timeStr • Status: $statusLabel$attemptsText',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: SolluColors.textMuted,
+                          ),
+                        ),
+                        if (item.lastErrorMessage != null &&
+                            item.lastErrorMessage!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            item.lastErrorMessage!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: SolluColors.danger,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
                     ),
-                ],
-              ),
-              trailing: isFailed
-                  ? TextButton(
+                  ),
+                  if (isFailed) ...[
+                    const SizedBox(width: 8),
+                    TextButton(
                       onPressed: isSyncing
                           ? null
                           : () => onRetry(item.idempotencyKey),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                       child: const Text('Coba Lagi'),
-                    )
-                  : null,
+                    ),
+                  ],
+                ],
+              ),
             );
           },
         );
@@ -345,23 +567,100 @@ class _OutboxListTab extends StatelessWidget {
   }
 }
 
-class _LogsListTab extends StatelessWidget {
+class _LogsListSection extends StatelessWidget {
   final AsyncValue<List<SyncActivityLog>> logsAsync;
 
-  const _LogsListTab({required this.logsAsync});
+  const _LogsListSection({required this.logsAsync});
+
+  String _formatTriggerSource(String triggerSource) {
+    switch (triggerSource) {
+      case 'manual':
+        return 'Sinkron Manual';
+      case 'checkout':
+        return 'Setelah Transaksi';
+      case 'voidTx':
+      case 'void_tx':
+        return 'Pembatalan Transaksi';
+      case 'shift':
+        return 'Aktivitas Shift';
+      case 'reverb':
+        return 'Pembaruan Otomatis';
+      case 'reconnect':
+        return 'Terkoneksi Kembali';
+      case 'heartbeat':
+        return 'Sinkron Berkala';
+      case 'fullResync':
+      case 'full_resync':
+        return 'Muat Ulang Data';
+      case 'retry':
+        return 'Kirim Ulang';
+      case 'startup':
+        return 'Saat Aplikasi Dibuka';
+      default:
+        return 'Sinkronisasi Data';
+    }
+  }
+
+  String _formatPulledSummary(String rawSummary) {
+    if (rawSummary.isEmpty) return '';
+    if (rawSummary == 'Delta: tidak ada perubahan') {
+      return 'Tidak ada perubahan data';
+    }
+    if (rawSummary.startsWith('Full: ')) {
+      return 'Pembaruan penuh: ${rawSummary.substring(6)}';
+    }
+    if (rawSummary.startsWith('Delta: ')) {
+      return 'Pembaruan: ${rawSummary.substring(7)}';
+    }
+    return rawSummary;
+  }
+
+  String _buildTitle(SyncActivityLog log) {
+    final triggerLabel = _formatTriggerSource(log.triggerSource);
+    if (log.pushedCount > 0 && log.failedCount > 0) {
+      return '$triggerLabel • ${log.pushedCount} terkirim, ${log.failedCount} gagal';
+    }
+    if (log.pushedCount > 0) {
+      return '$triggerLabel • ${log.pushedCount} data terkirim';
+    }
+    if (log.failedCount > 0) {
+      return '$triggerLabel • ${log.failedCount} gagal dikirim';
+    }
+    return triggerLabel;
+  }
 
   @override
   Widget build(BuildContext context) {
     return logsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(child: Text('Gagal memuat log: $err')),
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 32),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (_, _) => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(
+          child: Text(
+            'Gagal memuat riwayat sinkronisasi.',
+            style: TextStyle(color: SolluColors.danger),
+          ),
+        ),
+      ),
       data: (logs) {
         if (logs.isEmpty) {
-          return const Center(child: Text('Belum ada riwayat aktivitas sync.'));
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                'Belum ada riwayat sinkronisasi.',
+                style: TextStyle(color: SolluColors.textMuted),
+              ),
+            ),
+          );
         }
 
         return ListView.separated(
-          padding: const EdgeInsets.all(16),
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: logs.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, index) {
@@ -369,41 +668,63 @@ class _LogsListTab extends StatelessWidget {
             final color = log.status == 'success'
                 ? SolluColors.success
                 : (log.status == 'partial'
-                      ? SolluColors.warning
-                      : SolluColors.danger);
+                    ? SolluColors.warning
+                    : SolluColors.danger);
             final timeStr = DateFormat('dd/MM HH:mm:ss').format(log.createdAt);
+            final summary = _formatPulledSummary(log.pulledSummary);
 
-            return ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                log.status == 'success'
-                    ? Icons.check_circle_rounded
-                    : Icons.warning_amber_rounded,
-                color: color,
-                size: 18,
-              ),
-              title: Text(
-                '${log.triggerSource.toUpperCase()} • ${log.durationMs}ms • Push: ${log.pushedCount} (Gagal: ${log.failedCount})',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Column(
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '$timeStr${log.pulledSummary.isNotEmpty ? ' • ${log.pulledSummary}' : ''}',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                  if (log.errorMessage != null && log.errorMessage!.isNotEmpty)
-                    Text(
-                      log.errorMessage!,
-                      style: TextStyle(fontSize: 11, color: SolluColors.danger),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      log.status == 'success'
+                          ? Icons.check_circle_rounded
+                          : Icons.warning_amber_rounded,
+                      color: color,
+                      size: 18,
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _buildTitle(log),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: SolluColors.textDark,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$timeStr${summary.isNotEmpty ? ' • $summary' : ''}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: SolluColors.textMuted,
+                          ),
+                        ),
+                        if (log.errorMessage != null &&
+                            log.errorMessage!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            log.errorMessage!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: SolluColors.danger,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             );

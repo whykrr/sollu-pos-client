@@ -132,12 +132,14 @@ class TransactionFilterState {
   final DateTime? date;
   final String? channel;
   final String? syncStatus;
+  final String status;
 
   const TransactionFilterState({
     this.query = '',
     this.date,
     this.channel,
     this.syncStatus,
+    this.status = 'all',
   });
 
   TransactionFilterState copyWith({
@@ -148,12 +150,14 @@ class TransactionFilterState {
     bool clearChannel = false,
     String? syncStatus,
     bool clearSyncStatus = false,
+    String? status,
   }) {
     return TransactionFilterState(
       query: query ?? this.query,
       date: clearDate ? null : (date ?? this.date),
       channel: clearChannel ? null : (channel ?? this.channel),
       syncStatus: clearSyncStatus ? null : (syncStatus ?? this.syncStatus),
+      status: status ?? this.status,
     );
   }
 }
@@ -189,6 +193,16 @@ class TransactionFilterNotifier extends Notifier<TransactionFilterState> {
       state = state.copyWith(syncStatus: syncStatus);
     }
   }
+
+  void setStatus(String status) {
+    if (status == 'all' || status == 'paid' || status == 'void') {
+      state = state.copyWith(status: status);
+    }
+  }
+
+  void reset() {
+    state = const TransactionFilterState();
+  }
 }
 
 final transactionFilterProvider =
@@ -209,6 +223,19 @@ final allTransactionsProvider = StreamProvider<List<Transaction>>((ref) {
   );
 });
 
+/// Stream transaksi untuk metrik KPI & count badge riwayat transaksi
+/// (mengikuti filter pencarian, tanggal, dan channel tanpa menyusutkan total saat syncStatus dipilih).
+final historyBaseTransactionsProvider = StreamProvider<List<Transaction>>((ref) {
+  final repository = ref.watch(transactionRepositoryProvider);
+  final filter = ref.watch(transactionFilterProvider);
+
+  return repository.watchAllTransactions(
+    searchQuery: filter.query.trim().isEmpty ? null : filter.query.trim(),
+    date: filter.date,
+    channel: filter.channel,
+  );
+});
+
 final paymentMethodSummaryProvider = StreamProvider<List<PaymentMethodSummary>>(
   (ref) {
     final repository = ref.watch(transactionRepositoryProvider);
@@ -218,6 +245,8 @@ final paymentMethodSummaryProvider = StreamProvider<List<PaymentMethodSummary>>(
       searchQuery: filter.query.trim().isEmpty ? null : filter.query.trim(),
       date: filter.date,
       channel: filter.channel,
+      syncStatus: filter.syncStatus,
+      statusFilter: filter.status,
     );
   },
 );

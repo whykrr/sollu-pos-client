@@ -313,6 +313,18 @@ class SyncPullExecutor {
     final updatedProductItems = _asMapList(changes['product_items']);
     final updatedPrices = _asMapList(changes['prices']);
     final updatedBalances = _asMapList(changes['inventory_balances']);
+    final updatedVariantGroups = _asMapList(changes['variant_groups']);
+    final updatedVariantGroupOptions = _asMapList(
+      changes['variant_group_options'],
+    );
+    final updatedProductItemVarOpts = _asMapList(
+      changes['product_item_variant_group_options'],
+    );
+    final updatedProductModifierGroups = _asMapList(
+      changes['product_modifier_groups'],
+    );
+    final updatedModifierGroups = _asMapList(changes['modifier_groups']);
+    final updatedModifierOptions = _asMapList(changes['modifier_options']);
     final updatedCategories = _asMapList(changes['categories']);
     final updatedPaymentMethods = _asMapList(changes['payment_methods']);
     final updatedPromos = _asMapList(changes['promos']);
@@ -323,6 +335,12 @@ class SyncPullExecutor {
     await _db.transaction(() async {
       // 1. Tombstones
       if (deletedProductItemIds.isNotEmpty) {
+        final itemInvs = await (_db.select(_db.inventories)
+              ..where((t) => t.productItemId.isIn(deletedProductItemIds)))
+            .get();
+        for (final inv in itemInvs) {
+          await _deactivateOrDeleteInventoryInTx(inv.id);
+        }
         await (_db.delete(
           _db.productItemVariantGroupOptions,
         )..where((t) => t.productItemId.isIn(deletedProductItemIds))).go();
@@ -334,6 +352,36 @@ class SyncPullExecutor {
         )..where((t) => t.id.isIn(deletedProductItemIds))).go();
       }
       if (deletedProductIds.isNotEmpty) {
+        final prodInvs = await (_db.select(_db.inventories)
+              ..where((t) => t.productId.isIn(deletedProductIds)))
+            .get();
+        for (final inv in prodInvs) {
+          await _deactivateOrDeleteInventoryInTx(inv.id);
+        }
+        final prodItems = await (_db.select(_db.productItems)
+              ..where((t) => t.productId.isIn(deletedProductIds)))
+            .get();
+        if (prodItems.isNotEmpty) {
+          final pItemIds = prodItems.map((e) => e.id).toList();
+          await (_db.delete(_db.productItemVariantGroupOptions)
+                ..where((t) => t.productItemId.isIn(pItemIds)))
+              .go();
+        }
+        final vGroups = await (_db.select(_db.variantGroups)
+              ..where((t) => t.productId.isIn(deletedProductIds)))
+            .get();
+        if (vGroups.isNotEmpty) {
+          final vgIds = vGroups.map((e) => e.id).toList();
+          await (_db.delete(_db.variantGroupOptions)
+                ..where((t) => t.variantGroupId.isIn(vgIds)))
+              .go();
+          await (_db.delete(_db.variantGroups)
+                ..where((t) => t.productId.isIn(deletedProductIds)))
+              .go();
+        }
+        await (_db.delete(_db.productModifierGroups)
+              ..where((t) => t.productId.isIn(deletedProductIds)))
+            .go();
         await (_db.delete(
           _db.productPrices,
         )..where((t) => t.productId.isIn(deletedProductIds))).go();
@@ -343,6 +391,89 @@ class SyncPullExecutor {
         await (_db.delete(
           _db.products,
         )..where((t) => t.id.isIn(deletedProductIds))).go();
+      }
+
+      // 1b. Replace stale product_prices per affected product_id so hard-deleted server prices never accumulate
+      if (updatedPrices.isNotEmpty) {
+        final priceProductIds = updatedPrices
+            .map((pr) => pr['product_id']?.toString())
+            .whereType<String>()
+            .where((id) => id.isNotEmpty)
+            .toSet()
+            .toList();
+        if (priceProductIds.isNotEmpty) {
+          await (_db.delete(_db.productPrices)
+                ..where((t) => t.productId.isIn(priceProductIds)))
+              .go();
+        }
+      }
+
+      // 1c. Replace variant/modifier graph for affected products when present in delta payload
+      final affectedProductIds = <String>{
+        ...updatedProducts
+            .map((p) => p['id']?.toString())
+            .whereType<String>()
+            .where((id) => id.isNotEmpty),
+        ...updatedProductItems
+            .map((pi) => pi['product_id']?.toString())
+            .whereType<String>()
+            .where((id) => id.isNotEmpty),
+        ...updatedVariantGroups
+            .map((vg) => vg['product_id']?.toString())
+            .whereType<String>()
+            .where((id) => id.isNotEmpty),
+      }.toList();
+
+      if (changes.containsKey('variant_groups') && affectedProductIds.isNotEmpty) {
+        final existingItems = await (_db.select(_db.productItems)
+              ..where((t) => t.productId.isIn(affectedProductIds)))
+            .get();
+        if (existingItems.isNotEmpty) {
+          await (_db.delete(_db.productItemVariantGroupOptions)
+                ..where(
+                  (t) => t.productItemId.isIn(
+                    existingItems.map((e) => e.id).toList(),
+                  ),
+                ))
+              .go();
+        }
+        final existingGroups = await (_db.select(_db.variantGroups)
+              ..where((t) => t.productId.isIn(affectedProductIds)))
+            .get();
+        if (existingGroups.isNotEmpty) {
+          await (_db.delete(_db.variantGroupOptions)
+                ..where(
+                  (t) => t.variantGroupId.isIn(
+                    existingGroups.map((e) => e.id).toList(),
+                  ),
+                ))
+              .go();
+          await (_db.delete(_db.variantGroups)
+                ..where((t) => t.productId.isIn(affectedProductIds)))
+              .go();
+        }
+      }
+
+      if (changes.containsKey('product_modifier_groups') &&
+          affectedProductIds.isNotEmpty) {
+        await (_db.delete(_db.productModifierGroups)
+              ..where((t) => t.productId.isIn(affectedProductIds)))
+            .go();
+      }
+
+      // Replace modifier_options per updated modifier_group_id so hard-deleted server options never remain stale
+      if (updatedModifierGroups.isNotEmpty) {
+        final updatedModGroupIds = updatedModifierGroups
+            .map((mg) => mg['id']?.toString())
+            .whereType<String>()
+            .where((id) => id.isNotEmpty)
+            .toSet()
+            .toList();
+        if (updatedModGroupIds.isNotEmpty) {
+          await (_db.delete(_db.modifierOptions)
+                ..where((t) => t.modifierGroupId.isIn(updatedModGroupIds)))
+              .go();
+        }
       }
 
       // 2. Upsert master changes
@@ -363,6 +494,42 @@ class SyncPullExecutor {
           batch.insertAllOnConflictUpdate(
             _db.productItems,
             updatedProductItems.map(_mapProductItem).toList(),
+          );
+        }
+        if (updatedVariantGroups.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            _db.variantGroups,
+            updatedVariantGroups.map(_mapVariantGroup).toList(),
+          );
+        }
+        if (updatedVariantGroupOptions.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            _db.variantGroupOptions,
+            updatedVariantGroupOptions.map(_mapVariantGroupOption).toList(),
+          );
+        }
+        if (updatedProductItemVarOpts.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            _db.productItemVariantGroupOptions,
+            updatedProductItemVarOpts.map(_mapProductItemVarOpt).toList(),
+          );
+        }
+        if (updatedModifierGroups.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            _db.modifierGroups,
+            updatedModifierGroups.map(_mapModifierGroup).toList(),
+          );
+        }
+        if (updatedModifierOptions.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            _db.modifierOptions,
+            updatedModifierOptions.map(_mapModifierOption).toList(),
+          );
+        }
+        if (updatedProductModifierGroups.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            _db.productModifierGroups,
+            updatedProductModifierGroups.map(_mapProductModifierGroup).toList(),
           );
         }
         if (updatedPrices.isNotEmpty) {
@@ -397,27 +564,97 @@ class SyncPullExecutor {
         }
       });
 
-      // 3. Upsert nested inventory items from updated_product_items
+      // 3. Option A: Upsert active inventory items & clean up inactive/untracked ones
       for (final pi in updatedProductItems) {
+        final piId = pi['id']?.toString();
+        final piTrackInventory = _toBool(pi['track_inventory']);
         final invRaw = pi['inventory_item'];
         if (invRaw is Map) {
           final invMap = Map<String, dynamic>.from(invRaw);
           final invId = invMap['id']?.toString();
           if (invId != null && invId.isNotEmpty) {
-            final existing = await (_db.select(_db.inventories)
-                  ..where((t) => t.id.equals(invId))
-                  ..limit(1))
-                .getSingleOrNull();
-            await _db
-                .into(_db.inventories)
-                .insertOnConflictUpdate(
-                  _mapInventory(
-                    invMap,
-                    stock: existing?.stock ?? 0.0,
-                    fallbackProductId: pi['product_id']?.toString(),
-                    fallbackProductItemId: pi['id']?.toString(),
-                  ),
-                );
+            final invIsActive = _toBool(
+              invMap['is_active'],
+              defaultValue: true,
+            );
+            if (!piTrackInventory || !invIsActive) {
+              await _deactivateOrDeleteInventoryInTx(invId);
+            } else {
+              final existing = await (_db.select(_db.inventories)
+                    ..where((t) => t.id.equals(invId))
+                    ..limit(1))
+                  .getSingleOrNull();
+              final resolvedName = _firstNonEmpty([
+                invMap['name']?.toString(),
+                existing?.name,
+                pi['name']?.toString(),
+              ]);
+              final resolvedSku = _firstNonEmptyNullable([
+                invMap['sku']?.toString(),
+                existing?.sku,
+                pi['sku']?.toString(),
+              ]);
+              final resolvedBarcode = _firstNonEmptyNullable([
+                invMap['barcode']?.toString(),
+                existing?.barcode,
+                pi['barcode']?.toString(),
+              ]);
+              final resolvedUnit = _firstNonEmpty([
+                invMap['unit']?.toString(),
+                existing?.unit,
+                pi['unit']?.toString(),
+                'Pcs',
+              ]);
+
+              await _db
+                  .into(_db.inventories)
+                  .insertOnConflictUpdate(
+                    InventoriesCompanion(
+                      id: Value(invId),
+                      productId: Value(
+                        (invMap['product_id'] ??
+                                pi['product_id'] ??
+                                existing?.productId ??
+                                '')
+                            .toString(),
+                      ),
+                      productItemId: Value(
+                        (invMap['product_item_id'] ??
+                                piId ??
+                                existing?.productItemId)
+                            ?.toString(),
+                      ),
+                      name: Value(resolvedName),
+                      sku: Value(resolvedSku),
+                      barcode: Value(resolvedBarcode),
+                      trackInventory: const Value(true),
+                      isActive: const Value(true),
+                      stock: Value(existing?.stock ?? 0.0),
+                      unit: Value(resolvedUnit),
+                    ),
+                  );
+            }
+          }
+        } else if (!piTrackInventory && piId != null && piId.isNotEmpty) {
+          final itemInvs = await (_db.select(_db.inventories)
+                ..where((t) => t.productItemId.equals(piId)))
+              .get();
+          for (final inv in itemInvs) {
+            await _deactivateOrDeleteInventoryInTx(inv.id);
+          }
+        }
+      }
+
+      for (final p in updatedProducts) {
+        final pid = p['id']?.toString();
+        final hasVariants = _toBool(p['has_variant'] ?? p['has_variants']);
+        final trackInv = _toBool(p['track_inventory']);
+        if (pid != null && pid.isNotEmpty && !hasVariants && !trackInv) {
+          final prodInvs = await (_db.select(_db.inventories)
+                ..where((t) => t.productId.equals(pid)))
+              .get();
+          for (final inv in prodInvs) {
+            await _deactivateOrDeleteInventoryInTx(inv.id);
           }
         }
       }
@@ -836,7 +1073,8 @@ class SyncPullExecutor {
     double? fallbackPrice,
   }) {
     final isShow = _toBool(m['is_show'], defaultValue: true);
-    final isAvail = outletAvailability ?? _toBool(m['is_available'], defaultValue: isShow);
+    final isAvail = isShow &&
+        (outletAvailability ?? _toBool(m['is_available'], defaultValue: true));
     final rawPrice = m['price'] != null ? _toDouble(m['price']) : (fallbackPrice ?? 0.0);
 
     return ProductsCompanion(
@@ -903,9 +1141,16 @@ class SyncPullExecutor {
       ModifierGroupsCompanion(
         id: Value(m['id'].toString()),
         name: Value(m['name']?.toString() ?? ''),
-        type: Value(m['type']?.toString()),
-        minSelected: Value((m['min_selected'] as num?)?.toInt() ?? 0),
-        maxSelected: Value((m['max_selected'] as num?)?.toInt() ?? 0),
+        type: Value((m['type'] ?? m['selection_type'])?.toString()),
+        minSelected: Value(
+          ((m['min_selected'] ??
+                      (_toBool(m['is_required']) ? 1 : 0)) as num?)
+                  ?.toInt() ??
+              0,
+        ),
+        maxSelected: Value(
+          ((m['max_selected'] ?? m['max_select']) as num?)?.toInt() ?? 0,
+        ),
       );
 
   ProductModifierGroupsCompanion _mapProductModifierGroup(
@@ -920,7 +1165,7 @@ class SyncPullExecutor {
         id: Value(m['id'].toString()),
         modifierGroupId: Value(m['modifier_group_id'].toString()),
         name: Value(m['name']?.toString() ?? ''),
-        price: Value(_toDouble(m['price'])),
+        price: Value(_toDouble(m['price'] ?? m['additional_price'])),
       );
 
   ProductPricesCompanion _mapProductPrice(Map<String, dynamic> m) =>
@@ -1012,6 +1257,46 @@ class SyncPullExecutor {
   );
 
   // --- Helpers ---
+
+  Future<void> _deactivateOrDeleteInventoryInTx(String invId) async {
+    await (_db.delete(_db.inventoryItemVariantGroupOptions)
+          ..where((t) => t.inventoryItemId.equals(invId)))
+        .go();
+    await (_db.delete(_db.productPrices)
+          ..where((t) => t.inventoryItemId.equals(invId)))
+        .go();
+
+    final hasReservation = await (_db.select(_db.localStockReservations)
+          ..where((t) => t.inventoryItemId.equals(invId))
+          ..limit(1))
+        .getSingleOrNull();
+
+    if (hasReservation != null) {
+      await (_db.update(_db.inventories)..where((t) => t.id.equals(invId)))
+          .write(
+            const InventoriesCompanion(
+              isActive: Value(false),
+              trackInventory: Value(false),
+            ),
+          );
+    } else {
+      await (_db.delete(_db.inventories)..where((t) => t.id.equals(invId))).go();
+    }
+  }
+
+  String _firstNonEmpty(List<String?> candidates) {
+    for (final c in candidates) {
+      if (c != null && c.trim().isNotEmpty) return c;
+    }
+    return '';
+  }
+
+  String? _firstNonEmptyNullable(List<String?> candidates) {
+    for (final c in candidates) {
+      if (c != null && c.trim().isNotEmpty) return c;
+    }
+    return null;
+  }
 
   List<Map<String, dynamic>> _asMapList(dynamic raw) {
     if (raw is! List) return const [];

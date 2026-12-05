@@ -2,22 +2,22 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sollu_pos_client/core/config/app_config.dart';
-import 'package:sollu_pos_client/core/update/app_update_provider.dart';
-import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
-import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sollu_pos_client/core/config/app_config.dart';
+import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
+import 'package:sollu_pos_client/core/services/window_service.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_center_dialog.dart';
+import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/update/app_update_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/widgets/change_pin_dialog.dart';
 import 'package:sollu_pos_client/features/auth/presentation/widgets/employee_login_dialog.dart';
-import 'package:sollu_pos_client/core/sync/presentation/sync_center_dialog.dart';
+import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart'
+    show secureStorageProvider;
+import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/widgets/device_unpair_dialog.dart';
-import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
-import 'package:sollu_pos_client/core/services/window_service.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -27,419 +27,348 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  final bool _isSyncing = false;
-  final FocusNode _focusNode = FocusNode();
-  int _spacePressCount = 0;
-  DateTime? _lastSpacePressTime;
-  bool _showHiddenDeviceInfo = false;
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  void _onSpacePressed() {
-    final now = DateTime.now();
-    if (_lastSpacePressTime == null ||
-        now.difference(_lastSpacePressTime!) > const Duration(seconds: 3)) {
-      _spacePressCount = 1;
-    } else {
-      _spacePressCount++;
-    }
-    _lastSpacePressTime = now;
-
-    if (_spacePressCount >= 5) {
-      setState(() {
-        _showHiddenDeviceInfo = !_showHiddenDeviceInfo;
-        _spacePressCount = 0;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                Icon(
-                  _showHiddenDeviceInfo
-                      ? Icons.visibility
-                      : Icons.visibility_off,
-                  color: Colors.white,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  _showHiddenDeviceInfo
-                      ? 'Mode Pengembang: Info Perangkat & Token ditampilkan!'
-                      : 'Info Perangkat & Token disembunyikan.',
-                ),
-              ],
-            ),
-            backgroundColor: _showHiddenDeviceInfo
-                ? SolluColors.success
-                : SolluColors.info,
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-        );
-      }
-    }
-  }
+  bool _showCashierAdvanced = false;
+  bool _showSystemAdvanced = false;
 
   @override
   Widget build(BuildContext context) {
-    final bool isDevMode = kDebugMode || AppConfig.appEnv == 'development';
-    final bool showDeviceInfo = isDevMode || _showHiddenDeviceInfo;
     final activeEmployee = ref.watch(activeEmployeeProvider);
-    final bool hasDevicePermission = activeEmployee != null &&
+    final bool hasDevicePermission =
+        activeEmployee != null &&
         activeEmployee.hasPermission('setting.device');
+    final bool isWindows = !kIsWeb && Platform.isWindows;
 
-    return Focus(
-      focusNode: _focusNode,
-      autofocus: true,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.space) {
-          _onSpacePressed();
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Scaffold(
-        backgroundColor: SolluColors.background,
-        appBar: AppBar(
-          title: const Text(
-            'Pengaturan Aplikasi',
-            style: TextStyle(fontWeight: FontWeight.bold),
+    return Scaffold(
+      backgroundColor: SolluColors.background,
+      appBar: AppBar(
+        title: const Text(
+          'Pengaturan',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: SolluColors.textDark,
           ),
-          backgroundColor: SolluColors.surface,
-          elevation: 0,
         ),
-        body: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 15,
-                  offset: const Offset(0, 5),
+        backgroundColor: SolluColors.surface,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: SolluColors.textDark),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildOperationsCard(activeEmployee),
+                const SizedBox(height: 20),
+                _buildCashierDisplayCard(isWindows: isWindows),
+                const SizedBox(height: 20),
+                _buildSystemCard(
+                  isWindows: isWindows,
+                  hasDevicePermission: hasDevicePermission,
                 ),
               ],
             ),
-            child: Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                const Text(
-                  'Pengaturan Umum & Perangkat',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: SolluColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.sync, color: Colors.green),
-                  ),
-                  title: const Text(
-                    'Sinkronisasi Data',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Builder(
-                    builder: (context) {
-                      final lastSync = ref.watch(lastSyncProvider);
-                      return Text(
-                        'Terakhir: ${LastSyncNotifier.formatRelative(lastSync)}',
-                        style: TextStyle(
-                          color: lastSync != null
-                              ? SolluColors.success
-                              : SolluColors.textMuted,
-                          fontWeight: lastSync != null
-                              ? FontWeight.w500
-                              : FontWeight.normal,
-                        ),
-                      );
-                    },
-                  ),
-                  trailing: _isSyncing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.chevron_right),
-                  onTap: _isSyncing ? null : _syncData,
-                ),
-                const Divider(height: 24),
-                Builder(
-                  builder: (context) {
-                    final printerConfig = ref.watch(selectedPrinterProvider);
-                    return ListTile(
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: SolluColors.primary.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.print,
-                          color: SolluColors.primary,
-                        ),
-                      ),
-                      title: const Text(
-                        'Pengaturan Printer',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        printerConfig != null
-                            ? '${printerConfig.name} (${printerConfig.paperSize.label.split(' ').first})'
-                            : 'Kelola koneksi printer Bluetooth & Thermal',
-                        style: TextStyle(
-                          color: printerConfig != null
-                              ? SolluColors.primary
-                              : null,
-                          fontWeight: printerConfig != null
-                              ? FontWeight.w500
-                              : null,
-                        ),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/settings/printer'),
-                    );
-                  },
-                ),
-                const Divider(height: 24),
-                Builder(
-                  builder: (context) {
-                    final activeEmployee = ref.watch(activeEmployeeProvider);
-                    return ListTile(
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.password, color: Colors.orange),
-                      ),
-                      title: const Text(
-                        'Ubah PIN',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        activeEmployee != null
-                            ? 'PIN Pengguna: ${activeEmployee['name']} (${activeEmployee['role']})'
-                            : 'Masuk untuk mengubah PIN akun Anda',
-                        style: TextStyle(
-                          color: activeEmployee != null
-                              ? SolluColors.primary
-                              : null,
-                          fontWeight: activeEmployee != null
-                              ? FontWeight.w500
-                              : null,
-                        ),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        if (activeEmployee == null) {
-                          EmployeeLoginDialog.show(context);
-                        } else {
-                          ChangePinDialog.show(context);
-                        }
-                      },
-                    );
-                  },
-                ),
-                const Divider(height: 24),
-                // 1. Tampilan & Mode Operasi POS (Fast Retail vs Visual Touch)
-                Consumer(
-                  builder: (context, ref, child) {
-                    final currentPosMode = ref.watch(posModeProvider);
-                    final isFast = currentPosMode == PosMode.fastRetail;
+          ),
+        ),
+      ),
+    );
+  }
 
-                    return ListTile(
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: (isFast ? SolluColors.primary : Colors.teal)
-                              .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          isFast ? Icons.flash_on : Icons.touch_app,
-                          color: isFast ? SolluColors.primary : Colors.teal,
-                        ),
-                      ),
-                      title: const Text(
-                        'Mode Operasi Kasir POS',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        isFast
-                            ? 'Fast Retail: Tabel lebar dominan, barcode auto-fokus, & keyboard shortcuts (Minimarket/Retail)'
-                            : 'Visual Touch: Grid kartu produk & kategori sidebar (F&B / Kafe)',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: SegmentedButton<PosMode>(
-                        segments: const [
-                          ButtonSegment<PosMode>(
-                            value: PosMode.fastRetail,
-                            label: Text('Fast Retail', style: TextStyle(fontSize: 12)),
-                            icon: Icon(Icons.flash_on, size: 16),
-                          ),
-                          ButtonSegment<PosMode>(
-                            value: PosMode.visualTouch,
-                            label: Text('Visual Touch', style: TextStyle(fontSize: 12)),
-                            icon: Icon(Icons.touch_app, size: 16),
-                          ),
-                        ],
-                        selected: {currentPosMode},
-                        onSelectionChanged: (newSelection) {
-                          ref.read(posModeProvider.notifier).setMode(newSelection.first);
-                        },
-                      ),
-                    );
-                  },
+  Widget _buildCardContainer({required Widget child}) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 15,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: SolluColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildOperationsCard(Map<String, dynamic>? activeEmployee) {
+    final lastSync = ref.watch(lastSyncProvider);
+    final printerConfig = ref.watch(selectedPrinterProvider);
+
+    return _buildCardContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Operasional Utama',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildActionTile(
+              icon: Icons.sync_rounded,
+              iconColor: SolluColors.success,
+              title: 'Sinkronisasi Data',
+              subtitle: 'Terakhir: ${LastSyncNotifier.formatRelative(lastSync)}',
+              subtitleColor: lastSync != null
+                  ? SolluColors.success
+                  : SolluColors.textMuted,
+              onTap: () => SyncCenterDialog.show(context),
+            ),
+            const Divider(height: 16),
+            _buildActionTile(
+              icon: Icons.print_rounded,
+              iconColor: SolluColors.primary,
+              title: 'Pengaturan Printer',
+              subtitle: printerConfig != null
+                  ? '${printerConfig.name} • ${printerConfig.paperSize.paperWidth} mm'
+                  : 'Atur printer struk & dapur',
+              subtitleColor: printerConfig != null
+                  ? SolluColors.primary
+                  : SolluColors.textMuted,
+              onTap: () => context.push('/settings/printer'),
+            ),
+            const Divider(height: 16),
+            _buildActionTile(
+              icon: Icons.password_rounded,
+              iconColor: SolluColors.warning,
+              title: 'Ubah PIN',
+              subtitle: activeEmployee != null
+                  ? 'Akun aktif: ${activeEmployee['name']} (${activeEmployee['role']})'
+                  : 'Masuk untuk mengubah PIN akun Anda',
+              subtitleColor: activeEmployee != null
+                  ? SolluColors.primary
+                  : SolluColors.textMuted,
+              onTap: () {
+                if (activeEmployee == null) {
+                  EmployeeLoginDialog.show(context);
+                } else {
+                  ChangePinDialog.show(context);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCashierDisplayCard({required bool isWindows}) {
+    final currentPosMode = ref.watch(posModeProvider);
+    final catalogMode = ref.watch(posDisplayModeProvider);
+    final isKiosk = ref.watch(fullscreenKioskProvider);
+
+    return _buildCardContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Tampilan Kasir',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Pilih tata letak layar kasir yang paling nyaman digunakan.',
+              style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildOptionCard(
+                    title: PosMode.fastRetail.label,
+                    subtitle:
+                        'Fokus tabel keranjang, pemindai barcode, dan papan ketik',
+                    isSelected: currentPosMode == PosMode.fastRetail,
+                    onTap: () => ref
+                        .read(posModeProvider.notifier)
+                        .setMode(PosMode.fastRetail),
+                  ),
                 ),
-                const Divider(height: 24),
-                // 2. Pengelompokan Katalog Produk (Produk vs Varian)
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.purple.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.dashboard_customize,
-                      color: Colors.purple,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildOptionCard(
+                    title: PosMode.visualTouch.label,
+                    subtitle:
+                        'Tampilan kartu produk dan kategori untuk layar sentuh',
+                    isSelected: currentPosMode == PosMode.visualTouch,
+                    onTap: () => ref
+                        .read(posModeProvider.notifier)
+                        .setMode(PosMode.visualTouch),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            _buildAdvancedToggle(
+              isExpanded: _showCashierAdvanced,
+              onTap: () =>
+                  setState(() => _showCashierAdvanced = !_showCashierAdvanced),
+            ),
+            if (_showCashierAdvanced) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Tampilan Katalog Produk',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: SolluColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                currentPosMode == PosMode.fastRetail
+                    ? 'Pengaturan ini hanya berlaku saat menggunakan mode Layar Sentuh.'
+                    : 'Pilih cara menampilkan daftar produk di layar kasir.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: SolluColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildOptionCard(
+                      title: 'Per Produk',
+                      subtitle: 'Gabungkan varian dalam satu kartu produk',
+                      isSelected: catalogMode == 'product',
+                      onTap: () => ref
+                          .read(posDisplayModeProvider.notifier)
+                          .setMode('product'),
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildOptionCard(
+                      title: 'Per Varian',
+                      subtitle:
+                          'Tampilkan setiap varian sebagai pilihan terpisah',
+                      isSelected: catalogMode == 'variant',
+                      onTap: () => ref
+                          .read(posDisplayModeProvider.notifier)
+                          .setMode('variant'),
+                    ),
+                  ),
+                ],
+              ),
+              if (isWindows) ...[
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: const Text(
-                    'Tampilan Katalog Produk POS',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                    'Layar Penuh Otomatis',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: SolluColors.textDark,
+                    ),
                   ),
                   subtitle: const Text(
-                    'Pilih cara mengelompokkan produk di katalog kasir',
+                    'Tampilkan kasir memenuhi layar tanpa bingkai jendela (Tekan F11)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: SolluColors.textMuted,
+                    ),
                   ),
-                  trailing: DropdownButton<String>(
-                    value: ref.watch(posDisplayModeProvider),
-                    underline: const SizedBox(),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'product',
-                        child: Text('Berbasis Produk'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'variant',
-                        child: Text('Berbasis Varian'),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        ref.read(posDisplayModeProvider.notifier).setMode(val);
-                      }
-                    },
-                  ),
+                  value: isKiosk,
+                  activeTrackColor: SolluColors.primary,
+                  onChanged: (val) async {
+                    await ref
+                        .read(fullscreenKioskProvider.notifier)
+                        .toggleKiosk(val);
+                    await WindowService.setKioskMode(val);
+                  },
                 ),
-                if (!kIsWeb && Platform.isWindows) ...[
-                  const Divider(height: 24),
-                  Consumer(
-                    builder: (context, ref, child) {
-                      final isKiosk = ref.watch(fullscreenKioskProvider);
-                      return ListTile(
-                        leading: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: SolluColors.primary.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSystemCard({
+    required bool isWindows,
+    required bool hasDevicePermission,
+  }) {
+    return _buildCardContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Sistem & Perangkat',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(
+                children: [
+                  _buildLeadingIcon(
+                    icon: Icons.verified_rounded,
+                    color: SolluColors.neutralDark,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Versi Aplikasi',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: SolluColors.textDark,
                           ),
-                          child: const Icon(
-                            Icons.fullscreen,
-                            color: SolluColors.primary,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          AppConfig.appName,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: SolluColors.textMuted,
                           ),
                         ),
-                        title: const Text(
-                          'Mode Layar Penuh Kiosk (Windows)',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: const Text(
-                          'Kunci aplikasi kasir dalam layar penuh tanpa jendela OS (Shortcut: F11)',
-                        ),
-                        trailing: Switch.adaptive(
-                          value: isKiosk,
-                          activeTrackColor: SolluColors.primary,
-                          activeThumbColor: Colors.white,
-                          onChanged: (val) async {
-                            await ref
-                                .read(fullscreenKioskProvider.notifier)
-                                .toggleKiosk(val);
-                            await WindowService.setKioskMode(val);
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                ],
-                if (showDeviceInfo) ...[
-                  const Divider(height: 24),
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.info_outline, color: Colors.blue),
+                      ],
                     ),
-                    title: const Text(
-                      'Info Perangkat & Token',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: const Text(
-                      'Lihat token Sanctum, Device UUID, & Hardware Signature',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _showDeviceInfoDialog(context),
                   ),
-                ],
-                const Divider(height: 24),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.blueGrey.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.verified, color: Colors.blueGrey),
-                  ),
-                  title: const Text(
-                    'Versi Aplikasi',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    '${AppConfig.appName} • ${AppConfig.fullVersionString} (${AppConfig.appEnv})',
-                  ),
-                  trailing: Container(
+                  const SizedBox(width: 12),
+                  Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 4,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
                       color: SolluColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       'v${AppConfig.appVersion}',
@@ -450,120 +379,387 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                   ),
-                ),
-                if (Platform.isWindows) const _WindowsUpdateStatusTile(),
-                if (hasDevicePermission) ...[
-                  const Divider(height: 24),
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: SolluColors.danger.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.link_off_rounded,
-                        color: SolluColors.danger,
-                      ),
-                    ),
-                    title: const Text(
-                      'Putuskan Sambungan Perangkat',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: SolluColors.danger,
-                      ),
-                    ),
-                    subtitle: const Text(
-                      'Putus otorisasi API outlet dan reset data kasir lokal di perangkat ini',
-                    ),
-                    trailing: const Icon(
-                      Icons.chevron_right,
-                      color: SolluColors.danger,
-                    ),
-                    onTap: () => DeviceUnpairDialog.show(context),
-                  ),
                 ],
-              ],
+              ),
             ),
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            _buildAdvancedToggle(
+              isExpanded: _showSystemAdvanced,
+              onTap: () =>
+                  setState(() => _showSystemAdvanced = !_showSystemAdvanced),
+            ),
+            if (_showSystemAdvanced) ...[
+              if (isWindows) ...[
+                const SizedBox(height: 8),
+                const _WindowsUpdateStatusTile(),
+              ],
+              const Divider(height: 20),
+              _buildActionTile(
+                icon: Icons.info_outline_rounded,
+                iconColor: SolluColors.info,
+                title: 'Informasi Perangkat',
+                subtitle: 'Lihat identitas dan kode akses perangkat ini',
+                onTap: () => _showDeviceInfoDialog(context),
+              ),
+              if (hasDevicePermission) ...[
+                const Divider(height: 16),
+                _buildActionTile(
+                  icon: Icons.link_off_rounded,
+                  iconColor: SolluColors.danger,
+                  titleColor: SolluColors.danger,
+                  chevronColor: SolluColors.danger,
+                  title: 'Putuskan Perangkat dari Outlet',
+                  subtitle:
+                      'Hapus koneksi outlet dan bersihkan data kasir di perangkat ini',
+                  onTap: () => DeviceUnpairDialog.show(context),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeadingIcon({
+    required IconData icon,
+    required Color color,
+  }) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, color: color, size: 22),
+    );
+  }
+
+  Widget _buildActionTile({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    Color? titleColor,
+    Color? subtitleColor,
+    Color? chevronColor,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: Row(
+            children: [
+              _buildLeadingIcon(icon: icon, color: iconColor),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: titleColor ?? SolluColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: subtitleColor ?? SolluColors.textMuted,
+                        fontWeight: subtitleColor != null
+                            ? FontWeight.w500
+                            : FontWeight.normal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: chevronColor ?? SolluColors.textMuted,
+              ),
+            ],
           ),
         ),
       ),
-    ),
-  );
-}
-
-  Future<void> _syncData() async {
-    await SyncCenterDialog.show(context);
+    );
   }
 
-  void _showDeviceInfoDialog(BuildContext context) async {
-    final storage = SecureStorageService();
+  Widget _buildAdvancedToggle({
+    required bool isExpanded,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.tune_rounded,
+                size: 18,
+                color: SolluColors.textMuted,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Pengaturan Lanjutan',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+              ),
+              Icon(
+                isExpanded
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                color: SolluColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOptionCard({
+    required String title,
+    required String subtitle,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 72),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? SolluColors.primary.withValues(alpha: 0.06)
+              : SolluColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? SolluColors.primary : SolluColors.neutral,
+            width: isSelected ? 1.8 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: isSelected
+                          ? SolluColors.primary
+                          : SolluColors.textDark,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  isSelected
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  size: 18,
+                  color: isSelected
+                      ? SolluColors.primary
+                      : SolluColors.textMuted,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 11,
+                color: SolluColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showDeviceInfoDialog(BuildContext context) async {
+    final storage = ref.read(secureStorageProvider);
     final token = await storage.getToken();
     final uuid = await storage.getDeviceUuid();
     final signature = await storage.getHardwareSignature();
 
     if (!context.mounted) return;
 
-    showDialog(
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(
-          'Detail Perangkat & Token',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildInfoItem(
-                'Bearer Token (Sanctum)',
-                token ?? 'Belum ada token',
-              ),
-              const SizedBox(height: 12),
-              _buildInfoItem('Device UUID', uuid ?? 'Belum tergenerasi'),
-              const SizedBox(height: 12),
-              _buildInfoItem(
-                'Hardware Signature (SHA-256)',
-                signature ?? 'Belum tergenerasi',
-              ),
-            ],
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    _buildLeadingIcon(
+                      icon: Icons.info_outline_rounded,
+                      color: SolluColors.info,
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Informasi Perangkat',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: SolluColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Divider(height: 1),
+                const SizedBox(height: 16),
+                _buildDeviceInfoItem(
+                  dialogContext,
+                  title: 'Identitas Perangkat',
+                  value: uuid ?? 'Belum tersedia',
+                ),
+                const SizedBox(height: 12),
+                _buildDeviceInfoItem(
+                  dialogContext,
+                  title: 'Kode Pengenal Perangkat',
+                  value: signature ?? 'Belum tersedia',
+                ),
+                const SizedBox(height: 12),
+                _buildDeviceInfoItem(
+                  dialogContext,
+                  title: 'Kode Akses Outlet',
+                  value: token ?? 'Belum tersedia',
+                ),
+                const SizedBox(height: 20),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: SolluColors.primary,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(104, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text('Tutup'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Tutup'),
-          ),
-        ],
       ),
     );
   }
 
-  Widget _buildInfoItem(String title, String value) {
+  Widget _buildDeviceInfoItem(
+    BuildContext context, {
+    required String title,
+    required String value,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
           style: const TextStyle(
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w600,
             fontSize: 12,
-            color: Colors.grey,
+            color: SolluColors.textMuted,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
           decoration: BoxDecoration(
-            color: Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(8),
+            color: SolluColors.background,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: SolluColors.border),
           ),
-          child: SelectableText(
-            value,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: SelectableText(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Salin $title',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(
+                  Icons.copy_rounded,
+                  size: 18,
+                  color: SolluColors.textMuted,
+                ),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: value));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('$title disalin ke papan klip.'),
+                      behavior: SnackBarBehavior.floating,
+                      duration: const Duration(seconds: 2),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ],
@@ -579,63 +775,78 @@ class _WindowsUpdateStatusTile extends ConsumerWidget {
     final updateState = ref.watch(appUpdateProvider);
     final notifier = ref.read(appUpdateProvider.notifier);
 
-    String subtitle;
+    final String subtitle;
     switch (updateState.status) {
       case AppUpdateStatus.idle:
-        subtitle = 'Pembaruan otomatis aktif melalui Cloudflare R2';
-        break;
+        subtitle = 'Pembaruan otomatis aktif';
       case AppUpdateStatus.checking:
         subtitle = 'Memeriksa pembaruan terbaru...';
-        break;
       case AppUpdateStatus.upToDate:
         subtitle = 'Aplikasi sudah menggunakan versi terbaru';
-        break;
       case AppUpdateStatus.downloading:
         final percent = (updateState.progress * 100).toStringAsFixed(0);
-        subtitle =
-            'Mengunduh ${updateState.manifest?.tag ?? "pembaruan"} ($percent%)...';
-        break;
+        subtitle = 'Mengunduh pembaruan ($percent%)...';
       case AppUpdateStatus.readyToInstall:
         subtitle =
-            'Versi ${updateState.manifest?.tag ?? ""} siap dipasang';
-        break;
+            'Versi ${updateState.manifest?.tag ?? "terbaru"} siap dipasang';
       case AppUpdateStatus.error:
-        subtitle = updateState.errorMessage ?? 'Gagal memeriksa pembaruan';
-        break;
+        subtitle =
+            updateState.errorMessage ?? 'Gagal memeriksa pembaruan. Coba lagi.';
     }
 
-    return Column(
-      children: [
-        const Divider(height: 24),
-        ListTile(
-          leading: Container(
-            padding: const EdgeInsets.all(10),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: SolluColors.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
               Icons.system_update_alt_rounded,
               color: SolluColors.primary,
+              size: 22,
             ),
           ),
-          title: const Text(
-            'Pembaruan Aplikasi (Windows)',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(subtitle),
-              if (updateState.status == AppUpdateStatus.downloading) ...[
-                const SizedBox(height: 6),
-                LinearProgressIndicator(value: updateState.progress),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Pembaruan Aplikasi',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: SolluColors.textMuted,
+                  ),
+                ),
+                if (updateState.status == AppUpdateStatus.downloading) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(value: updateState.progress),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-          trailing: _buildTrailingAction(updateState, notifier),
-        ),
-      ],
+          const SizedBox(width: 12),
+          _buildTrailingAction(updateState, notifier),
+        ],
+      ),
     );
   }
 
@@ -646,22 +857,44 @@ class _WindowsUpdateStatusTile extends ConsumerWidget {
     if (state.status == AppUpdateStatus.checking ||
         state.status == AppUpdateStatus.downloading) {
       return const SizedBox(
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(strokeWidth: 2),
+        width: 48,
+        height: 48,
+        child: Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
       );
     }
 
     if (state.status == AppUpdateStatus.readyToInstall) {
       return ElevatedButton(
         onPressed: notifier.restartAndInstall,
-        child: const Text('Restart & Update'),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: SolluColors.primary,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: const Text('Muat Ulang & Perbarui'),
       );
     }
 
     return OutlinedButton(
       onPressed: () => notifier.checkForUpdates(silentOnError: false),
-      child: const Text('Cek Pembaruan'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: SolluColors.primary,
+        side: const BorderSide(color: SolluColors.primary),
+        minimumSize: const Size(0, 48),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+      child: const Text('Periksa Pembaruan'),
     );
   }
 }

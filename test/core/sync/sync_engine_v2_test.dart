@@ -345,4 +345,347 @@ void main() {
       );
     },
   );
+
+  test(
+    'Delta pull replaces orphaned product_prices, removes inactive inventories (Option A), and syncs variant/modifier deltas',
+    () async {
+      // Seed an orphaned old base price + inactive inventory_item for prod-1
+      await db.into(db.productPrices).insert(
+            ProductPricesCompanion.insert(
+              id: 'old-uuid-price',
+              productId: 'prod-1',
+              amount: const Value(20000.0),
+            ),
+          );
+      await db.into(db.productPrices).insert(
+            ProductPricesCompanion.insert(
+              id: 'price-item-pitem-1',
+              productId: 'prod-1',
+              productItemId: const Value('pitem-1'),
+              inventoryItemId: const Value('inv-1'),
+              amount: const Value(20000.0),
+            ),
+          );
+
+      await outboxDao.saveServerCursor(serverCursor: '2026-12-05T00:00:00Z');
+      fakeAdapter.onRequest = (options) async {
+        return {
+          'success': true,
+          'data': {
+            'mode': 'delta',
+            'server_cursor': '2026-12-05T00:10:00Z',
+            'changes': {
+              'products': [
+                {
+                  'id': 'prod-1',
+                  'name': 'Kopi Susu',
+                  'is_show': true,
+                  'is_available': true,
+                  'has_variant': false,
+                  'has_modifier': true,
+                  'track_inventory': false,
+                },
+              ],
+              'product_items': [
+                {
+                  'id': 'pitem-1',
+                  'product_id': 'prod-1',
+                  'name': 'Kopi Susu',
+                  'track_inventory': false,
+                  'is_active': true,
+                  'inventory_item': {
+                    'id': 'inv-1',
+                    'product_item_id': 'pitem-1',
+                    'name': 'Kopi Susu',
+                    'is_active': false,
+                  },
+                },
+              ],
+              'prices': [
+                {
+                  'id': 'price-base-prod-1',
+                  'product_id': 'prod-1',
+                  'product_item_id': null,
+                  'inventory_item_id': null,
+                  'amount': 25000.0,
+                },
+              ],
+              'variant_groups': [],
+              'variant_group_options': [],
+              'product_item_variant_group_options': [],
+              'product_modifier_groups': [
+                {'product_id': 'prod-1', 'modifier_group_id': 'mg-1'},
+              ],
+              'modifier_groups': [
+                {
+                  'id': 'mg-1',
+                  'name': 'Gula',
+                  'selection_type': 'radio',
+                  'max_select': 1,
+                  'is_required': false,
+                },
+              ],
+              'modifier_options': [
+                {
+                  'id': 'mo-1',
+                  'modifier_group_id': 'mg-1',
+                  'name': 'Less Sugar',
+                  'additional_price': 0.0,
+                },
+              ],
+            },
+            'deletions': {},
+            'settings': {},
+          },
+        };
+      };
+
+      final res = await pullExecutor.pull();
+      expect(res.success, isTrue);
+
+      // 1. Old orphaned prices are replaced cleanly by price-base-prod-1
+      final prices = await (db.select(db.productPrices)
+            ..where((t) => t.productId.equals('prod-1')))
+          .get();
+      expect(prices.length, 1);
+      expect(prices.first.id, 'price-base-prod-1');
+      expect(prices.first.amount, 25000.0);
+
+      // 2. Inactive inventory_item (track_inventory = false) is removed (Option A)
+      final invs = await (db.select(db.inventories)
+            ..where((t) => t.id.equals('inv-1')))
+          .get();
+      expect(invs, isEmpty);
+
+      // 3. Variant & modifier deltas applied and PosRepository returns single row
+      final modLinks = await (db.select(db.productModifierGroups)
+            ..where((t) => t.productId.equals('prod-1')))
+          .get();
+      expect(modLinks.length, 1);
+      expect(modLinks.first.modifierGroupId, 'mg-1');
+
+      final catalog = await posRepo.getCatalogProducts().get();
+      expect(catalog.where((e) => e.id == 'pitem-1').length, 1);
+      expect(catalog.firstWhere((e) => e.id == 'pitem-1').price, 25000.0);
+    },
+  );
+
+  test(
+    'Partial price delta preserves variants/modifiers, modifier delta purges stale options, and Option A preserves reserved inventory',
+    () async {
+      // Seed product prod-2 with variants, modifiers, and 2 inventories (one with reservation, one without)
+      await db.into(db.products).insert(
+            ProductsCompanion.insert(
+              id: 'prod-2',
+              name: 'Milk Tea',
+              hasVariants: const Value(true),
+              hasModifiers: const Value(true),
+              trackInventory: const Value(true),
+            ),
+          );
+      await db.into(db.productItems).insert(
+            ProductItemsCompanion.insert(
+              id: 'pitem-2a',
+              productId: 'prod-2',
+              name: 'Milk Tea - Regular',
+              variantCombination: const Value('Regular'),
+              trackInventory: const Value(false),
+            ),
+          );
+      await db.into(db.variantGroups).insert(
+            VariantGroupsCompanion.insert(
+              id: 'vg-1',
+              productId: 'prod-2',
+              name: 'Ukuran',
+            ),
+          );
+      await db.into(db.variantGroupOptions).insert(
+            VariantGroupOptionsCompanion.insert(
+              id: 'vgo-1',
+              variantGroupId: 'vg-1',
+              name: 'Regular',
+            ),
+          );
+      await db.into(db.productItemVariantGroupOptions).insert(
+            ProductItemVariantGroupOptionsCompanion.insert(
+              productItemId: 'pitem-2a',
+              variantGroupOptionId: 'vgo-1',
+            ),
+          );
+      await db.into(db.modifierGroups).insert(
+            ModifierGroupsCompanion.insert(id: 'mg-1', name: 'Topping'),
+          );
+      await db.into(db.productModifierGroups).insert(
+            ProductModifierGroupsCompanion.insert(
+              productId: 'prod-2',
+              modifierGroupId: 'mg-1',
+            ),
+          );
+      await db.into(db.modifierOptions).insert(
+            ModifierOptionsCompanion.insert(
+              id: 'mo-old',
+              modifierGroupId: 'mg-1',
+              name: 'Boba Lama',
+              price: const Value(3000.0),
+            ),
+          );
+      await db.into(db.inventories).insert(
+            InventoriesCompanion.insert(
+              id: 'inv-reserved',
+              productId: 'prod-2',
+              productItemId: const Value('pitem-2a'),
+              name: 'Milk Tea - Regular',
+              stock: const Value(10.0),
+            ),
+          );
+      await db.into(db.inventories).insert(
+            InventoriesCompanion.insert(
+              id: 'inv-free',
+              productId: 'prod-2',
+              productItemId: const Value('pitem-2b'),
+              name: 'Milk Tea - Free',
+              stock: const Value(5.0),
+            ),
+          );
+      await db.into(db.localStockReservations).insert(
+            LocalStockReservationsCompanion.insert(
+              id: 'lsr-1',
+              outboxKey: 'k-res-1',
+              inventoryItemId: 'inv-reserved',
+              deltaQty: -2.0,
+            ),
+          );
+
+      await outboxDao.saveServerCursor(serverCursor: '2026-12-05T00:00:00Z');
+
+      // 1. Price-only delta omits variant_groups & product_modifier_groups -> local graph MUST stay intact
+      fakeAdapter.onRequest = (options) async {
+        return {
+          'success': true,
+          'data': {
+            'mode': 'delta',
+            'server_cursor': '2026-12-05T00:05:00Z',
+            'changes': {
+              'products': [
+                {
+                  'id': 'prod-2',
+                  'name': 'Milk Tea',
+                  'is_show': true,
+                  'is_available': true,
+                  'has_variant': true,
+                  'has_modifier': true,
+                  'track_inventory': false,
+                },
+              ],
+              'prices': [
+                {
+                  'id': 'price-base-prod-2',
+                  'product_id': 'prod-2',
+                  'amount': 27000.0,
+                },
+              ],
+            },
+            'deletions': {},
+            'settings': {},
+          },
+        };
+      };
+
+      final pricePull = await pullExecutor.pull(entities: ['product_price']);
+      expect(pricePull.success, isTrue);
+      expect(
+        await (db.select(db.variantGroups)
+              ..where((t) => t.productId.equals('prod-2')))
+            .get(),
+        hasLength(1),
+      );
+      expect(
+        await (db.select(db.productModifierGroups)
+              ..where((t) => t.productId.equals('prod-2')))
+            .get(),
+        hasLength(1),
+      );
+
+      // 2. Modifier update purges stale mo-old + Option A preserves inv-reserved while deleting inv-free
+      fakeAdapter.onRequest = (options) async {
+        return {
+          'success': true,
+          'data': {
+            'mode': 'delta',
+            'server_cursor': '2026-12-05T00:10:00Z',
+            'changes': {
+              'product_items': [
+                {
+                  'id': 'pitem-2a',
+                  'product_id': 'prod-2',
+                  'name': 'Milk Tea - Regular',
+                  'track_inventory': false,
+                  'is_active': true,
+                  'inventory_item': {
+                    'id': 'inv-reserved',
+                    'product_item_id': 'pitem-2a',
+                    'name': 'Milk Tea - Regular',
+                    'is_active': false,
+                  },
+                },
+                {
+                  'id': 'pitem-2b',
+                  'product_id': 'prod-2',
+                  'name': 'Milk Tea - Free',
+                  'track_inventory': false,
+                  'is_active': true,
+                  'inventory_item': {
+                    'id': 'inv-free',
+                    'product_item_id': 'pitem-2b',
+                    'name': 'Milk Tea - Free',
+                    'is_active': false,
+                  },
+                },
+              ],
+              'modifier_groups': [
+                {
+                  'id': 'mg-1',
+                  'name': 'Topping',
+                  'selection_type': 'multi',
+                  'max_select': 2,
+                  'is_required': false,
+                },
+              ],
+              'modifier_options': [
+                {
+                  'id': 'mo-new',
+                  'modifier_group_id': 'mg-1',
+                  'name': 'Cheese Foam Baru',
+                  'additional_price': 6000.0,
+                },
+              ],
+            },
+            'deletions': {},
+            'settings': {},
+          },
+        };
+      };
+
+      final modPull = await pullExecutor.pull();
+      expect(modPull.success, isTrue);
+
+      final modOpts = await (db.select(db.modifierOptions)
+            ..where((t) => t.modifierGroupId.equals('mg-1')))
+          .get();
+      expect(modOpts.length, 1);
+      expect(modOpts.first.id, 'mo-new');
+
+      final reservedInv = await (db.select(db.inventories)
+            ..where((t) => t.id.equals('inv-reserved')))
+          .getSingleOrNull();
+      expect(reservedInv, isNotNull);
+      expect(reservedInv!.isActive, isFalse);
+      expect(reservedInv.trackInventory, isFalse);
+
+      final freeInv = await (db.select(db.inventories)
+            ..where((t) => t.id.equals('inv-free')))
+          .getSingleOrNull();
+      expect(freeInv, isNull);
+    },
+  );
 }

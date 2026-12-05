@@ -88,7 +88,7 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
       if (!silentOnError) {
         state = state.copyWith(
           status: AppUpdateStatus.error,
-          errorMessage: 'URL manifest pembaruan belum dikonfigurasi.',
+          errorMessage: 'Layanan pembaruan otomatis belum tersedia.',
         );
       }
       return;
@@ -142,7 +142,8 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
       } else {
         state = state.copyWith(
           status: AppUpdateStatus.error,
-          errorMessage: 'Gagal memeriksa pembaruan: $e',
+          errorMessage:
+              'Gagal memeriksa pembaruan. Periksa koneksi internet dan coba lagi.',
         );
       }
     }

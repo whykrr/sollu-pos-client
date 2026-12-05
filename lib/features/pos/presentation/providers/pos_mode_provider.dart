@@ -5,13 +5,13 @@ import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 
 /// Mode operasional antarmuka kasir POS Sollu
 enum PosMode {
-  /// Fast Retail: Layar dominan tabel keranjang belanja lebar, barcode selalu auto-fokus,
-  /// dialog katalog lookup (F1), dan full keyboard-driven checkout tanpa mouse.
-  fastRetail('fast_retail', 'Fast Retail (Barcode/Keyboard)'),
+  /// Mode Kasir Cepat: Layar dominan tabel keranjang belanja lebar, barcode selalu auto-fokus,
+  /// dialog pencarian produk (F1), dan kendali penuh papan ketik tanpa mouse.
+  fastRetail('fast_retail', 'Kasir Cepat'),
 
-  /// Visual Touch: Layar sentuh F&B / Kafe dengan kategori sidebar, kartu produk grid,
+  /// Mode Layar Sentuh: Layar sentuh F&B / Kafe dengan kategori di samping, kartu produk,
   /// dan panel keranjang ringkas.
-  visualTouch('visual_touch', 'Visual Touch (Grid/Kategori)');
+  visualTouch('visual_touch', 'Layar Sentuh');
 
   final String code;
   final String label;

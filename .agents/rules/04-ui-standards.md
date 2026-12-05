@@ -6,14 +6,18 @@
 ## Colors (High Contrast & Elegant)
 Patuhi `SolluColors` yang telah disesuaikan untuk kontras tinggi dan aman untuk berbagai *color gamut* monitor:
 - **Primary (Navy Blue):** `#1E3A8A` (Lebih gelap dari sebelumnya untuk kontras teks putih yang lebih tajam).
+- **Primary Tint & Border (Active Filter/KPI):** `SolluColors.primaryTint` (`#EFF6FF`) & `SolluColors.primaryBorder` (`#93C5FD`).
 - **Secondary (Teal/Turquoise):** `#0F766E` (Mengurangi saturasi berlebih agar tidak ambigu pada monitor lama).
 - **Background:** `#F1F5F9` (Slate 100, memberikan batas yang jelas dengan komponen *Surface* `#FFFFFF`).
+- **Surface Muted & Slate Borders:** `SolluColors.surfaceMuted` (`#F8FAFC`), `SolluColors.border` (`#E2E8F0`), `SolluColors.borderHover` (`#CBD5E1`).
 - **Text:** `#0F172A` (Sangat gelap mendekati hitam untuk memastikan keterbacaan optimal).
 - *Catatan:* Hindari penggunaan warna abu-abu muda (`#94A3B8`) pada teks di atas latar belakang putih/terang jika tidak memenuhi standar aksesibilitas WCAG AA (minimal rasio 4.5:1). Gunakan `#475569` untuk teks sekunder.
 
 ## Styling & Bentuk
-- Border radius: **12px** untuk input/tombol, **20px** untuk cards/dialogs.
-- Shadow: Gunakan *ambient shadow* yang sangat tipis dan menyebar (contoh: `blurRadius: 15, color: Colors.black.withValues(alpha: 0.05)`) menggantikan material elevation bawaan agar terlihat lebih modern dan bersih.
+- Border radius: **8px** untuk kontrol filter/toolbar (`SolluActionBar`, `SolluFilterDropdown`, `SolluFilterSegmented`, `SolluFilterSearch`), **12px** untuk kontainer kartu/tabel utama & input form, **16px–20px** untuk dialog/modal.
+- Shadow:
+  - **Zero Shadow Invariant (Layar Data Table / Manajemen):** Kontainer utama, KPI strip, filter bar, dan tabel di halaman penuh **DILARANG** memakai `BoxShadow` berat; gunakan `border: Border.all(color: SolluColors.border)` di atas background `#F1F5F9` agar selaras dengan `sollu-app`.
+  - Shadow hanya digunakan secara tipis untuk overlay melayang (popup dropdown, modal, toast).
 
 ## Responsiveness & Adaptive UI
 Sesuaikan desain secara responsif untuk layar sentuh (tablet/mobile Android) serta layar desktop (macOS & Windows):
@@ -71,3 +75,34 @@ Sesuaikan desain secara responsif untuk layar sentuh (tablet/mobile Android) ser
   - Layer modal dialog (`PosFocusScope.modalDialog`) memblokir shortcut level keranjang dan omni-search agar tidak tumpang tindih.
   - Setiap modal/dialog wajib mendaftarkan diri via `PosKeyboardManager.instance.pushScope(PosFocusScope.modalDialog)` saat `initState()` dan memanggil `popScope()` saat `dispose()`.
   - Perpindahan fokus antar kontrol (seperti `Tab` / `Shift+Tab` atau `ArrowLeft` / `ArrowRight`) dikelola lokal per dialog tanpa merusak stack global.
+
+## Standar Layout Screen Data Table (`sollu-app` MainPage Parity)
+
+Setiap layar di `sollu-pos-client` yang menampilkan **Data Table / Katalog / Daftar Manajemen** (seperti `ProductsScreen`, `HistoryScreen`, atau screen daftar master/laporan baru) **WAJIB** mengikuti arsitektur 5-slot `MainPage` dan komponen reusable di `lib/core/widgets/filter/`:
+
+1. **Slot 1 — Header (`AppBar`):**
+   - `backgroundColor: SolluColors.surface`, `surfaceTintColor: Colors.transparent`, `elevation: 0`, dengan `bottom` `Divider(height: 1, color: SolluColors.border)`.
+   - Berisi judul utama (`17px` bold) + subjudul deskripsi singkat (`11.5px` `SolluColors.textMuted`), indikator status/sync di kanan, dan tombol aksi utama.
+2. **Slot 2 — KPI Summary Strip (Opsional/Direkomendasikan):**
+   - Menampilkan hingga 4 kartu metrik ringkas yang interaktif (*click-to-filter*) dengan border `SolluColors.border` (`primaryTint` + `primaryBorder` saat aktif).
+   - Desktop (`>= 860px`): 1 baris 4 kolom (`Row` + `Expanded`); Tablet/Mobile (`< 860px`): grid `2x2` (`Column` + `Row`).
+3. **Slot 3 — Toolbar Filter (`SolluActionBar` & Core Filter Widgets):**
+   - **WAJIB** menggunakan widget standar di `lib/core/widgets/filter/`:
+     - `SolluActionBar`: Desktop (`>= 768px`) 1 baris (`filters` scrollable horizontal di kiri dengan fade mask; `search`, `tools`, `primaryAction` di kanan); Mobile (`< 768px`) 2 baris (`search` + `primaryAction` di atas; `[...filters, ...tools]` scrollable di bawah).
+     - `SolluFilterDropdown<T>`: Tinggi seragam `34px`, highlight `"Label: Value"` saat aktif, otomatis *searchable* bila opsi > 6, mendukung opsi reset `"Semua"` dan badge jumlah.
+     - `SolluFilterSegmented<T>`: Tinggi `34px`, track `SolluColors.background`, tab aktif putih, mendukung count badge atau icon-only tooltip (mis. toggle `Tabel` vs `Grid`).
+     - `SolluFilterSearch`: Tinggi `34px`, prefix ikon cari, tombol clear `×`, mendukung `FocusNode` (`Ctrl+F`).
+   - Tombol `Reset` ditempatkan di area `tools` (bukan di ujung kanan track filter yang bisa terpotong saat scroll) dan hanya tampil saat ada filter aktif.
+4. **Slot 4 — Kontainer Data Table / Grid (`Expanded`):**
+   - Dibungkus kontainer putih (`SolluColors.surface`), `BorderRadius.circular(12)`, `Border.all(color: SolluColors.border)`, tanpa `BoxShadow`.
+   - **Mode Tabel (`>= 768px`):** Header sticky berlatar `SolluColors.background` (`height: 40px`, border bawah `SolluColors.border`), judul kolom *sortable* dengan ikon arah sort, dibungkus `Scrollbar` + `SingleChildScrollView(scrollDirection: Axis.horizontal)` dengan `minTableWidth` memadai (`>= 920px`), baris tervirtualisasi `Expanded(child: ListView.separated(...))`, hover state `SolluColors.surfaceMuted`, dan *row-click* membuka dialog detail read-only.
+   - **Mode Mobile (`< 768px`):** Otomatis beradaptasi menjadi daftar kartu ringkas ramah sentuhan (*tap target* `>= 48dp`), memakai `Wrap` untuk pasangan harga + badge stok agar bebas overflow.
+   - **Mode Grid (jika didukung):** Gunakan `SliverGridDelegateWithMaxCrossAxisExtent` dengan `mainAxisExtent` eksplisit agar kartu tidak pernah *overflow* pada berbagai lebar jendela desktop.
+5. **Slot 5 — Footer Ringkasan:**
+   - `Row` dengan teks kiri terbungkus `Expanded` (`Menampilkan X dari Y item`) dan teks kanan `Flexible` (`maxLines: 1, overflow: TextOverflow.ellipsis`).
+
+### Guardrail Teknis Layar Data Table & Multi-Platform
+- **Larangan `Spacer` / `Expanded` di dalam `Wrap`:** DILARANG keras menaruh `Spacer()` atau `Expanded()` sebagai child langsung dari `Wrap` (memicu error `ParentDataWidget` dan menyebabkan layar blank pada Windows/Desktop).
+- **Ukuran `Switch.adaptive` di Kolom Tabel:** Jangan hanya mengandalkan `Transform.scale` karena lebar layout `Switch` tetap ~59px. Bungkus dengan `SizedBox(width: 44, height: 26, child: FittedBox(fit: BoxFit.contain, child: Switch.adaptive(...)))` dan beri lebar kolom cukup (`>= 156px` jika bersama badge status).
+- **Pemisahan Stream Manajemen vs Kasir:** Layar daftar data produk/master dilarang memakai stream kasir yang memfilter `is_active = 1` saja (`posItemsProvider`); gunakan stream manajemen terpisah (`productsManagementItemsProvider`) agar item nonaktif tetap terlihat dan dapat diaktifkan kembali.
+- **Validasi Nilai Dropdown Pasca-Sync:** Selalu validasi ID filter terpilih terhadap daftar opsi terbaru sebelum merender dropdown agar tidak memicu assertion jika master data berubah saat sinkronisasi.
