@@ -161,6 +161,8 @@ class Inventories extends Table {
   RealColumn get stock => real().withDefault(
     const Constant(0.0),
   )(); // Saldo dari inventory_balances
+  RealColumn get minimumStock => real().nullable()();
+  RealColumn get averageCost => real().nullable()();
   TextColumn get unit => text().withDefault(const Constant('Pcs'))();
 
   @override
@@ -198,6 +200,7 @@ class Employees extends Table {
   TextColumn get role => text().nullable()();
   TextColumn get permissions => text().nullable()();
   BoolColumn get isRootUser => boolean().withDefault(const Constant(false))();
+  BoolColumn get isOwner => boolean().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

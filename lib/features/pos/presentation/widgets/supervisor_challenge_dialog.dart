@@ -11,11 +11,17 @@ import 'package:sollu_pos_client/features/auth/presentation/providers/employee_p
 class SupervisorChallengeDialog extends ConsumerStatefulWidget {
   final String actionTitle;
   final String requiredPermission;
+  final bool strictPermission;
+  final String? excludeEmployeeId;
+  final bool allowOwnerBypass;
 
   const SupervisorChallengeDialog({
     super.key,
     required this.actionTitle,
     required this.requiredPermission,
+    this.strictPermission = false,
+    this.excludeEmployeeId,
+    this.allowOwnerBypass = true,
   });
 
   /// Helper statis untuk memanggil dialog otorisasi supervisi.
@@ -25,6 +31,9 @@ class SupervisorChallengeDialog extends ConsumerStatefulWidget {
     BuildContext context, {
     required String actionTitle,
     required String requiredPermission,
+    bool strictPermission = false,
+    String? excludeEmployeeId,
+    bool allowOwnerBypass = true,
   }) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -32,6 +41,9 @@ class SupervisorChallengeDialog extends ConsumerStatefulWidget {
       builder: (context) => SupervisorChallengeDialog(
         actionTitle: actionTitle,
         requiredPermission: requiredPermission,
+        strictPermission: strictPermission,
+        excludeEmployeeId: excludeEmployeeId,
+        allowOwnerBypass: allowOwnerBypass,
       ),
     );
 
@@ -128,7 +140,19 @@ class _SupervisorChallengeDialogState
   }
 
   bool _isAuthorizedSupervisor(Employee emp) {
-    if (emp.isRootUser || emp.role == 'Akun Utama') return true;
+    final isRoot = emp.isRootUser || emp.role == 'Akun Utama';
+    final isOwner =
+        isRoot || (emp.isOwner ?? false) || (emp.role ?? '').toLowerCase() == 'owner';
+
+    // SoD guard: creator cannot approve their own document unless root or owner bypass allowed
+    if (widget.excludeEmployeeId != null &&
+        widget.excludeEmployeeId!.isNotEmpty &&
+        emp.id == widget.excludeEmployeeId) {
+      final canBypassSelf = isRoot || (widget.allowOwnerBypass && isOwner);
+      if (!canBypassSelf) return false;
+    }
+
+    if (isRoot) return true;
     if (emp.permissions == null || emp.permissions!.isEmpty) return false;
 
     try {
@@ -136,8 +160,10 @@ class _SupervisorChallengeDialogState
       if (decoded is List) {
         final perms = decoded.map((e) => e.toString()).toList();
         if (perms.contains('*') || perms.contains('all')) return true;
-        if (perms.contains('transaction.validation_supervision')) return true;
-        if (perms.contains('transaction.*')) return true;
+        if (!widget.strictPermission) {
+          if (perms.contains('transaction.validation_supervision')) return true;
+          if (perms.contains('transaction.*')) return true;
+        }
         if (perms.contains(widget.requiredPermission)) return true;
       }
     } catch (_) {}

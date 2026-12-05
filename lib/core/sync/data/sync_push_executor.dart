@@ -79,7 +79,10 @@ class SyncPushExecutor {
             final status = res['status']?.toString() ?? 'rejected';
 
             if (status == 'applied' || status == 'duplicate') {
-              await _outboxDao.markOperationSynced(entry: entry);
+              await _outboxDao.markOperationSynced(
+                entry: entry,
+                responseResult: res,
+              );
               if (status == 'applied') {
                 totalApplied++;
               } else {

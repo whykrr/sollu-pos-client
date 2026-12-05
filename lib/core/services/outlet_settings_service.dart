@@ -82,6 +82,73 @@ class OutletSettingsService {
     return true;
   }
 
+  /// Status pembekuan stok outlet aktif (sinkron dari Cloud `outlet.is_stock_frozen`).
+  bool isStockFrozen() {
+    final profile = getOutletProfile();
+    final raw = profile?['is_stock_frozen'];
+    return raw == true || raw == 1 || raw == '1' || raw == 'true';
+  }
+
+  /// Konfigurasi persetujuan & pemisahan tugas (SoD) inventori dari Cloud (`inventory_sod`).
+  Map<String, dynamic> getInventorySodSettings() {
+    final settings = getOutletSettings();
+    final raw = settings?['inventorySod'] ?? settings?['inventory_sod'];
+    final map = raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
+    final rawRules = map['rules'] is Map
+        ? Map<String, dynamic>.from(map['rules'] as Map)
+        : const <String, dynamic>{};
+
+    bool parseBool(dynamic val, {bool fallback = false}) {
+      if (val == null) return fallback;
+      return val == true || val == 1 || val == '1' || val == 'true';
+    }
+
+    final hasDoubleAuth = getActiveFeatures().isEmpty || hasFeature('double_authorization');
+    final enabled = hasDoubleAuth && parseBool(map['enabled'], fallback: false);
+
+    return {
+      'enabled': enabled,
+      'allow_owner_bypass': parseBool(map['allow_owner_bypass'], fallback: true),
+      'rules': {
+        'stock_adjustment': parseBool(rawRules['stock_adjustment'], fallback: true),
+        'stock_opname': parseBool(rawRules['stock_opname'], fallback: true),
+        'stock_transfer_approval': parseBool(rawRules['stock_transfer_approval'], fallback: true),
+        'stock_transfer_receive': parseBool(rawRules['stock_transfer_receive'], fallback: true),
+        'purchase_order_approval': parseBool(rawRules['purchase_order_approval'], fallback: true),
+        'purchase_order_receive': parseBool(rawRules['purchase_order_receive'], fallback: true),
+        'direct_purchase_allowed': parseBool(rawRules['direct_purchase_allowed'], fallback: true),
+      },
+    };
+  }
+
+  /// Menyegarkan snapshot kebijakan verifikasi & SoD inventori dari respon API V2 secara instan.
+  Future<void> applyInventoryPolicySnapshot(Map<String, dynamic> policy) async {
+    if (policy.containsKey('is_stock_frozen')) {
+      final profile = Map<String, dynamic>.from(getOutletProfile() ?? {});
+      final rawFrozen = policy['is_stock_frozen'];
+      profile['is_stock_frozen'] =
+          rawFrozen == true || rawFrozen == 1 || rawFrozen == '1' || rawFrozen == 'true';
+      await saveOutletProfile(profile);
+    }
+
+    final existingSettings = Map<String, dynamic>.from(getOutletSettings() ?? {});
+    bool changed = false;
+    if (policy.containsKey('enable_supervisor_pin')) {
+      final rawPin = policy['enable_supervisor_pin'];
+      existingSettings['enableSupervisorPin'] =
+          rawPin == true || rawPin == 1 || rawPin == '1' || rawPin == 'true';
+      changed = true;
+    }
+    if (policy['inventory_sod'] is Map) {
+      existingSettings['inventorySod'] =
+          Map<String, dynamic>.from(policy['inventory_sod'] as Map);
+      changed = true;
+    }
+    if (changed) {
+      await saveOutletSettings(existingSettings);
+    }
+  }
+
   /// Mengambil daftar kode fitur aktif merchant dari pengaturan lokal
   List<String> getActiveFeatures() {
     final settings = getOutletSettings();
@@ -242,6 +309,13 @@ class OutletSettingsService {
         structuredSettings['enable_supervisor_pin'] == 'true' ||
         structuredSettings['enable_supervisor_pin'] == '1' ||
         (structuredSettings['enable_supervisor_pin'] == null && (existingSettings?['enableSupervisorPin'] == true));
+
+    final dynamic rawInventorySod = structuredSettings['inventory_sod'] ??
+        existingSettings?['inventorySod'] ??
+        existingSettings?['inventory_sod'];
+    final Map<String, dynamic>? parsedInventorySod = rawInventorySod is Map
+        ? Map<String, dynamic>.from(rawInventorySod)
+        : null;
 
     final rawActiveFeatures =
         structuredSettings['active_features'] ?? data['active_features'];
@@ -412,6 +486,7 @@ class OutletSettingsService {
       'allowSellNegativeStock': allowSellNegativeStock,
       'allowNegativeStock': allowNegativeStock,
       'enableSupervisorPin': enableSupervisorPin,
+      'inventorySod': ?parsedInventorySod,
       'posOrderTypes': posOrderTypes,
       'retainedCashPolicy': retainedCashPolicy,
       'defaultRetainedCashAmount': defaultRetainedCashAmount,

@@ -171,11 +171,16 @@ class SyncPullExecutor {
     }
 
     final stockByInvId = <String, double>{};
+    final avgCostByInvId = <String, double>{};
     for (final b in inventoryBalances) {
       final invId = b['inventory_item_id']?.toString();
       if (invId == null) continue;
       final qty = _toDouble(b['current_stock']);
       stockByInvId[invId] = (stockByInvId[invId] ?? 0.0) + qty;
+      final avg = _toDouble(b['average_cost']);
+      if (avg > 0) {
+        avgCostByInvId[invId] = avg;
+      }
     }
 
     final fallbackPriceByProduct = <String, double>{};
@@ -259,6 +264,7 @@ class SyncPullExecutor {
                 (inv) => _mapInventory(
                   inv,
                   stock: stockByInvId[inv['id']?.toString()] ?? 0.0,
+                  averageCost: avgCostByInvId[inv['id']?.toString()],
                 ),
               )
               .toList(),
@@ -1180,6 +1186,7 @@ class SyncPullExecutor {
   InventoriesCompanion _mapInventory(
     Map<String, dynamic> m, {
     required double stock,
+    double? averageCost,
     String? fallbackProductId,
     String? fallbackProductItemId,
   }) => InventoriesCompanion(
@@ -1194,6 +1201,8 @@ class SyncPullExecutor {
     trackInventory: Value(_toBool(m['track_inventory'], defaultValue: true)),
     isActive: Value(_toBool(m['is_active'], defaultValue: true)),
     stock: Value(stock),
+    minimumStock: Value(_toDouble(m['minimum_stock'])),
+    averageCost: Value(averageCost ?? _toDouble(m['average_cost'])),
     unit: Value(m['unit']?.toString() ?? 'Pcs'),
   );
 
@@ -1227,6 +1236,7 @@ class SyncPullExecutor {
       role: Value(m['role']?.toString()),
       permissions: Value(permsStr),
       isRootUser: Value(_toBool(m['is_root_user'])),
+      isOwner: Value(_toBool(m['is_owner'])),
     );
   }
 

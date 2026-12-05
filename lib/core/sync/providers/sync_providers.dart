@@ -69,11 +69,13 @@ final Provider<SyncEngine> syncEngineProvider = Provider<SyncEngine>((ref) {
     pullExecutor: pullExecutor,
     onStateChanged: (next) {
       Future.microtask(() {
+        if (!ref.mounted) return;
         ref.read(syncStatusProvider.notifier).update(next);
       });
     },
     onDataRefreshed: () {
       Future.microtask(() {
+        if (!ref.mounted) return;
         ref.invalidate(outletProfileProvider);
         ref.invalidate(outletSettingsProvider);
         ref.invalidate(posItemsProvider);

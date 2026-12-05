@@ -25,6 +25,20 @@ extension ActiveEmployeePermissions on Map<String, dynamic> {
       this['is_root_user'] == true ||
       (this['role'] ?? '').toString().toLowerCase() == 'akun utama';
 
+  /// Evaluasi apakah staf termasuk kandidat Pemilik (Owner) untuk kebijakan `allow_owner_bypass` SoD Inventori.
+  bool get isOwnerUser =>
+      isRootUser ||
+      this['is_owner'] == true ||
+      (this['role'] ?? '').toString().toLowerCase() == 'owner' ||
+      hasPermission('business.*');
+
+  /// Setara dengan `InventorySodService::canBypass()` di Laravel.
+  bool canBypassInventorySod({required bool allowOwnerBypass}) {
+    if (isRootUser) return true;
+    if (!allowOwnerBypass) return false;
+    return isOwnerUser;
+  }
+
   List<String> get permissions {
     final raw = this['permissions'];
     if (raw is List) {

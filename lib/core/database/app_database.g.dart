@@ -2553,6 +2553,28 @@ class $InventoriesTable extends Inventories
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _minimumStockMeta = const VerificationMeta(
+    'minimumStock',
+  );
+  @override
+  late final GeneratedColumn<double> minimumStock = GeneratedColumn<double>(
+    'minimum_stock',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _averageCostMeta = const VerificationMeta(
+    'averageCost',
+  );
+  @override
+  late final GeneratedColumn<double> averageCost = GeneratedColumn<double>(
+    'average_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _unitMeta = const VerificationMeta('unit');
   @override
   late final GeneratedColumn<String> unit = GeneratedColumn<String>(
@@ -2574,6 +2596,8 @@ class $InventoriesTable extends Inventories
     trackInventory,
     isActive,
     stock,
+    minimumStock,
+    averageCost,
     unit,
   ];
   @override
@@ -2651,6 +2675,24 @@ class $InventoriesTable extends Inventories
         stock.isAcceptableOrUnknown(data['stock']!, _stockMeta),
       );
     }
+    if (data.containsKey('minimum_stock')) {
+      context.handle(
+        _minimumStockMeta,
+        minimumStock.isAcceptableOrUnknown(
+          data['minimum_stock']!,
+          _minimumStockMeta,
+        ),
+      );
+    }
+    if (data.containsKey('average_cost')) {
+      context.handle(
+        _averageCostMeta,
+        averageCost.isAcceptableOrUnknown(
+          data['average_cost']!,
+          _averageCostMeta,
+        ),
+      );
+    }
     if (data.containsKey('unit')) {
       context.handle(
         _unitMeta,
@@ -2702,6 +2744,14 @@ class $InventoriesTable extends Inventories
         DriftSqlType.double,
         data['${effectivePrefix}stock'],
       )!,
+      minimumStock: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}minimum_stock'],
+      ),
+      averageCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}average_cost'],
+      ),
       unit: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}unit'],
@@ -2725,6 +2775,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
   final bool trackInventory;
   final bool isActive;
   final double stock;
+  final double? minimumStock;
+  final double? averageCost;
   final String unit;
   const Inventory({
     required this.id,
@@ -2736,6 +2788,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     required this.trackInventory,
     required this.isActive,
     required this.stock,
+    this.minimumStock,
+    this.averageCost,
     required this.unit,
   });
   @override
@@ -2756,6 +2810,12 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     map['track_inventory'] = Variable<bool>(trackInventory);
     map['is_active'] = Variable<bool>(isActive);
     map['stock'] = Variable<double>(stock);
+    if (!nullToAbsent || minimumStock != null) {
+      map['minimum_stock'] = Variable<double>(minimumStock);
+    }
+    if (!nullToAbsent || averageCost != null) {
+      map['average_cost'] = Variable<double>(averageCost);
+    }
     map['unit'] = Variable<String>(unit);
     return map;
   }
@@ -2775,6 +2835,12 @@ class Inventory extends DataClass implements Insertable<Inventory> {
       trackInventory: Value(trackInventory),
       isActive: Value(isActive),
       stock: Value(stock),
+      minimumStock: minimumStock == null && nullToAbsent
+          ? const Value.absent()
+          : Value(minimumStock),
+      averageCost: averageCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(averageCost),
       unit: Value(unit),
     );
   }
@@ -2794,6 +2860,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
       trackInventory: serializer.fromJson<bool>(json['trackInventory']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       stock: serializer.fromJson<double>(json['stock']),
+      minimumStock: serializer.fromJson<double?>(json['minimumStock']),
+      averageCost: serializer.fromJson<double?>(json['averageCost']),
       unit: serializer.fromJson<String>(json['unit']),
     );
   }
@@ -2810,6 +2878,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
       'trackInventory': serializer.toJson<bool>(trackInventory),
       'isActive': serializer.toJson<bool>(isActive),
       'stock': serializer.toJson<double>(stock),
+      'minimumStock': serializer.toJson<double?>(minimumStock),
+      'averageCost': serializer.toJson<double?>(averageCost),
       'unit': serializer.toJson<String>(unit),
     };
   }
@@ -2824,6 +2894,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     bool? trackInventory,
     bool? isActive,
     double? stock,
+    Value<double?> minimumStock = const Value.absent(),
+    Value<double?> averageCost = const Value.absent(),
     String? unit,
   }) => Inventory(
     id: id ?? this.id,
@@ -2837,6 +2909,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     trackInventory: trackInventory ?? this.trackInventory,
     isActive: isActive ?? this.isActive,
     stock: stock ?? this.stock,
+    minimumStock: minimumStock.present ? minimumStock.value : this.minimumStock,
+    averageCost: averageCost.present ? averageCost.value : this.averageCost,
     unit: unit ?? this.unit,
   );
   Inventory copyWithCompanion(InventoriesCompanion data) {
@@ -2854,6 +2928,12 @@ class Inventory extends DataClass implements Insertable<Inventory> {
           : this.trackInventory,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       stock: data.stock.present ? data.stock.value : this.stock,
+      minimumStock: data.minimumStock.present
+          ? data.minimumStock.value
+          : this.minimumStock,
+      averageCost: data.averageCost.present
+          ? data.averageCost.value
+          : this.averageCost,
       unit: data.unit.present ? data.unit.value : this.unit,
     );
   }
@@ -2870,6 +2950,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
           ..write('trackInventory: $trackInventory, ')
           ..write('isActive: $isActive, ')
           ..write('stock: $stock, ')
+          ..write('minimumStock: $minimumStock, ')
+          ..write('averageCost: $averageCost, ')
           ..write('unit: $unit')
           ..write(')'))
         .toString();
@@ -2886,6 +2968,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     trackInventory,
     isActive,
     stock,
+    minimumStock,
+    averageCost,
     unit,
   );
   @override
@@ -2901,6 +2985,8 @@ class Inventory extends DataClass implements Insertable<Inventory> {
           other.trackInventory == this.trackInventory &&
           other.isActive == this.isActive &&
           other.stock == this.stock &&
+          other.minimumStock == this.minimumStock &&
+          other.averageCost == this.averageCost &&
           other.unit == this.unit);
 }
 
@@ -2914,6 +3000,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
   final Value<bool> trackInventory;
   final Value<bool> isActive;
   final Value<double> stock;
+  final Value<double?> minimumStock;
+  final Value<double?> averageCost;
   final Value<String> unit;
   final Value<int> rowid;
   const InventoriesCompanion({
@@ -2926,6 +3014,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     this.trackInventory = const Value.absent(),
     this.isActive = const Value.absent(),
     this.stock = const Value.absent(),
+    this.minimumStock = const Value.absent(),
+    this.averageCost = const Value.absent(),
     this.unit = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2939,6 +3029,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     this.trackInventory = const Value.absent(),
     this.isActive = const Value.absent(),
     this.stock = const Value.absent(),
+    this.minimumStock = const Value.absent(),
+    this.averageCost = const Value.absent(),
     this.unit = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -2954,6 +3046,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     Expression<bool>? trackInventory,
     Expression<bool>? isActive,
     Expression<double>? stock,
+    Expression<double>? minimumStock,
+    Expression<double>? averageCost,
     Expression<String>? unit,
     Expression<int>? rowid,
   }) {
@@ -2967,6 +3061,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
       if (trackInventory != null) 'track_inventory': trackInventory,
       if (isActive != null) 'is_active': isActive,
       if (stock != null) 'stock': stock,
+      if (minimumStock != null) 'minimum_stock': minimumStock,
+      if (averageCost != null) 'average_cost': averageCost,
       if (unit != null) 'unit': unit,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2982,6 +3078,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     Value<bool>? trackInventory,
     Value<bool>? isActive,
     Value<double>? stock,
+    Value<double?>? minimumStock,
+    Value<double?>? averageCost,
     Value<String>? unit,
     Value<int>? rowid,
   }) {
@@ -2995,6 +3093,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
       trackInventory: trackInventory ?? this.trackInventory,
       isActive: isActive ?? this.isActive,
       stock: stock ?? this.stock,
+      minimumStock: minimumStock ?? this.minimumStock,
+      averageCost: averageCost ?? this.averageCost,
       unit: unit ?? this.unit,
       rowid: rowid ?? this.rowid,
     );
@@ -3030,6 +3130,12 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     if (stock.present) {
       map['stock'] = Variable<double>(stock.value);
     }
+    if (minimumStock.present) {
+      map['minimum_stock'] = Variable<double>(minimumStock.value);
+    }
+    if (averageCost.present) {
+      map['average_cost'] = Variable<double>(averageCost.value);
+    }
     if (unit.present) {
       map['unit'] = Variable<String>(unit.value);
     }
@@ -3051,6 +3157,8 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
           ..write('trackInventory: $trackInventory, ')
           ..write('isActive: $isActive, ')
           ..write('stock: $stock, ')
+          ..write('minimumStock: $minimumStock, ')
+          ..write('averageCost: $averageCost, ')
           ..write('unit: $unit, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -11867,6 +11975,20 @@ class $EmployeesTable extends Employees
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _isOwnerMeta = const VerificationMeta(
+    'isOwner',
+  );
+  @override
+  late final GeneratedColumn<bool> isOwner = GeneratedColumn<bool>(
+    'is_owner',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_owner" IN (0, 1))',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -11877,6 +11999,7 @@ class $EmployeesTable extends Employees
     role,
     permissions,
     isRootUser,
+    isOwner,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -11945,6 +12068,12 @@ class $EmployeesTable extends Employees
         ),
       );
     }
+    if (data.containsKey('is_owner')) {
+      context.handle(
+        _isOwnerMeta,
+        isOwner.isAcceptableOrUnknown(data['is_owner']!, _isOwnerMeta),
+      );
+    }
     return context;
   }
 
@@ -11986,6 +12115,10 @@ class $EmployeesTable extends Employees
         DriftSqlType.bool,
         data['${effectivePrefix}is_root_user'],
       )!,
+      isOwner: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_owner'],
+      ),
     );
   }
 
@@ -12004,6 +12137,7 @@ class Employee extends DataClass implements Insertable<Employee> {
   final String? role;
   final String? permissions;
   final bool isRootUser;
+  final bool? isOwner;
   const Employee({
     required this.id,
     required this.name,
@@ -12013,6 +12147,7 @@ class Employee extends DataClass implements Insertable<Employee> {
     this.role,
     this.permissions,
     required this.isRootUser,
+    this.isOwner,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -12035,6 +12170,9 @@ class Employee extends DataClass implements Insertable<Employee> {
       map['permissions'] = Variable<String>(permissions);
     }
     map['is_root_user'] = Variable<bool>(isRootUser);
+    if (!nullToAbsent || isOwner != null) {
+      map['is_owner'] = Variable<bool>(isOwner);
+    }
     return map;
   }
 
@@ -12054,6 +12192,9 @@ class Employee extends DataClass implements Insertable<Employee> {
           ? const Value.absent()
           : Value(permissions),
       isRootUser: Value(isRootUser),
+      isOwner: isOwner == null && nullToAbsent
+          ? const Value.absent()
+          : Value(isOwner),
     );
   }
 
@@ -12071,6 +12212,7 @@ class Employee extends DataClass implements Insertable<Employee> {
       role: serializer.fromJson<String?>(json['role']),
       permissions: serializer.fromJson<String?>(json['permissions']),
       isRootUser: serializer.fromJson<bool>(json['isRootUser']),
+      isOwner: serializer.fromJson<bool?>(json['isOwner']),
     );
   }
   @override
@@ -12085,6 +12227,7 @@ class Employee extends DataClass implements Insertable<Employee> {
       'role': serializer.toJson<String?>(role),
       'permissions': serializer.toJson<String?>(permissions),
       'isRootUser': serializer.toJson<bool>(isRootUser),
+      'isOwner': serializer.toJson<bool?>(isOwner),
     };
   }
 
@@ -12097,6 +12240,7 @@ class Employee extends DataClass implements Insertable<Employee> {
     Value<String?> role = const Value.absent(),
     Value<String?> permissions = const Value.absent(),
     bool? isRootUser,
+    Value<bool?> isOwner = const Value.absent(),
   }) => Employee(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -12106,6 +12250,7 @@ class Employee extends DataClass implements Insertable<Employee> {
     role: role.present ? role.value : this.role,
     permissions: permissions.present ? permissions.value : this.permissions,
     isRootUser: isRootUser ?? this.isRootUser,
+    isOwner: isOwner.present ? isOwner.value : this.isOwner,
   );
   Employee copyWithCompanion(EmployeesCompanion data) {
     return Employee(
@@ -12121,6 +12266,7 @@ class Employee extends DataClass implements Insertable<Employee> {
       isRootUser: data.isRootUser.present
           ? data.isRootUser.value
           : this.isRootUser,
+      isOwner: data.isOwner.present ? data.isOwner.value : this.isOwner,
     );
   }
 
@@ -12134,14 +12280,24 @@ class Employee extends DataClass implements Insertable<Employee> {
           ..write('photo: $photo, ')
           ..write('role: $role, ')
           ..write('permissions: $permissions, ')
-          ..write('isRootUser: $isRootUser')
+          ..write('isRootUser: $isRootUser, ')
+          ..write('isOwner: $isOwner')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, email, pin, photo, role, permissions, isRootUser);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    email,
+    pin,
+    photo,
+    role,
+    permissions,
+    isRootUser,
+    isOwner,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -12153,7 +12309,8 @@ class Employee extends DataClass implements Insertable<Employee> {
           other.photo == this.photo &&
           other.role == this.role &&
           other.permissions == this.permissions &&
-          other.isRootUser == this.isRootUser);
+          other.isRootUser == this.isRootUser &&
+          other.isOwner == this.isOwner);
 }
 
 class EmployeesCompanion extends UpdateCompanion<Employee> {
@@ -12165,6 +12322,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
   final Value<String?> role;
   final Value<String?> permissions;
   final Value<bool> isRootUser;
+  final Value<bool?> isOwner;
   final Value<int> rowid;
   const EmployeesCompanion({
     this.id = const Value.absent(),
@@ -12175,6 +12333,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     this.role = const Value.absent(),
     this.permissions = const Value.absent(),
     this.isRootUser = const Value.absent(),
+    this.isOwner = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EmployeesCompanion.insert({
@@ -12186,6 +12345,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     this.role = const Value.absent(),
     this.permissions = const Value.absent(),
     this.isRootUser = const Value.absent(),
+    this.isOwner = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name);
@@ -12198,6 +12358,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     Expression<String>? role,
     Expression<String>? permissions,
     Expression<bool>? isRootUser,
+    Expression<bool>? isOwner,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -12209,6 +12370,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
       if (role != null) 'role': role,
       if (permissions != null) 'permissions': permissions,
       if (isRootUser != null) 'is_root_user': isRootUser,
+      if (isOwner != null) 'is_owner': isOwner,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -12222,6 +12384,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     Value<String?>? role,
     Value<String?>? permissions,
     Value<bool>? isRootUser,
+    Value<bool?>? isOwner,
     Value<int>? rowid,
   }) {
     return EmployeesCompanion(
@@ -12233,6 +12396,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
       role: role ?? this.role,
       permissions: permissions ?? this.permissions,
       isRootUser: isRootUser ?? this.isRootUser,
+      isOwner: isOwner ?? this.isOwner,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -12264,6 +12428,9 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     if (isRootUser.present) {
       map['is_root_user'] = Variable<bool>(isRootUser.value);
     }
+    if (isOwner.present) {
+      map['is_owner'] = Variable<bool>(isOwner.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -12281,6 +12448,7 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
           ..write('role: $role, ')
           ..write('permissions: $permissions, ')
           ..write('isRootUser: $isRootUser, ')
+          ..write('isOwner: $isOwner, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -15583,6 +15751,2079 @@ class SyncActivityLogsCompanion extends UpdateCompanion<SyncActivityLog> {
   }
 }
 
+class $StockAdjustmentsTable extends StockAdjustments
+    with TableInfo<$StockAdjustmentsTable, StockAdjustmentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockAdjustmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outletIdMeta = const VerificationMeta(
+    'outletId',
+  );
+  @override
+  late final GeneratedColumn<String> outletId = GeneratedColumn<String>(
+    'outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outletNameMeta = const VerificationMeta(
+    'outletName',
+  );
+  @override
+  late final GeneratedColumn<String> outletName = GeneratedColumn<String>(
+    'outlet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _adjustmentNumberMeta = const VerificationMeta(
+    'adjustmentNumber',
+  );
+  @override
+  late final GeneratedColumn<String> adjustmentNumber = GeneratedColumn<String>(
+    'adjustment_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('draft'),
+  );
+  static const VerificationMeta _requiresApprovalMeta = const VerificationMeta(
+    'requiresApproval',
+  );
+  @override
+  late final GeneratedColumn<bool> requiresApproval = GeneratedColumn<bool>(
+    'requires_approval',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("requires_approval" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _creatorNameMeta = const VerificationMeta(
+    'creatorName',
+  );
+  @override
+  late final GeneratedColumn<String> creatorName = GeneratedColumn<String>(
+    'creator_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approvedByMeta = const VerificationMeta(
+    'approvedBy',
+  );
+  @override
+  late final GeneratedColumn<String> approvedBy = GeneratedColumn<String>(
+    'approved_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approverNameMeta = const VerificationMeta(
+    'approverName',
+  );
+  @override
+  late final GeneratedColumn<String> approverName = GeneratedColumn<String>(
+    'approver_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approvedAtMeta = const VerificationMeta(
+    'approvedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> approvedAt = GeneratedColumn<DateTime>(
+    'approved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedByMeta = const VerificationMeta(
+    'voidedBy',
+  );
+  @override
+  late final GeneratedColumn<String> voidedBy = GeneratedColumn<String>(
+    'voided_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedByNameMeta = const VerificationMeta(
+    'voidedByName',
+  );
+  @override
+  late final GeneratedColumn<String> voidedByName = GeneratedColumn<String>(
+    'voided_by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedAtMeta = const VerificationMeta(
+    'voidedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> voidedAt = GeneratedColumn<DateTime>(
+    'voided_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidReasonMeta = const VerificationMeta(
+    'voidReason',
+  );
+  @override
+  late final GeneratedColumn<String> voidReason = GeneratedColumn<String>(
+    'void_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _itemsCountMeta = const VerificationMeta(
+    'itemsCount',
+  );
+  @override
+  late final GeneratedColumn<int> itemsCount = GeneratedColumn<int>(
+    'items_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isOfflineMeta = const VerificationMeta(
+    'isOffline',
+  );
+  @override
+  late final GeneratedColumn<bool> isOffline = GeneratedColumn<bool>(
+    'is_offline',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_offline" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _syncStatusMeta = const VerificationMeta(
+    'syncStatus',
+  );
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('synced'),
+  );
+  static const VerificationMeta _lastSyncErrorMeta = const VerificationMeta(
+    'lastSyncError',
+  );
+  @override
+  late final GeneratedColumn<String> lastSyncError = GeneratedColumn<String>(
+    'last_sync_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    outletId,
+    outletName,
+    adjustmentNumber,
+    status,
+    requiresApproval,
+    notes,
+    createdBy,
+    creatorName,
+    approvedBy,
+    approverName,
+    approvedAt,
+    voidedBy,
+    voidedByName,
+    voidedAt,
+    voidReason,
+    itemsCount,
+    createdAt,
+    updatedAt,
+    isOffline,
+    syncStatus,
+    lastSyncError,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_adjustments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockAdjustmentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('outlet_id')) {
+      context.handle(
+        _outletIdMeta,
+        outletId.isAcceptableOrUnknown(data['outlet_id']!, _outletIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outletIdMeta);
+    }
+    if (data.containsKey('outlet_name')) {
+      context.handle(
+        _outletNameMeta,
+        outletName.isAcceptableOrUnknown(data['outlet_name']!, _outletNameMeta),
+      );
+    }
+    if (data.containsKey('adjustment_number')) {
+      context.handle(
+        _adjustmentNumberMeta,
+        adjustmentNumber.isAcceptableOrUnknown(
+          data['adjustment_number']!,
+          _adjustmentNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_adjustmentNumberMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('requires_approval')) {
+      context.handle(
+        _requiresApprovalMeta,
+        requiresApproval.isAcceptableOrUnknown(
+          data['requires_approval']!,
+          _requiresApprovalMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('creator_name')) {
+      context.handle(
+        _creatorNameMeta,
+        creatorName.isAcceptableOrUnknown(
+          data['creator_name']!,
+          _creatorNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('approved_by')) {
+      context.handle(
+        _approvedByMeta,
+        approvedBy.isAcceptableOrUnknown(data['approved_by']!, _approvedByMeta),
+      );
+    }
+    if (data.containsKey('approver_name')) {
+      context.handle(
+        _approverNameMeta,
+        approverName.isAcceptableOrUnknown(
+          data['approver_name']!,
+          _approverNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('approved_at')) {
+      context.handle(
+        _approvedAtMeta,
+        approvedAt.isAcceptableOrUnknown(data['approved_at']!, _approvedAtMeta),
+      );
+    }
+    if (data.containsKey('voided_by')) {
+      context.handle(
+        _voidedByMeta,
+        voidedBy.isAcceptableOrUnknown(data['voided_by']!, _voidedByMeta),
+      );
+    }
+    if (data.containsKey('voided_by_name')) {
+      context.handle(
+        _voidedByNameMeta,
+        voidedByName.isAcceptableOrUnknown(
+          data['voided_by_name']!,
+          _voidedByNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('voided_at')) {
+      context.handle(
+        _voidedAtMeta,
+        voidedAt.isAcceptableOrUnknown(data['voided_at']!, _voidedAtMeta),
+      );
+    }
+    if (data.containsKey('void_reason')) {
+      context.handle(
+        _voidReasonMeta,
+        voidReason.isAcceptableOrUnknown(data['void_reason']!, _voidReasonMeta),
+      );
+    }
+    if (data.containsKey('items_count')) {
+      context.handle(
+        _itemsCountMeta,
+        itemsCount.isAcceptableOrUnknown(data['items_count']!, _itemsCountMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_offline')) {
+      context.handle(
+        _isOfflineMeta,
+        isOffline.isAcceptableOrUnknown(data['is_offline']!, _isOfflineMeta),
+      );
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+        _syncStatusMeta,
+        syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
+      );
+    }
+    if (data.containsKey('last_sync_error')) {
+      context.handle(
+        _lastSyncErrorMeta,
+        lastSyncError.isAcceptableOrUnknown(
+          data['last_sync_error']!,
+          _lastSyncErrorMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockAdjustmentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockAdjustmentRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      outletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_id'],
+      )!,
+      outletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_name'],
+      ),
+      adjustmentNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}adjustment_number'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      requiresApproval: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}requires_approval'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      creatorName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}creator_name'],
+      ),
+      approvedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approved_by'],
+      ),
+      approverName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approver_name'],
+      ),
+      approvedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}approved_at'],
+      ),
+      voidedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voided_by'],
+      ),
+      voidedByName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voided_by_name'],
+      ),
+      voidedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}voided_at'],
+      ),
+      voidReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}void_reason'],
+      ),
+      itemsCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}items_count'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
+      isOffline: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_offline'],
+      )!,
+      syncStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_status'],
+      )!,
+      lastSyncError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_sync_error'],
+      ),
+    );
+  }
+
+  @override
+  $StockAdjustmentsTable createAlias(String alias) {
+    return $StockAdjustmentsTable(attachedDatabase, alias);
+  }
+}
+
+class StockAdjustmentRow extends DataClass
+    implements Insertable<StockAdjustmentRow> {
+  final String id;
+  final String outletId;
+  final String? outletName;
+  final String adjustmentNumber;
+  final String status;
+  final bool requiresApproval;
+  final String? notes;
+  final String? createdBy;
+  final String? creatorName;
+  final String? approvedBy;
+  final String? approverName;
+  final DateTime? approvedAt;
+  final String? voidedBy;
+  final String? voidedByName;
+  final DateTime? voidedAt;
+  final String? voidReason;
+  final int itemsCount;
+  final DateTime createdAt;
+  final DateTime? updatedAt;
+  final bool isOffline;
+  final String syncStatus;
+  final String? lastSyncError;
+  const StockAdjustmentRow({
+    required this.id,
+    required this.outletId,
+    this.outletName,
+    required this.adjustmentNumber,
+    required this.status,
+    required this.requiresApproval,
+    this.notes,
+    this.createdBy,
+    this.creatorName,
+    this.approvedBy,
+    this.approverName,
+    this.approvedAt,
+    this.voidedBy,
+    this.voidedByName,
+    this.voidedAt,
+    this.voidReason,
+    required this.itemsCount,
+    required this.createdAt,
+    this.updatedAt,
+    required this.isOffline,
+    required this.syncStatus,
+    this.lastSyncError,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['outlet_id'] = Variable<String>(outletId);
+    if (!nullToAbsent || outletName != null) {
+      map['outlet_name'] = Variable<String>(outletName);
+    }
+    map['adjustment_number'] = Variable<String>(adjustmentNumber);
+    map['status'] = Variable<String>(status);
+    map['requires_approval'] = Variable<bool>(requiresApproval);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || creatorName != null) {
+      map['creator_name'] = Variable<String>(creatorName);
+    }
+    if (!nullToAbsent || approvedBy != null) {
+      map['approved_by'] = Variable<String>(approvedBy);
+    }
+    if (!nullToAbsent || approverName != null) {
+      map['approver_name'] = Variable<String>(approverName);
+    }
+    if (!nullToAbsent || approvedAt != null) {
+      map['approved_at'] = Variable<DateTime>(approvedAt);
+    }
+    if (!nullToAbsent || voidedBy != null) {
+      map['voided_by'] = Variable<String>(voidedBy);
+    }
+    if (!nullToAbsent || voidedByName != null) {
+      map['voided_by_name'] = Variable<String>(voidedByName);
+    }
+    if (!nullToAbsent || voidedAt != null) {
+      map['voided_at'] = Variable<DateTime>(voidedAt);
+    }
+    if (!nullToAbsent || voidReason != null) {
+      map['void_reason'] = Variable<String>(voidReason);
+    }
+    map['items_count'] = Variable<int>(itemsCount);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    map['is_offline'] = Variable<bool>(isOffline);
+    map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || lastSyncError != null) {
+      map['last_sync_error'] = Variable<String>(lastSyncError);
+    }
+    return map;
+  }
+
+  StockAdjustmentsCompanion toCompanion(bool nullToAbsent) {
+    return StockAdjustmentsCompanion(
+      id: Value(id),
+      outletId: Value(outletId),
+      outletName: outletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outletName),
+      adjustmentNumber: Value(adjustmentNumber),
+      status: Value(status),
+      requiresApproval: Value(requiresApproval),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      creatorName: creatorName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(creatorName),
+      approvedBy: approvedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvedBy),
+      approverName: approverName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approverName),
+      approvedAt: approvedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvedAt),
+      voidedBy: voidedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedBy),
+      voidedByName: voidedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedByName),
+      voidedAt: voidedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedAt),
+      voidReason: voidReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidReason),
+      itemsCount: Value(itemsCount),
+      createdAt: Value(createdAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+      isOffline: Value(isOffline),
+      syncStatus: Value(syncStatus),
+      lastSyncError: lastSyncError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSyncError),
+    );
+  }
+
+  factory StockAdjustmentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockAdjustmentRow(
+      id: serializer.fromJson<String>(json['id']),
+      outletId: serializer.fromJson<String>(json['outletId']),
+      outletName: serializer.fromJson<String?>(json['outletName']),
+      adjustmentNumber: serializer.fromJson<String>(json['adjustmentNumber']),
+      status: serializer.fromJson<String>(json['status']),
+      requiresApproval: serializer.fromJson<bool>(json['requiresApproval']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      creatorName: serializer.fromJson<String?>(json['creatorName']),
+      approvedBy: serializer.fromJson<String?>(json['approvedBy']),
+      approverName: serializer.fromJson<String?>(json['approverName']),
+      approvedAt: serializer.fromJson<DateTime?>(json['approvedAt']),
+      voidedBy: serializer.fromJson<String?>(json['voidedBy']),
+      voidedByName: serializer.fromJson<String?>(json['voidedByName']),
+      voidedAt: serializer.fromJson<DateTime?>(json['voidedAt']),
+      voidReason: serializer.fromJson<String?>(json['voidReason']),
+      itemsCount: serializer.fromJson<int>(json['itemsCount']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+      isOffline: serializer.fromJson<bool>(json['isOffline']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      lastSyncError: serializer.fromJson<String?>(json['lastSyncError']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'outletId': serializer.toJson<String>(outletId),
+      'outletName': serializer.toJson<String?>(outletName),
+      'adjustmentNumber': serializer.toJson<String>(adjustmentNumber),
+      'status': serializer.toJson<String>(status),
+      'requiresApproval': serializer.toJson<bool>(requiresApproval),
+      'notes': serializer.toJson<String?>(notes),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'creatorName': serializer.toJson<String?>(creatorName),
+      'approvedBy': serializer.toJson<String?>(approvedBy),
+      'approverName': serializer.toJson<String?>(approverName),
+      'approvedAt': serializer.toJson<DateTime?>(approvedAt),
+      'voidedBy': serializer.toJson<String?>(voidedBy),
+      'voidedByName': serializer.toJson<String?>(voidedByName),
+      'voidedAt': serializer.toJson<DateTime?>(voidedAt),
+      'voidReason': serializer.toJson<String?>(voidReason),
+      'itemsCount': serializer.toJson<int>(itemsCount),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+      'isOffline': serializer.toJson<bool>(isOffline),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'lastSyncError': serializer.toJson<String?>(lastSyncError),
+    };
+  }
+
+  StockAdjustmentRow copyWith({
+    String? id,
+    String? outletId,
+    Value<String?> outletName = const Value.absent(),
+    String? adjustmentNumber,
+    String? status,
+    bool? requiresApproval,
+    Value<String?> notes = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> creatorName = const Value.absent(),
+    Value<String?> approvedBy = const Value.absent(),
+    Value<String?> approverName = const Value.absent(),
+    Value<DateTime?> approvedAt = const Value.absent(),
+    Value<String?> voidedBy = const Value.absent(),
+    Value<String?> voidedByName = const Value.absent(),
+    Value<DateTime?> voidedAt = const Value.absent(),
+    Value<String?> voidReason = const Value.absent(),
+    int? itemsCount,
+    DateTime? createdAt,
+    Value<DateTime?> updatedAt = const Value.absent(),
+    bool? isOffline,
+    String? syncStatus,
+    Value<String?> lastSyncError = const Value.absent(),
+  }) => StockAdjustmentRow(
+    id: id ?? this.id,
+    outletId: outletId ?? this.outletId,
+    outletName: outletName.present ? outletName.value : this.outletName,
+    adjustmentNumber: adjustmentNumber ?? this.adjustmentNumber,
+    status: status ?? this.status,
+    requiresApproval: requiresApproval ?? this.requiresApproval,
+    notes: notes.present ? notes.value : this.notes,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    creatorName: creatorName.present ? creatorName.value : this.creatorName,
+    approvedBy: approvedBy.present ? approvedBy.value : this.approvedBy,
+    approverName: approverName.present ? approverName.value : this.approverName,
+    approvedAt: approvedAt.present ? approvedAt.value : this.approvedAt,
+    voidedBy: voidedBy.present ? voidedBy.value : this.voidedBy,
+    voidedByName: voidedByName.present ? voidedByName.value : this.voidedByName,
+    voidedAt: voidedAt.present ? voidedAt.value : this.voidedAt,
+    voidReason: voidReason.present ? voidReason.value : this.voidReason,
+    itemsCount: itemsCount ?? this.itemsCount,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+    isOffline: isOffline ?? this.isOffline,
+    syncStatus: syncStatus ?? this.syncStatus,
+    lastSyncError: lastSyncError.present
+        ? lastSyncError.value
+        : this.lastSyncError,
+  );
+  StockAdjustmentRow copyWithCompanion(StockAdjustmentsCompanion data) {
+    return StockAdjustmentRow(
+      id: data.id.present ? data.id.value : this.id,
+      outletId: data.outletId.present ? data.outletId.value : this.outletId,
+      outletName: data.outletName.present
+          ? data.outletName.value
+          : this.outletName,
+      adjustmentNumber: data.adjustmentNumber.present
+          ? data.adjustmentNumber.value
+          : this.adjustmentNumber,
+      status: data.status.present ? data.status.value : this.status,
+      requiresApproval: data.requiresApproval.present
+          ? data.requiresApproval.value
+          : this.requiresApproval,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      creatorName: data.creatorName.present
+          ? data.creatorName.value
+          : this.creatorName,
+      approvedBy: data.approvedBy.present
+          ? data.approvedBy.value
+          : this.approvedBy,
+      approverName: data.approverName.present
+          ? data.approverName.value
+          : this.approverName,
+      approvedAt: data.approvedAt.present
+          ? data.approvedAt.value
+          : this.approvedAt,
+      voidedBy: data.voidedBy.present ? data.voidedBy.value : this.voidedBy,
+      voidedByName: data.voidedByName.present
+          ? data.voidedByName.value
+          : this.voidedByName,
+      voidedAt: data.voidedAt.present ? data.voidedAt.value : this.voidedAt,
+      voidReason: data.voidReason.present
+          ? data.voidReason.value
+          : this.voidReason,
+      itemsCount: data.itemsCount.present
+          ? data.itemsCount.value
+          : this.itemsCount,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isOffline: data.isOffline.present ? data.isOffline.value : this.isOffline,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      lastSyncError: data.lastSyncError.present
+          ? data.lastSyncError.value
+          : this.lastSyncError,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAdjustmentRow(')
+          ..write('id: $id, ')
+          ..write('outletId: $outletId, ')
+          ..write('outletName: $outletName, ')
+          ..write('adjustmentNumber: $adjustmentNumber, ')
+          ..write('status: $status, ')
+          ..write('requiresApproval: $requiresApproval, ')
+          ..write('notes: $notes, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('creatorName: $creatorName, ')
+          ..write('approvedBy: $approvedBy, ')
+          ..write('approverName: $approverName, ')
+          ..write('approvedAt: $approvedAt, ')
+          ..write('voidedBy: $voidedBy, ')
+          ..write('voidedByName: $voidedByName, ')
+          ..write('voidedAt: $voidedAt, ')
+          ..write('voidReason: $voidReason, ')
+          ..write('itemsCount: $itemsCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isOffline: $isOffline, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('lastSyncError: $lastSyncError')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    outletId,
+    outletName,
+    adjustmentNumber,
+    status,
+    requiresApproval,
+    notes,
+    createdBy,
+    creatorName,
+    approvedBy,
+    approverName,
+    approvedAt,
+    voidedBy,
+    voidedByName,
+    voidedAt,
+    voidReason,
+    itemsCount,
+    createdAt,
+    updatedAt,
+    isOffline,
+    syncStatus,
+    lastSyncError,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockAdjustmentRow &&
+          other.id == this.id &&
+          other.outletId == this.outletId &&
+          other.outletName == this.outletName &&
+          other.adjustmentNumber == this.adjustmentNumber &&
+          other.status == this.status &&
+          other.requiresApproval == this.requiresApproval &&
+          other.notes == this.notes &&
+          other.createdBy == this.createdBy &&
+          other.creatorName == this.creatorName &&
+          other.approvedBy == this.approvedBy &&
+          other.approverName == this.approverName &&
+          other.approvedAt == this.approvedAt &&
+          other.voidedBy == this.voidedBy &&
+          other.voidedByName == this.voidedByName &&
+          other.voidedAt == this.voidedAt &&
+          other.voidReason == this.voidReason &&
+          other.itemsCount == this.itemsCount &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.isOffline == this.isOffline &&
+          other.syncStatus == this.syncStatus &&
+          other.lastSyncError == this.lastSyncError);
+}
+
+class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
+  final Value<String> id;
+  final Value<String> outletId;
+  final Value<String?> outletName;
+  final Value<String> adjustmentNumber;
+  final Value<String> status;
+  final Value<bool> requiresApproval;
+  final Value<String?> notes;
+  final Value<String?> createdBy;
+  final Value<String?> creatorName;
+  final Value<String?> approvedBy;
+  final Value<String?> approverName;
+  final Value<DateTime?> approvedAt;
+  final Value<String?> voidedBy;
+  final Value<String?> voidedByName;
+  final Value<DateTime?> voidedAt;
+  final Value<String?> voidReason;
+  final Value<int> itemsCount;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> updatedAt;
+  final Value<bool> isOffline;
+  final Value<String> syncStatus;
+  final Value<String?> lastSyncError;
+  final Value<int> rowid;
+  const StockAdjustmentsCompanion({
+    this.id = const Value.absent(),
+    this.outletId = const Value.absent(),
+    this.outletName = const Value.absent(),
+    this.adjustmentNumber = const Value.absent(),
+    this.status = const Value.absent(),
+    this.requiresApproval = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.creatorName = const Value.absent(),
+    this.approvedBy = const Value.absent(),
+    this.approverName = const Value.absent(),
+    this.approvedAt = const Value.absent(),
+    this.voidedBy = const Value.absent(),
+    this.voidedByName = const Value.absent(),
+    this.voidedAt = const Value.absent(),
+    this.voidReason = const Value.absent(),
+    this.itemsCount = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isOffline = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockAdjustmentsCompanion.insert({
+    required String id,
+    required String outletId,
+    this.outletName = const Value.absent(),
+    required String adjustmentNumber,
+    this.status = const Value.absent(),
+    this.requiresApproval = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.creatorName = const Value.absent(),
+    this.approvedBy = const Value.absent(),
+    this.approverName = const Value.absent(),
+    this.approvedAt = const Value.absent(),
+    this.voidedBy = const Value.absent(),
+    this.voidedByName = const Value.absent(),
+    this.voidedAt = const Value.absent(),
+    this.voidReason = const Value.absent(),
+    this.itemsCount = const Value.absent(),
+    required DateTime createdAt,
+    this.updatedAt = const Value.absent(),
+    this.isOffline = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       outletId = Value(outletId),
+       adjustmentNumber = Value(adjustmentNumber),
+       createdAt = Value(createdAt);
+  static Insertable<StockAdjustmentRow> custom({
+    Expression<String>? id,
+    Expression<String>? outletId,
+    Expression<String>? outletName,
+    Expression<String>? adjustmentNumber,
+    Expression<String>? status,
+    Expression<bool>? requiresApproval,
+    Expression<String>? notes,
+    Expression<String>? createdBy,
+    Expression<String>? creatorName,
+    Expression<String>? approvedBy,
+    Expression<String>? approverName,
+    Expression<DateTime>? approvedAt,
+    Expression<String>? voidedBy,
+    Expression<String>? voidedByName,
+    Expression<DateTime>? voidedAt,
+    Expression<String>? voidReason,
+    Expression<int>? itemsCount,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? isOffline,
+    Expression<String>? syncStatus,
+    Expression<String>? lastSyncError,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (outletId != null) 'outlet_id': outletId,
+      if (outletName != null) 'outlet_name': outletName,
+      if (adjustmentNumber != null) 'adjustment_number': adjustmentNumber,
+      if (status != null) 'status': status,
+      if (requiresApproval != null) 'requires_approval': requiresApproval,
+      if (notes != null) 'notes': notes,
+      if (createdBy != null) 'created_by': createdBy,
+      if (creatorName != null) 'creator_name': creatorName,
+      if (approvedBy != null) 'approved_by': approvedBy,
+      if (approverName != null) 'approver_name': approverName,
+      if (approvedAt != null) 'approved_at': approvedAt,
+      if (voidedBy != null) 'voided_by': voidedBy,
+      if (voidedByName != null) 'voided_by_name': voidedByName,
+      if (voidedAt != null) 'voided_at': voidedAt,
+      if (voidReason != null) 'void_reason': voidReason,
+      if (itemsCount != null) 'items_count': itemsCount,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isOffline != null) 'is_offline': isOffline,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (lastSyncError != null) 'last_sync_error': lastSyncError,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockAdjustmentsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? outletId,
+    Value<String?>? outletName,
+    Value<String>? adjustmentNumber,
+    Value<String>? status,
+    Value<bool>? requiresApproval,
+    Value<String?>? notes,
+    Value<String?>? createdBy,
+    Value<String?>? creatorName,
+    Value<String?>? approvedBy,
+    Value<String?>? approverName,
+    Value<DateTime?>? approvedAt,
+    Value<String?>? voidedBy,
+    Value<String?>? voidedByName,
+    Value<DateTime?>? voidedAt,
+    Value<String?>? voidReason,
+    Value<int>? itemsCount,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? updatedAt,
+    Value<bool>? isOffline,
+    Value<String>? syncStatus,
+    Value<String?>? lastSyncError,
+    Value<int>? rowid,
+  }) {
+    return StockAdjustmentsCompanion(
+      id: id ?? this.id,
+      outletId: outletId ?? this.outletId,
+      outletName: outletName ?? this.outletName,
+      adjustmentNumber: adjustmentNumber ?? this.adjustmentNumber,
+      status: status ?? this.status,
+      requiresApproval: requiresApproval ?? this.requiresApproval,
+      notes: notes ?? this.notes,
+      createdBy: createdBy ?? this.createdBy,
+      creatorName: creatorName ?? this.creatorName,
+      approvedBy: approvedBy ?? this.approvedBy,
+      approverName: approverName ?? this.approverName,
+      approvedAt: approvedAt ?? this.approvedAt,
+      voidedBy: voidedBy ?? this.voidedBy,
+      voidedByName: voidedByName ?? this.voidedByName,
+      voidedAt: voidedAt ?? this.voidedAt,
+      voidReason: voidReason ?? this.voidReason,
+      itemsCount: itemsCount ?? this.itemsCount,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isOffline: isOffline ?? this.isOffline,
+      syncStatus: syncStatus ?? this.syncStatus,
+      lastSyncError: lastSyncError ?? this.lastSyncError,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (outletId.present) {
+      map['outlet_id'] = Variable<String>(outletId.value);
+    }
+    if (outletName.present) {
+      map['outlet_name'] = Variable<String>(outletName.value);
+    }
+    if (adjustmentNumber.present) {
+      map['adjustment_number'] = Variable<String>(adjustmentNumber.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (requiresApproval.present) {
+      map['requires_approval'] = Variable<bool>(requiresApproval.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (creatorName.present) {
+      map['creator_name'] = Variable<String>(creatorName.value);
+    }
+    if (approvedBy.present) {
+      map['approved_by'] = Variable<String>(approvedBy.value);
+    }
+    if (approverName.present) {
+      map['approver_name'] = Variable<String>(approverName.value);
+    }
+    if (approvedAt.present) {
+      map['approved_at'] = Variable<DateTime>(approvedAt.value);
+    }
+    if (voidedBy.present) {
+      map['voided_by'] = Variable<String>(voidedBy.value);
+    }
+    if (voidedByName.present) {
+      map['voided_by_name'] = Variable<String>(voidedByName.value);
+    }
+    if (voidedAt.present) {
+      map['voided_at'] = Variable<DateTime>(voidedAt.value);
+    }
+    if (voidReason.present) {
+      map['void_reason'] = Variable<String>(voidReason.value);
+    }
+    if (itemsCount.present) {
+      map['items_count'] = Variable<int>(itemsCount.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (isOffline.present) {
+      map['is_offline'] = Variable<bool>(isOffline.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (lastSyncError.present) {
+      map['last_sync_error'] = Variable<String>(lastSyncError.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAdjustmentsCompanion(')
+          ..write('id: $id, ')
+          ..write('outletId: $outletId, ')
+          ..write('outletName: $outletName, ')
+          ..write('adjustmentNumber: $adjustmentNumber, ')
+          ..write('status: $status, ')
+          ..write('requiresApproval: $requiresApproval, ')
+          ..write('notes: $notes, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('creatorName: $creatorName, ')
+          ..write('approvedBy: $approvedBy, ')
+          ..write('approverName: $approverName, ')
+          ..write('approvedAt: $approvedAt, ')
+          ..write('voidedBy: $voidedBy, ')
+          ..write('voidedByName: $voidedByName, ')
+          ..write('voidedAt: $voidedAt, ')
+          ..write('voidReason: $voidReason, ')
+          ..write('itemsCount: $itemsCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isOffline: $isOffline, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('lastSyncError: $lastSyncError, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StockAdjustmentItemsTable extends StockAdjustmentItems
+    with TableInfo<$StockAdjustmentItemsTable, StockAdjustmentItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockAdjustmentItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stockAdjustmentIdMeta = const VerificationMeta(
+    'stockAdjustmentId',
+  );
+  @override
+  late final GeneratedColumn<String> stockAdjustmentId =
+      GeneratedColumn<String>(
+        'stock_adjustment_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES stock_adjustments (id) ON DELETE CASCADE',
+        ),
+      );
+  static const VerificationMeta _inventoryItemIdMeta = const VerificationMeta(
+    'inventoryItemId',
+  );
+  @override
+  late final GeneratedColumn<String> inventoryItemId = GeneratedColumn<String>(
+    'inventory_item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemNameMeta = const VerificationMeta(
+    'itemName',
+  );
+  @override
+  late final GeneratedColumn<String> itemName = GeneratedColumn<String>(
+    'item_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _skuMeta = const VerificationMeta('sku');
+  @override
+  late final GeneratedColumn<String> sku = GeneratedColumn<String>(
+    'sku',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _uomMeta = const VerificationMeta('uom');
+  @override
+  late final GeneratedColumn<String> uom = GeneratedColumn<String>(
+    'uom',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Pcs'),
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _movementTypeMeta = const VerificationMeta(
+    'movementType',
+  );
+  @override
+  late final GeneratedColumn<String> movementType = GeneratedColumn<String>(
+    'movement_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('adjustment'),
+  );
+  static const VerificationMeta _qtyChangeMeta = const VerificationMeta(
+    'qtyChange',
+  );
+  @override
+  late final GeneratedColumn<double> qtyChange = GeneratedColumn<double>(
+    'qty_change',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _unitCostMeta = const VerificationMeta(
+    'unitCost',
+  );
+  @override
+  late final GeneratedColumn<double> unitCost = GeneratedColumn<double>(
+    'unit_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stockBeforeMeta = const VerificationMeta(
+    'stockBefore',
+  );
+  @override
+  late final GeneratedColumn<double> stockBefore = GeneratedColumn<double>(
+    'stock_before',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stockAfterMeta = const VerificationMeta(
+    'stockAfter',
+  );
+  @override
+  late final GeneratedColumn<double> stockAfter = GeneratedColumn<double>(
+    'stock_after',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _currentStockSnapshotMeta =
+      const VerificationMeta('currentStockSnapshot');
+  @override
+  late final GeneratedColumn<double> currentStockSnapshot =
+      GeneratedColumn<double>(
+        'current_stock_snapshot',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    stockAdjustmentId,
+    inventoryItemId,
+    itemName,
+    sku,
+    uom,
+    reason,
+    movementType,
+    qtyChange,
+    unitCost,
+    stockBefore,
+    stockAfter,
+    currentStockSnapshot,
+    description,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_adjustment_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockAdjustmentItemRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('stock_adjustment_id')) {
+      context.handle(
+        _stockAdjustmentIdMeta,
+        stockAdjustmentId.isAcceptableOrUnknown(
+          data['stock_adjustment_id']!,
+          _stockAdjustmentIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_stockAdjustmentIdMeta);
+    }
+    if (data.containsKey('inventory_item_id')) {
+      context.handle(
+        _inventoryItemIdMeta,
+        inventoryItemId.isAcceptableOrUnknown(
+          data['inventory_item_id']!,
+          _inventoryItemIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inventoryItemIdMeta);
+    }
+    if (data.containsKey('item_name')) {
+      context.handle(
+        _itemNameMeta,
+        itemName.isAcceptableOrUnknown(data['item_name']!, _itemNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemNameMeta);
+    }
+    if (data.containsKey('sku')) {
+      context.handle(
+        _skuMeta,
+        sku.isAcceptableOrUnknown(data['sku']!, _skuMeta),
+      );
+    }
+    if (data.containsKey('uom')) {
+      context.handle(
+        _uomMeta,
+        uom.isAcceptableOrUnknown(data['uom']!, _uomMeta),
+      );
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('movement_type')) {
+      context.handle(
+        _movementTypeMeta,
+        movementType.isAcceptableOrUnknown(
+          data['movement_type']!,
+          _movementTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_change')) {
+      context.handle(
+        _qtyChangeMeta,
+        qtyChange.isAcceptableOrUnknown(data['qty_change']!, _qtyChangeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_qtyChangeMeta);
+    }
+    if (data.containsKey('unit_cost')) {
+      context.handle(
+        _unitCostMeta,
+        unitCost.isAcceptableOrUnknown(data['unit_cost']!, _unitCostMeta),
+      );
+    }
+    if (data.containsKey('stock_before')) {
+      context.handle(
+        _stockBeforeMeta,
+        stockBefore.isAcceptableOrUnknown(
+          data['stock_before']!,
+          _stockBeforeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('stock_after')) {
+      context.handle(
+        _stockAfterMeta,
+        stockAfter.isAcceptableOrUnknown(data['stock_after']!, _stockAfterMeta),
+      );
+    }
+    if (data.containsKey('current_stock_snapshot')) {
+      context.handle(
+        _currentStockSnapshotMeta,
+        currentStockSnapshot.isAcceptableOrUnknown(
+          data['current_stock_snapshot']!,
+          _currentStockSnapshotMeta,
+        ),
+      );
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockAdjustmentItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockAdjustmentItemRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      stockAdjustmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stock_adjustment_id'],
+      )!,
+      inventoryItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inventory_item_id'],
+      )!,
+      itemName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_name'],
+      )!,
+      sku: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sku'],
+      ),
+      uom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uom'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      movementType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}movement_type'],
+      )!,
+      qtyChange: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_change'],
+      )!,
+      unitCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}unit_cost'],
+      ),
+      stockBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}stock_before'],
+      ),
+      stockAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}stock_after'],
+      ),
+      currentStockSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_stock_snapshot'],
+      ),
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+    );
+  }
+
+  @override
+  $StockAdjustmentItemsTable createAlias(String alias) {
+    return $StockAdjustmentItemsTable(attachedDatabase, alias);
+  }
+}
+
+class StockAdjustmentItemRow extends DataClass
+    implements Insertable<StockAdjustmentItemRow> {
+  final String id;
+  final String stockAdjustmentId;
+  final String inventoryItemId;
+  final String itemName;
+  final String? sku;
+  final String uom;
+  final String reason;
+  final String movementType;
+  final double qtyChange;
+  final double? unitCost;
+  final double? stockBefore;
+  final double? stockAfter;
+  final double? currentStockSnapshot;
+  final String? description;
+  const StockAdjustmentItemRow({
+    required this.id,
+    required this.stockAdjustmentId,
+    required this.inventoryItemId,
+    required this.itemName,
+    this.sku,
+    required this.uom,
+    required this.reason,
+    required this.movementType,
+    required this.qtyChange,
+    this.unitCost,
+    this.stockBefore,
+    this.stockAfter,
+    this.currentStockSnapshot,
+    this.description,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['stock_adjustment_id'] = Variable<String>(stockAdjustmentId);
+    map['inventory_item_id'] = Variable<String>(inventoryItemId);
+    map['item_name'] = Variable<String>(itemName);
+    if (!nullToAbsent || sku != null) {
+      map['sku'] = Variable<String>(sku);
+    }
+    map['uom'] = Variable<String>(uom);
+    map['reason'] = Variable<String>(reason);
+    map['movement_type'] = Variable<String>(movementType);
+    map['qty_change'] = Variable<double>(qtyChange);
+    if (!nullToAbsent || unitCost != null) {
+      map['unit_cost'] = Variable<double>(unitCost);
+    }
+    if (!nullToAbsent || stockBefore != null) {
+      map['stock_before'] = Variable<double>(stockBefore);
+    }
+    if (!nullToAbsent || stockAfter != null) {
+      map['stock_after'] = Variable<double>(stockAfter);
+    }
+    if (!nullToAbsent || currentStockSnapshot != null) {
+      map['current_stock_snapshot'] = Variable<double>(currentStockSnapshot);
+    }
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    return map;
+  }
+
+  StockAdjustmentItemsCompanion toCompanion(bool nullToAbsent) {
+    return StockAdjustmentItemsCompanion(
+      id: Value(id),
+      stockAdjustmentId: Value(stockAdjustmentId),
+      inventoryItemId: Value(inventoryItemId),
+      itemName: Value(itemName),
+      sku: sku == null && nullToAbsent ? const Value.absent() : Value(sku),
+      uom: Value(uom),
+      reason: Value(reason),
+      movementType: Value(movementType),
+      qtyChange: Value(qtyChange),
+      unitCost: unitCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unitCost),
+      stockBefore: stockBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stockBefore),
+      stockAfter: stockAfter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stockAfter),
+      currentStockSnapshot: currentStockSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentStockSnapshot),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+    );
+  }
+
+  factory StockAdjustmentItemRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockAdjustmentItemRow(
+      id: serializer.fromJson<String>(json['id']),
+      stockAdjustmentId: serializer.fromJson<String>(json['stockAdjustmentId']),
+      inventoryItemId: serializer.fromJson<String>(json['inventoryItemId']),
+      itemName: serializer.fromJson<String>(json['itemName']),
+      sku: serializer.fromJson<String?>(json['sku']),
+      uom: serializer.fromJson<String>(json['uom']),
+      reason: serializer.fromJson<String>(json['reason']),
+      movementType: serializer.fromJson<String>(json['movementType']),
+      qtyChange: serializer.fromJson<double>(json['qtyChange']),
+      unitCost: serializer.fromJson<double?>(json['unitCost']),
+      stockBefore: serializer.fromJson<double?>(json['stockBefore']),
+      stockAfter: serializer.fromJson<double?>(json['stockAfter']),
+      currentStockSnapshot: serializer.fromJson<double?>(
+        json['currentStockSnapshot'],
+      ),
+      description: serializer.fromJson<String?>(json['description']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'stockAdjustmentId': serializer.toJson<String>(stockAdjustmentId),
+      'inventoryItemId': serializer.toJson<String>(inventoryItemId),
+      'itemName': serializer.toJson<String>(itemName),
+      'sku': serializer.toJson<String?>(sku),
+      'uom': serializer.toJson<String>(uom),
+      'reason': serializer.toJson<String>(reason),
+      'movementType': serializer.toJson<String>(movementType),
+      'qtyChange': serializer.toJson<double>(qtyChange),
+      'unitCost': serializer.toJson<double?>(unitCost),
+      'stockBefore': serializer.toJson<double?>(stockBefore),
+      'stockAfter': serializer.toJson<double?>(stockAfter),
+      'currentStockSnapshot': serializer.toJson<double?>(currentStockSnapshot),
+      'description': serializer.toJson<String?>(description),
+    };
+  }
+
+  StockAdjustmentItemRow copyWith({
+    String? id,
+    String? stockAdjustmentId,
+    String? inventoryItemId,
+    String? itemName,
+    Value<String?> sku = const Value.absent(),
+    String? uom,
+    String? reason,
+    String? movementType,
+    double? qtyChange,
+    Value<double?> unitCost = const Value.absent(),
+    Value<double?> stockBefore = const Value.absent(),
+    Value<double?> stockAfter = const Value.absent(),
+    Value<double?> currentStockSnapshot = const Value.absent(),
+    Value<String?> description = const Value.absent(),
+  }) => StockAdjustmentItemRow(
+    id: id ?? this.id,
+    stockAdjustmentId: stockAdjustmentId ?? this.stockAdjustmentId,
+    inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+    itemName: itemName ?? this.itemName,
+    sku: sku.present ? sku.value : this.sku,
+    uom: uom ?? this.uom,
+    reason: reason ?? this.reason,
+    movementType: movementType ?? this.movementType,
+    qtyChange: qtyChange ?? this.qtyChange,
+    unitCost: unitCost.present ? unitCost.value : this.unitCost,
+    stockBefore: stockBefore.present ? stockBefore.value : this.stockBefore,
+    stockAfter: stockAfter.present ? stockAfter.value : this.stockAfter,
+    currentStockSnapshot: currentStockSnapshot.present
+        ? currentStockSnapshot.value
+        : this.currentStockSnapshot,
+    description: description.present ? description.value : this.description,
+  );
+  StockAdjustmentItemRow copyWithCompanion(StockAdjustmentItemsCompanion data) {
+    return StockAdjustmentItemRow(
+      id: data.id.present ? data.id.value : this.id,
+      stockAdjustmentId: data.stockAdjustmentId.present
+          ? data.stockAdjustmentId.value
+          : this.stockAdjustmentId,
+      inventoryItemId: data.inventoryItemId.present
+          ? data.inventoryItemId.value
+          : this.inventoryItemId,
+      itemName: data.itemName.present ? data.itemName.value : this.itemName,
+      sku: data.sku.present ? data.sku.value : this.sku,
+      uom: data.uom.present ? data.uom.value : this.uom,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      movementType: data.movementType.present
+          ? data.movementType.value
+          : this.movementType,
+      qtyChange: data.qtyChange.present ? data.qtyChange.value : this.qtyChange,
+      unitCost: data.unitCost.present ? data.unitCost.value : this.unitCost,
+      stockBefore: data.stockBefore.present
+          ? data.stockBefore.value
+          : this.stockBefore,
+      stockAfter: data.stockAfter.present
+          ? data.stockAfter.value
+          : this.stockAfter,
+      currentStockSnapshot: data.currentStockSnapshot.present
+          ? data.currentStockSnapshot.value
+          : this.currentStockSnapshot,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAdjustmentItemRow(')
+          ..write('id: $id, ')
+          ..write('stockAdjustmentId: $stockAdjustmentId, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('itemName: $itemName, ')
+          ..write('sku: $sku, ')
+          ..write('uom: $uom, ')
+          ..write('reason: $reason, ')
+          ..write('movementType: $movementType, ')
+          ..write('qtyChange: $qtyChange, ')
+          ..write('unitCost: $unitCost, ')
+          ..write('stockBefore: $stockBefore, ')
+          ..write('stockAfter: $stockAfter, ')
+          ..write('currentStockSnapshot: $currentStockSnapshot, ')
+          ..write('description: $description')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    stockAdjustmentId,
+    inventoryItemId,
+    itemName,
+    sku,
+    uom,
+    reason,
+    movementType,
+    qtyChange,
+    unitCost,
+    stockBefore,
+    stockAfter,
+    currentStockSnapshot,
+    description,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockAdjustmentItemRow &&
+          other.id == this.id &&
+          other.stockAdjustmentId == this.stockAdjustmentId &&
+          other.inventoryItemId == this.inventoryItemId &&
+          other.itemName == this.itemName &&
+          other.sku == this.sku &&
+          other.uom == this.uom &&
+          other.reason == this.reason &&
+          other.movementType == this.movementType &&
+          other.qtyChange == this.qtyChange &&
+          other.unitCost == this.unitCost &&
+          other.stockBefore == this.stockBefore &&
+          other.stockAfter == this.stockAfter &&
+          other.currentStockSnapshot == this.currentStockSnapshot &&
+          other.description == this.description);
+}
+
+class StockAdjustmentItemsCompanion
+    extends UpdateCompanion<StockAdjustmentItemRow> {
+  final Value<String> id;
+  final Value<String> stockAdjustmentId;
+  final Value<String> inventoryItemId;
+  final Value<String> itemName;
+  final Value<String?> sku;
+  final Value<String> uom;
+  final Value<String> reason;
+  final Value<String> movementType;
+  final Value<double> qtyChange;
+  final Value<double?> unitCost;
+  final Value<double?> stockBefore;
+  final Value<double?> stockAfter;
+  final Value<double?> currentStockSnapshot;
+  final Value<String?> description;
+  final Value<int> rowid;
+  const StockAdjustmentItemsCompanion({
+    this.id = const Value.absent(),
+    this.stockAdjustmentId = const Value.absent(),
+    this.inventoryItemId = const Value.absent(),
+    this.itemName = const Value.absent(),
+    this.sku = const Value.absent(),
+    this.uom = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.movementType = const Value.absent(),
+    this.qtyChange = const Value.absent(),
+    this.unitCost = const Value.absent(),
+    this.stockBefore = const Value.absent(),
+    this.stockAfter = const Value.absent(),
+    this.currentStockSnapshot = const Value.absent(),
+    this.description = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockAdjustmentItemsCompanion.insert({
+    required String id,
+    required String stockAdjustmentId,
+    required String inventoryItemId,
+    required String itemName,
+    this.sku = const Value.absent(),
+    this.uom = const Value.absent(),
+    required String reason,
+    this.movementType = const Value.absent(),
+    required double qtyChange,
+    this.unitCost = const Value.absent(),
+    this.stockBefore = const Value.absent(),
+    this.stockAfter = const Value.absent(),
+    this.currentStockSnapshot = const Value.absent(),
+    this.description = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       stockAdjustmentId = Value(stockAdjustmentId),
+       inventoryItemId = Value(inventoryItemId),
+       itemName = Value(itemName),
+       reason = Value(reason),
+       qtyChange = Value(qtyChange);
+  static Insertable<StockAdjustmentItemRow> custom({
+    Expression<String>? id,
+    Expression<String>? stockAdjustmentId,
+    Expression<String>? inventoryItemId,
+    Expression<String>? itemName,
+    Expression<String>? sku,
+    Expression<String>? uom,
+    Expression<String>? reason,
+    Expression<String>? movementType,
+    Expression<double>? qtyChange,
+    Expression<double>? unitCost,
+    Expression<double>? stockBefore,
+    Expression<double>? stockAfter,
+    Expression<double>? currentStockSnapshot,
+    Expression<String>? description,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (stockAdjustmentId != null) 'stock_adjustment_id': stockAdjustmentId,
+      if (inventoryItemId != null) 'inventory_item_id': inventoryItemId,
+      if (itemName != null) 'item_name': itemName,
+      if (sku != null) 'sku': sku,
+      if (uom != null) 'uom': uom,
+      if (reason != null) 'reason': reason,
+      if (movementType != null) 'movement_type': movementType,
+      if (qtyChange != null) 'qty_change': qtyChange,
+      if (unitCost != null) 'unit_cost': unitCost,
+      if (stockBefore != null) 'stock_before': stockBefore,
+      if (stockAfter != null) 'stock_after': stockAfter,
+      if (currentStockSnapshot != null)
+        'current_stock_snapshot': currentStockSnapshot,
+      if (description != null) 'description': description,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockAdjustmentItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? stockAdjustmentId,
+    Value<String>? inventoryItemId,
+    Value<String>? itemName,
+    Value<String?>? sku,
+    Value<String>? uom,
+    Value<String>? reason,
+    Value<String>? movementType,
+    Value<double>? qtyChange,
+    Value<double?>? unitCost,
+    Value<double?>? stockBefore,
+    Value<double?>? stockAfter,
+    Value<double?>? currentStockSnapshot,
+    Value<String?>? description,
+    Value<int>? rowid,
+  }) {
+    return StockAdjustmentItemsCompanion(
+      id: id ?? this.id,
+      stockAdjustmentId: stockAdjustmentId ?? this.stockAdjustmentId,
+      inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+      itemName: itemName ?? this.itemName,
+      sku: sku ?? this.sku,
+      uom: uom ?? this.uom,
+      reason: reason ?? this.reason,
+      movementType: movementType ?? this.movementType,
+      qtyChange: qtyChange ?? this.qtyChange,
+      unitCost: unitCost ?? this.unitCost,
+      stockBefore: stockBefore ?? this.stockBefore,
+      stockAfter: stockAfter ?? this.stockAfter,
+      currentStockSnapshot: currentStockSnapshot ?? this.currentStockSnapshot,
+      description: description ?? this.description,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (stockAdjustmentId.present) {
+      map['stock_adjustment_id'] = Variable<String>(stockAdjustmentId.value);
+    }
+    if (inventoryItemId.present) {
+      map['inventory_item_id'] = Variable<String>(inventoryItemId.value);
+    }
+    if (itemName.present) {
+      map['item_name'] = Variable<String>(itemName.value);
+    }
+    if (sku.present) {
+      map['sku'] = Variable<String>(sku.value);
+    }
+    if (uom.present) {
+      map['uom'] = Variable<String>(uom.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (movementType.present) {
+      map['movement_type'] = Variable<String>(movementType.value);
+    }
+    if (qtyChange.present) {
+      map['qty_change'] = Variable<double>(qtyChange.value);
+    }
+    if (unitCost.present) {
+      map['unit_cost'] = Variable<double>(unitCost.value);
+    }
+    if (stockBefore.present) {
+      map['stock_before'] = Variable<double>(stockBefore.value);
+    }
+    if (stockAfter.present) {
+      map['stock_after'] = Variable<double>(stockAfter.value);
+    }
+    if (currentStockSnapshot.present) {
+      map['current_stock_snapshot'] = Variable<double>(
+        currentStockSnapshot.value,
+      );
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockAdjustmentItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('stockAdjustmentId: $stockAdjustmentId, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('itemName: $itemName, ')
+          ..write('sku: $sku, ')
+          ..write('uom: $uom, ')
+          ..write('reason: $reason, ')
+          ..write('movementType: $movementType, ')
+          ..write('qtyChange: $qtyChange, ')
+          ..write('unitCost: $unitCost, ')
+          ..write('stockBefore: $stockBefore, ')
+          ..write('stockAfter: $stockAfter, ')
+          ..write('currentStockSnapshot: $currentStockSnapshot, ')
+          ..write('description: $description, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -15633,6 +17874,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncActivityLogsTable syncActivityLogs = $SyncActivityLogsTable(
     this,
   );
+  late final $StockAdjustmentsTable stockAdjustments = $StockAdjustmentsTable(
+    this,
+  );
+  late final $StockAdjustmentItemsTable stockAdjustmentItems =
+      $StockAdjustmentItemsTable(this);
   late final Index idxVariantGroupsProductId = Index(
     'idx_variant_groups_product_id',
     'CREATE INDEX idx_variant_groups_product_id ON variant_groups (product_id)',
@@ -15677,6 +17923,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_lsr_outbox_key',
     'CREATE INDEX idx_lsr_outbox_key ON local_stock_reservations (outbox_key)',
   );
+  late final Index idxStockAdjStatusCreated = Index(
+    'idx_stock_adj_status_created',
+    'CREATE INDEX idx_stock_adj_status_created ON stock_adjustments (status, created_at)',
+  );
+  late final Index idxStockAdjNumber = Index(
+    'idx_stock_adj_number',
+    'CREATE INDEX idx_stock_adj_number ON stock_adjustments (adjustment_number)',
+  );
+  late final Index idxStockAdjItemsAdjId = Index(
+    'idx_stock_adj_items_adj_id',
+    'CREATE INDEX idx_stock_adj_items_adj_id ON stock_adjustment_items (stock_adjustment_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -15710,6 +17968,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localStockReservations,
     syncStates,
     syncActivityLogs,
+    stockAdjustments,
+    stockAdjustmentItems,
     idxVariantGroupsProductId,
     idxProductModifierGroupsProductId,
     idxProductPricesProductId,
@@ -15721,7 +17981,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxSyncOutboxEntity,
     idxLsrInventoryItem,
     idxLsrOutboxKey,
+    idxStockAdjStatusCreated,
+    idxStockAdjNumber,
+    idxStockAdjItemsAdjId,
   ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'stock_adjustments',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('stock_adjustment_items', kind: UpdateKind.delete)],
+    ),
+  ]);
 }
 
 typedef $$ProductsTableCreateCompanionBuilder =
@@ -18801,6 +21074,8 @@ typedef $$InventoriesTableCreateCompanionBuilder =
       Value<bool> trackInventory,
       Value<bool> isActive,
       Value<double> stock,
+      Value<double?> minimumStock,
+      Value<double?> averageCost,
       Value<String> unit,
       Value<int> rowid,
     });
@@ -18815,6 +21090,8 @@ typedef $$InventoriesTableUpdateCompanionBuilder =
       Value<bool> trackInventory,
       Value<bool> isActive,
       Value<double> stock,
+      Value<double?> minimumStock,
+      Value<double?> averageCost,
       Value<String> unit,
       Value<int> rowid,
     });
@@ -18948,6 +21225,16 @@ class $$InventoriesTableFilterComposer
 
   ColumnFilters<double> get stock => $composableBuilder(
     column: $table.stock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get minimumStock => $composableBuilder(
+    column: $table.minimumStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get averageCost => $composableBuilder(
+    column: $table.averageCost,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19101,6 +21388,16 @@ class $$InventoriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get minimumStock => $composableBuilder(
+    column: $table.minimumStock,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get averageCost => $composableBuilder(
+    column: $table.averageCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get unit => $composableBuilder(
     column: $table.unit,
     builder: (column) => ColumnOrderings(column),
@@ -19184,6 +21481,16 @@ class $$InventoriesTableAnnotationComposer
 
   GeneratedColumn<double> get stock =>
       $composableBuilder(column: $table.stock, builder: (column) => column);
+
+  GeneratedColumn<double> get minimumStock => $composableBuilder(
+    column: $table.minimumStock,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get averageCost => $composableBuilder(
+    column: $table.averageCost,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get unit =>
       $composableBuilder(column: $table.unit, builder: (column) => column);
@@ -19331,6 +21638,8 @@ class $$InventoriesTableTableManager
                 Value<bool> trackInventory = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<double> stock = const Value.absent(),
+                Value<double?> minimumStock = const Value.absent(),
+                Value<double?> averageCost = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InventoriesCompanion(
@@ -19343,6 +21652,8 @@ class $$InventoriesTableTableManager
                 trackInventory: trackInventory,
                 isActive: isActive,
                 stock: stock,
+                minimumStock: minimumStock,
+                averageCost: averageCost,
                 unit: unit,
                 rowid: rowid,
               ),
@@ -19357,6 +21668,8 @@ class $$InventoriesTableTableManager
                 Value<bool> trackInventory = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<double> stock = const Value.absent(),
+                Value<double?> minimumStock = const Value.absent(),
+                Value<double?> averageCost = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InventoriesCompanion.insert(
@@ -19369,6 +21682,8 @@ class $$InventoriesTableTableManager
                 trackInventory: trackInventory,
                 isActive: isActive,
                 stock: stock,
+                minimumStock: minimumStock,
+                averageCost: averageCost,
                 unit: unit,
                 rowid: rowid,
               ),
@@ -26649,6 +28964,7 @@ typedef $$EmployeesTableCreateCompanionBuilder =
       Value<String?> role,
       Value<String?> permissions,
       Value<bool> isRootUser,
+      Value<bool?> isOwner,
       Value<int> rowid,
     });
 typedef $$EmployeesTableUpdateCompanionBuilder =
@@ -26661,6 +28977,7 @@ typedef $$EmployeesTableUpdateCompanionBuilder =
       Value<String?> role,
       Value<String?> permissions,
       Value<bool> isRootUser,
+      Value<bool?> isOwner,
       Value<int> rowid,
     });
 
@@ -26710,6 +29027,11 @@ class $$EmployeesTableFilterComposer
 
   ColumnFilters<bool> get isRootUser => $composableBuilder(
     column: $table.isRootUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isOwner => $composableBuilder(
+    column: $table.isOwner,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -26762,6 +29084,11 @@ class $$EmployeesTableOrderingComposer
     column: $table.isRootUser,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isOwner => $composableBuilder(
+    column: $table.isOwner,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$EmployeesTableAnnotationComposer
@@ -26800,6 +29127,9 @@ class $$EmployeesTableAnnotationComposer
     column: $table.isRootUser,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get isOwner =>
+      $composableBuilder(column: $table.isOwner, builder: (column) => column);
 }
 
 class $$EmployeesTableTableManager
@@ -26838,6 +29168,7 @@ class $$EmployeesTableTableManager
                 Value<String?> role = const Value.absent(),
                 Value<String?> permissions = const Value.absent(),
                 Value<bool> isRootUser = const Value.absent(),
+                Value<bool?> isOwner = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EmployeesCompanion(
                 id: id,
@@ -26848,6 +29179,7 @@ class $$EmployeesTableTableManager
                 role: role,
                 permissions: permissions,
                 isRootUser: isRootUser,
+                isOwner: isOwner,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -26860,6 +29192,7 @@ class $$EmployeesTableTableManager
                 Value<String?> role = const Value.absent(),
                 Value<String?> permissions = const Value.absent(),
                 Value<bool> isRootUser = const Value.absent(),
+                Value<bool?> isOwner = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EmployeesCompanion.insert(
                 id: id,
@@ -26870,6 +29203,7 @@ class $$EmployeesTableTableManager
                 role: role,
                 permissions: permissions,
                 isRootUser: isRootUser,
+                isOwner: isOwner,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -28550,6 +30884,1203 @@ typedef $$SyncActivityLogsTableProcessedTableManager =
       SyncActivityLog,
       PrefetchHooks Function()
     >;
+typedef $$StockAdjustmentsTableCreateCompanionBuilder =
+    StockAdjustmentsCompanion Function({
+      required String id,
+      required String outletId,
+      Value<String?> outletName,
+      required String adjustmentNumber,
+      Value<String> status,
+      Value<bool> requiresApproval,
+      Value<String?> notes,
+      Value<String?> createdBy,
+      Value<String?> creatorName,
+      Value<String?> approvedBy,
+      Value<String?> approverName,
+      Value<DateTime?> approvedAt,
+      Value<String?> voidedBy,
+      Value<String?> voidedByName,
+      Value<DateTime?> voidedAt,
+      Value<String?> voidReason,
+      Value<int> itemsCount,
+      required DateTime createdAt,
+      Value<DateTime?> updatedAt,
+      Value<bool> isOffline,
+      Value<String> syncStatus,
+      Value<String?> lastSyncError,
+      Value<int> rowid,
+    });
+typedef $$StockAdjustmentsTableUpdateCompanionBuilder =
+    StockAdjustmentsCompanion Function({
+      Value<String> id,
+      Value<String> outletId,
+      Value<String?> outletName,
+      Value<String> adjustmentNumber,
+      Value<String> status,
+      Value<bool> requiresApproval,
+      Value<String?> notes,
+      Value<String?> createdBy,
+      Value<String?> creatorName,
+      Value<String?> approvedBy,
+      Value<String?> approverName,
+      Value<DateTime?> approvedAt,
+      Value<String?> voidedBy,
+      Value<String?> voidedByName,
+      Value<DateTime?> voidedAt,
+      Value<String?> voidReason,
+      Value<int> itemsCount,
+      Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
+      Value<bool> isOffline,
+      Value<String> syncStatus,
+      Value<String?> lastSyncError,
+      Value<int> rowid,
+    });
+
+final class $$StockAdjustmentsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockAdjustmentsTable,
+          StockAdjustmentRow
+        > {
+  $$StockAdjustmentsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<
+    $StockAdjustmentItemsTable,
+    List<StockAdjustmentItemRow>
+  >
+  _stockAdjustmentItemsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.stockAdjustmentItems,
+    aliasName:
+        'stock_adjustments__id__stock_adjustment_items__stock_adjustment_id',
+  );
+
+  $$StockAdjustmentItemsTableProcessedTableManager
+  get stockAdjustmentItemsRefs {
+    final manager =
+        $$StockAdjustmentItemsTableTableManager(
+          $_db,
+          $_db.stockAdjustmentItems,
+        ).filter(
+          (f) => f.stockAdjustmentId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockAdjustmentItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$StockAdjustmentsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockAdjustmentsTable> {
+  $$StockAdjustmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outletName => $composableBuilder(
+    column: $table.outletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get adjustmentNumber => $composableBuilder(
+    column: $table.adjustmentNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get creatorName => $composableBuilder(
+    column: $table.creatorName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get approvedAt => $composableBuilder(
+    column: $table.approvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidedBy => $composableBuilder(
+    column: $table.voidedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get voidedAt => $composableBuilder(
+    column: $table.voidedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isOffline => $composableBuilder(
+    column: $table.isOffline,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> stockAdjustmentItemsRefs(
+    Expression<bool> Function($$StockAdjustmentItemsTableFilterComposer f) f,
+  ) {
+    final $$StockAdjustmentItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockAdjustmentItems,
+      getReferencedColumn: (t) => t.stockAdjustmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockAdjustmentItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockAdjustmentItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$StockAdjustmentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockAdjustmentsTable> {
+  $$StockAdjustmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outletName => $composableBuilder(
+    column: $table.outletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get adjustmentNumber => $composableBuilder(
+    column: $table.adjustmentNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get creatorName => $composableBuilder(
+    column: $table.creatorName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get approvedAt => $composableBuilder(
+    column: $table.approvedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidedBy => $composableBuilder(
+    column: $table.voidedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get voidedAt => $composableBuilder(
+    column: $table.voidedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isOffline => $composableBuilder(
+    column: $table.isOffline,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StockAdjustmentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockAdjustmentsTable> {
+  $$StockAdjustmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get outletId =>
+      $composableBuilder(column: $table.outletId, builder: (column) => column);
+
+  GeneratedColumn<String> get outletName => $composableBuilder(
+    column: $table.outletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get adjustmentNumber => $composableBuilder(
+    column: $table.adjustmentNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get creatorName => $composableBuilder(
+    column: $table.creatorName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get approvedAt => $composableBuilder(
+    column: $table.approvedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get voidedBy =>
+      $composableBuilder(column: $table.voidedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get voidedAt =>
+      $composableBuilder(column: $table.voidedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isOffline =>
+      $composableBuilder(column: $table.isOffline, builder: (column) => column);
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => column,
+  );
+
+  Expression<T> stockAdjustmentItemsRefs<T extends Object>(
+    Expression<T> Function($$StockAdjustmentItemsTableAnnotationComposer a) f,
+  ) {
+    final $$StockAdjustmentItemsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.stockAdjustmentItems,
+          getReferencedColumn: (t) => t.stockAdjustmentId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StockAdjustmentItemsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.stockAdjustmentItems,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$StockAdjustmentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockAdjustmentsTable,
+          StockAdjustmentRow,
+          $$StockAdjustmentsTableFilterComposer,
+          $$StockAdjustmentsTableOrderingComposer,
+          $$StockAdjustmentsTableAnnotationComposer,
+          $$StockAdjustmentsTableCreateCompanionBuilder,
+          $$StockAdjustmentsTableUpdateCompanionBuilder,
+          (StockAdjustmentRow, $$StockAdjustmentsTableReferences),
+          StockAdjustmentRow,
+          PrefetchHooks Function({bool stockAdjustmentItemsRefs})
+        > {
+  $$StockAdjustmentsTableTableManager(
+    _$AppDatabase db,
+    $StockAdjustmentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockAdjustmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockAdjustmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockAdjustmentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> outletId = const Value.absent(),
+                Value<String?> outletName = const Value.absent(),
+                Value<String> adjustmentNumber = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<bool> requiresApproval = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> creatorName = const Value.absent(),
+                Value<String?> approvedBy = const Value.absent(),
+                Value<String?> approverName = const Value.absent(),
+                Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> voidedBy = const Value.absent(),
+                Value<String?> voidedByName = const Value.absent(),
+                Value<DateTime?> voidedAt = const Value.absent(),
+                Value<String?> voidReason = const Value.absent(),
+                Value<int> itemsCount = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<bool> isOffline = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockAdjustmentsCompanion(
+                id: id,
+                outletId: outletId,
+                outletName: outletName,
+                adjustmentNumber: adjustmentNumber,
+                status: status,
+                requiresApproval: requiresApproval,
+                notes: notes,
+                createdBy: createdBy,
+                creatorName: creatorName,
+                approvedBy: approvedBy,
+                approverName: approverName,
+                approvedAt: approvedAt,
+                voidedBy: voidedBy,
+                voidedByName: voidedByName,
+                voidedAt: voidedAt,
+                voidReason: voidReason,
+                itemsCount: itemsCount,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isOffline: isOffline,
+                syncStatus: syncStatus,
+                lastSyncError: lastSyncError,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String outletId,
+                Value<String?> outletName = const Value.absent(),
+                required String adjustmentNumber,
+                Value<String> status = const Value.absent(),
+                Value<bool> requiresApproval = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> creatorName = const Value.absent(),
+                Value<String?> approvedBy = const Value.absent(),
+                Value<String?> approverName = const Value.absent(),
+                Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> voidedBy = const Value.absent(),
+                Value<String?> voidedByName = const Value.absent(),
+                Value<DateTime?> voidedAt = const Value.absent(),
+                Value<String?> voidReason = const Value.absent(),
+                Value<int> itemsCount = const Value.absent(),
+                required DateTime createdAt,
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<bool> isOffline = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockAdjustmentsCompanion.insert(
+                id: id,
+                outletId: outletId,
+                outletName: outletName,
+                adjustmentNumber: adjustmentNumber,
+                status: status,
+                requiresApproval: requiresApproval,
+                notes: notes,
+                createdBy: createdBy,
+                creatorName: creatorName,
+                approvedBy: approvedBy,
+                approverName: approverName,
+                approvedAt: approvedAt,
+                voidedBy: voidedBy,
+                voidedByName: voidedByName,
+                voidedAt: voidedAt,
+                voidReason: voidReason,
+                itemsCount: itemsCount,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isOffline: isOffline,
+                syncStatus: syncStatus,
+                lastSyncError: lastSyncError,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$StockAdjustmentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stockAdjustmentItemsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (stockAdjustmentItemsRefs) db.stockAdjustmentItems,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (stockAdjustmentItemsRefs)
+                    await $_getPrefetchedData<
+                      StockAdjustmentRow,
+                      $StockAdjustmentsTable,
+                      StockAdjustmentItemRow
+                    >(
+                      currentTable: table,
+                      referencedTable: $$StockAdjustmentsTableReferences
+                          ._stockAdjustmentItemsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$StockAdjustmentsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).stockAdjustmentItemsRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where(
+                            (e) => e.stockAdjustmentId == item.id,
+                          ),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StockAdjustmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockAdjustmentsTable,
+      StockAdjustmentRow,
+      $$StockAdjustmentsTableFilterComposer,
+      $$StockAdjustmentsTableOrderingComposer,
+      $$StockAdjustmentsTableAnnotationComposer,
+      $$StockAdjustmentsTableCreateCompanionBuilder,
+      $$StockAdjustmentsTableUpdateCompanionBuilder,
+      (StockAdjustmentRow, $$StockAdjustmentsTableReferences),
+      StockAdjustmentRow,
+      PrefetchHooks Function({bool stockAdjustmentItemsRefs})
+    >;
+typedef $$StockAdjustmentItemsTableCreateCompanionBuilder =
+    StockAdjustmentItemsCompanion Function({
+      required String id,
+      required String stockAdjustmentId,
+      required String inventoryItemId,
+      required String itemName,
+      Value<String?> sku,
+      Value<String> uom,
+      required String reason,
+      Value<String> movementType,
+      required double qtyChange,
+      Value<double?> unitCost,
+      Value<double?> stockBefore,
+      Value<double?> stockAfter,
+      Value<double?> currentStockSnapshot,
+      Value<String?> description,
+      Value<int> rowid,
+    });
+typedef $$StockAdjustmentItemsTableUpdateCompanionBuilder =
+    StockAdjustmentItemsCompanion Function({
+      Value<String> id,
+      Value<String> stockAdjustmentId,
+      Value<String> inventoryItemId,
+      Value<String> itemName,
+      Value<String?> sku,
+      Value<String> uom,
+      Value<String> reason,
+      Value<String> movementType,
+      Value<double> qtyChange,
+      Value<double?> unitCost,
+      Value<double?> stockBefore,
+      Value<double?> stockAfter,
+      Value<double?> currentStockSnapshot,
+      Value<String?> description,
+      Value<int> rowid,
+    });
+
+final class $$StockAdjustmentItemsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockAdjustmentItemsTable,
+          StockAdjustmentItemRow
+        > {
+  $$StockAdjustmentItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StockAdjustmentsTable _stockAdjustmentIdTable(_$AppDatabase db) =>
+      db.stockAdjustments.createAlias(
+        'stock_adjustment_items__stock_adjustment_id__stock_adjustments__id',
+      );
+
+  $$StockAdjustmentsTableProcessedTableManager get stockAdjustmentId {
+    final $_column = $_itemColumn<String>('stock_adjustment_id')!;
+
+    final manager = $$StockAdjustmentsTableTableManager(
+      $_db,
+      $_db.stockAdjustments,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_stockAdjustmentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StockAdjustmentItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockAdjustmentItemsTable> {
+  $$StockAdjustmentItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemName => $composableBuilder(
+    column: $table.itemName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sku => $composableBuilder(
+    column: $table.sku,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uom => $composableBuilder(
+    column: $table.uom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get movementType => $composableBuilder(
+    column: $table.movementType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyChange => $composableBuilder(
+    column: $table.qtyChange,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get unitCost => $composableBuilder(
+    column: $table.unitCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stockBefore => $composableBuilder(
+    column: $table.stockBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stockAfter => $composableBuilder(
+    column: $table.stockAfter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentStockSnapshot => $composableBuilder(
+    column: $table.currentStockSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StockAdjustmentsTableFilterComposer get stockAdjustmentId {
+    final $$StockAdjustmentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockAdjustmentId,
+      referencedTable: $db.stockAdjustments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockAdjustmentsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockAdjustments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockAdjustmentItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockAdjustmentItemsTable> {
+  $$StockAdjustmentItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemName => $composableBuilder(
+    column: $table.itemName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sku => $composableBuilder(
+    column: $table.sku,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uom => $composableBuilder(
+    column: $table.uom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get movementType => $composableBuilder(
+    column: $table.movementType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qtyChange => $composableBuilder(
+    column: $table.qtyChange,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get unitCost => $composableBuilder(
+    column: $table.unitCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get stockBefore => $composableBuilder(
+    column: $table.stockBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get stockAfter => $composableBuilder(
+    column: $table.stockAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentStockSnapshot => $composableBuilder(
+    column: $table.currentStockSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StockAdjustmentsTableOrderingComposer get stockAdjustmentId {
+    final $$StockAdjustmentsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockAdjustmentId,
+      referencedTable: $db.stockAdjustments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockAdjustmentsTableOrderingComposer(
+            $db: $db,
+            $table: $db.stockAdjustments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockAdjustmentItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockAdjustmentItemsTable> {
+  $$StockAdjustmentItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get itemName =>
+      $composableBuilder(column: $table.itemName, builder: (column) => column);
+
+  GeneratedColumn<String> get sku =>
+      $composableBuilder(column: $table.sku, builder: (column) => column);
+
+  GeneratedColumn<String> get uom =>
+      $composableBuilder(column: $table.uom, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<String> get movementType => $composableBuilder(
+    column: $table.movementType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get qtyChange =>
+      $composableBuilder(column: $table.qtyChange, builder: (column) => column);
+
+  GeneratedColumn<double> get unitCost =>
+      $composableBuilder(column: $table.unitCost, builder: (column) => column);
+
+  GeneratedColumn<double> get stockBefore => $composableBuilder(
+    column: $table.stockBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get stockAfter => $composableBuilder(
+    column: $table.stockAfter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get currentStockSnapshot => $composableBuilder(
+    column: $table.currentStockSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  $$StockAdjustmentsTableAnnotationComposer get stockAdjustmentId {
+    final $$StockAdjustmentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockAdjustmentId,
+      referencedTable: $db.stockAdjustments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockAdjustmentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockAdjustments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockAdjustmentItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockAdjustmentItemsTable,
+          StockAdjustmentItemRow,
+          $$StockAdjustmentItemsTableFilterComposer,
+          $$StockAdjustmentItemsTableOrderingComposer,
+          $$StockAdjustmentItemsTableAnnotationComposer,
+          $$StockAdjustmentItemsTableCreateCompanionBuilder,
+          $$StockAdjustmentItemsTableUpdateCompanionBuilder,
+          (StockAdjustmentItemRow, $$StockAdjustmentItemsTableReferences),
+          StockAdjustmentItemRow,
+          PrefetchHooks Function({bool stockAdjustmentId})
+        > {
+  $$StockAdjustmentItemsTableTableManager(
+    _$AppDatabase db,
+    $StockAdjustmentItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockAdjustmentItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockAdjustmentItemsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$StockAdjustmentItemsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> stockAdjustmentId = const Value.absent(),
+                Value<String> inventoryItemId = const Value.absent(),
+                Value<String> itemName = const Value.absent(),
+                Value<String?> sku = const Value.absent(),
+                Value<String> uom = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<String> movementType = const Value.absent(),
+                Value<double> qtyChange = const Value.absent(),
+                Value<double?> unitCost = const Value.absent(),
+                Value<double?> stockBefore = const Value.absent(),
+                Value<double?> stockAfter = const Value.absent(),
+                Value<double?> currentStockSnapshot = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockAdjustmentItemsCompanion(
+                id: id,
+                stockAdjustmentId: stockAdjustmentId,
+                inventoryItemId: inventoryItemId,
+                itemName: itemName,
+                sku: sku,
+                uom: uom,
+                reason: reason,
+                movementType: movementType,
+                qtyChange: qtyChange,
+                unitCost: unitCost,
+                stockBefore: stockBefore,
+                stockAfter: stockAfter,
+                currentStockSnapshot: currentStockSnapshot,
+                description: description,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String stockAdjustmentId,
+                required String inventoryItemId,
+                required String itemName,
+                Value<String?> sku = const Value.absent(),
+                Value<String> uom = const Value.absent(),
+                required String reason,
+                Value<String> movementType = const Value.absent(),
+                required double qtyChange,
+                Value<double?> unitCost = const Value.absent(),
+                Value<double?> stockBefore = const Value.absent(),
+                Value<double?> stockAfter = const Value.absent(),
+                Value<double?> currentStockSnapshot = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockAdjustmentItemsCompanion.insert(
+                id: id,
+                stockAdjustmentId: stockAdjustmentId,
+                inventoryItemId: inventoryItemId,
+                itemName: itemName,
+                sku: sku,
+                uom: uom,
+                reason: reason,
+                movementType: movementType,
+                qtyChange: qtyChange,
+                unitCost: unitCost,
+                stockBefore: stockBefore,
+                stockAfter: stockAfter,
+                currentStockSnapshot: currentStockSnapshot,
+                description: description,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$StockAdjustmentItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stockAdjustmentId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (stockAdjustmentId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.stockAdjustmentId,
+                                referencedTable:
+                                    $$StockAdjustmentItemsTableReferences
+                                        ._stockAdjustmentIdTable(db),
+                                referencedColumn:
+                                    $$StockAdjustmentItemsTableReferences
+                                        ._stockAdjustmentIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StockAdjustmentItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockAdjustmentItemsTable,
+      StockAdjustmentItemRow,
+      $$StockAdjustmentItemsTableFilterComposer,
+      $$StockAdjustmentItemsTableOrderingComposer,
+      $$StockAdjustmentItemsTableAnnotationComposer,
+      $$StockAdjustmentItemsTableCreateCompanionBuilder,
+      $$StockAdjustmentItemsTableUpdateCompanionBuilder,
+      (StockAdjustmentItemRow, $$StockAdjustmentItemsTableReferences),
+      StockAdjustmentItemRow,
+      PrefetchHooks Function({bool stockAdjustmentId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -28624,4 +32155,8 @@ class $AppDatabaseManager {
       $$SyncStatesTableTableManager(_db, _db.syncStates);
   $$SyncActivityLogsTableTableManager get syncActivityLogs =>
       $$SyncActivityLogsTableTableManager(_db, _db.syncActivityLogs);
+  $$StockAdjustmentsTableTableManager get stockAdjustments =>
+      $$StockAdjustmentsTableTableManager(_db, _db.stockAdjustments);
+  $$StockAdjustmentItemsTableTableManager get stockAdjustmentItems =>
+      $$StockAdjustmentItemsTableTableManager(_db, _db.stockAdjustmentItems);
 }

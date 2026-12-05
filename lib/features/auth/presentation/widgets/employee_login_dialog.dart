@@ -137,6 +137,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
         'name': _selectedEmployee!.name,
         'role': roleLabel,
         'is_root_user': isRoot,
+        'is_owner': (_selectedEmployee!.isOwner ?? false) || isRoot,
         'permissions': perms,
       };
       ref.read(activeEmployeeProvider.notifier).login(mapEmployee);

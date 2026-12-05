@@ -36,6 +36,13 @@ class FeatureGatingService {
   /// Fitur Resep & BOM Produk
   bool canUseProductBom() => hasFeature('product_bom');
 
+  /// Fitur Manajemen Inventori (Prasyarat modul stok)
+  bool canUseInventoryManagement() => hasFeature('inventory_management');
+
+  /// Fitur Penyesuaian Stok (setara Web /inventories/adjustments)
+  bool canUseStockAdjustments() =>
+      canUseInventoryManagement() && hasFeature('stock_adjustments');
+
   /// Evaluasi apakah PIN supervisor boleh aktif berdasarkan ketersediaan fitur DOUBLE_AUTHORIZATION
   bool isSupervisorPinAllowed(bool configuredSetting) {
     return canUseDoubleAuthorization() && configuredSetting;

@@ -126,6 +126,7 @@ class SyncOutboxDao {
   /// and synchronizes the legacy `isOffline` / `syncStatus` columns on domain tables.
   Future<void> markOperationSynced({
     required SyncOutboxEntry entry,
+    Map<String, dynamic>? responseResult,
   }) async {
     final now = DateTime.now();
     await (_db.update(
@@ -168,6 +169,31 @@ class SyncOutboxDao {
       )..where((t) => t.id.equals(entry.entityId))).write(
         const ShiftCashLogsCompanion(isOffline: Value(false)),
       );
+    } else if (entry.operationType == 'stock_adjustment.create' ||
+        entry.operationType == 'stock_adjustment.update') {
+      final serverNumber = responseResult?['adjustment_number']?.toString();
+      final serverStatus = responseResult?['adjustment_status']?.toString();
+      await (_db.update(
+        _db.stockAdjustments,
+      )..where((t) => t.id.equals(entry.entityId))).write(
+        StockAdjustmentsCompanion(
+          isOffline: const Value(false),
+          syncStatus: const Value('synced'),
+          lastSyncError: const Value(null),
+          adjustmentNumber:
+              serverNumber != null && serverNumber.isNotEmpty
+                  ? Value(serverNumber)
+                  : const Value.absent(),
+          status:
+              serverStatus != null && serverStatus.isNotEmpty
+                  ? Value(serverStatus)
+                  : const Value.absent(),
+        ),
+      );
+    } else if (entry.operationType == 'stock_adjustment.delete') {
+      await (_db.delete(
+        _db.stockAdjustments,
+      )..where((t) => t.id.equals(entry.entityId))).go();
     }
   }
 
@@ -205,6 +231,17 @@ class SyncOutboxDao {
           syncAttempts: Value(nextAttempts),
           lastSyncError: Value(errorMessage),
           lastSyncAttemptAt: Value(DateTime.now()),
+        ),
+      );
+    } else if (entry.operationType == 'stock_adjustment.create' ||
+        entry.operationType == 'stock_adjustment.update' ||
+        entry.operationType == 'stock_adjustment.delete') {
+      await (_db.update(
+        _db.stockAdjustments,
+      )..where((t) => t.id.equals(entry.entityId))).write(
+        StockAdjustmentsCompanion(
+          syncStatus: Value(isPermanent ? 'failed' : 'pending'),
+          lastSyncError: Value(errorMessage),
         ),
       );
     }

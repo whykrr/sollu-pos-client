@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'package:sollu_pos_client/core/database/tables/inventory_adjustment_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/master_data_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/sync_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/transaction_tables.dart';
@@ -42,6 +43,8 @@ part 'app_database.g.dart';
     LocalStockReservations,
     SyncStates,
     SyncActivityLogs,
+    StockAdjustments,
+    StockAdjustmentItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -49,7 +52,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 17;
+  int get schemaVersion => 18;
 
   @override
   MigrationStrategy get migration {
@@ -220,6 +223,42 @@ class AppDatabase extends _$AppDatabase {
           }
           await customStatement(
             'CREATE INDEX IF NOT EXISTS idx_shifts_status_opened_at ON shifts (status, opened_at);',
+          );
+        }
+        if (from < 18 && to >= 18) {
+          final invCols = await customSelect(
+            "PRAGMA table_info('inventories')",
+          ).get();
+          final invNames = invCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!invNames.contains('minimum_stock')) {
+            await m.addColumn(inventories, inventories.minimumStock);
+          }
+          if (!invNames.contains('average_cost')) {
+            await m.addColumn(inventories, inventories.averageCost);
+          }
+
+          final empCols = await customSelect(
+            "PRAGMA table_info('employees')",
+          ).get();
+          final empNames = empCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!empNames.contains('is_owner')) {
+            await m.addColumn(employees, employees.isOwner);
+          }
+
+          await m.createTable(stockAdjustments);
+          await m.createTable(stockAdjustmentItems);
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_adj_status_created ON stock_adjustments (status, created_at);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_adj_number ON stock_adjustments (adjustment_number);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_adj_items_adj_id ON stock_adjustment_items (stock_adjustment_id);',
           );
         }
       },

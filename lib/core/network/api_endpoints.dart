@@ -15,6 +15,18 @@ class ApiEndpoints {
   static const String syncV2Pull = '$posV2Prefix/sync/pull';
   static const String transactionsV2 = '$posV2Prefix/transactions';
 
+  // --- Stock Adjustments & Stock Freeze (V2 Hybrid) ---
+  static const String stockAdjustmentsV2 = '$posV2Prefix/stock-adjustments';
+  static String stockAdjustmentDetailV2(String id) => '$stockAdjustmentsV2/$id';
+  static String stockAdjustmentApproveV2(String id) =>
+      '$stockAdjustmentsV2/$id/approve';
+  static String stockAdjustmentRejectV2(String id) =>
+      '$stockAdjustmentsV2/$id/reject';
+  static String stockAdjustmentVoidV2(String id) =>
+      '$stockAdjustmentsV2/$id/void';
+  static const String stockFreezeV2 = '$posV2Prefix/stock/freeze';
+  static const String stockUnfreezeV2 = '$posV2Prefix/stock/unfreeze';
+
   // --- Device Management & Pairing ---
   static const String deviceConnect = '$posPrefix/device/connect';
   static const String deviceStatus = '$posPrefix/device/status';

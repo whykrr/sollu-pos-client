@@ -86,6 +86,61 @@ final enableSupervisorPinProvider = Provider<bool>((ref) {
   return false;
 });
 
+/// Value object konfigurasi persetujuan & SoD inventori yang disinkronkan dari Cloud.
+class InventorySodSettings {
+  final bool enabled;
+  final bool allowOwnerBypass;
+  final bool stockAdjustmentRule;
+
+  const InventorySodSettings({
+    this.enabled = false,
+    this.allowOwnerBypass = true,
+    this.stockAdjustmentRule = true,
+  });
+
+  bool get isStockAdjustmentSupervisionEnabled => enabled && stockAdjustmentRule;
+}
+
+/// Provider reaktif status pembekuan stok outlet (`outlet.is_stock_frozen`).
+final isStockFrozenProvider = Provider<bool>((ref) {
+  final profile = ref.watch(outletProfileProvider);
+  final raw = profile?['is_stock_frozen'];
+  return raw == true || raw == 1 || raw == '1' || raw == 'true';
+});
+
+/// Provider reaktif konfigurasi verifikasi & SoD inventori dari Cloud (`settings.inventory_sod`).
+final inventorySodSettingsProvider = Provider<InventorySodSettings>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final featureGating = ref.watch(featureGatingProvider);
+
+  final raw = settings?['inventorySod'] ?? settings?['inventory_sod'];
+  if (raw is! Map) {
+    return const InventorySodSettings();
+  }
+
+  bool parseBool(dynamic val, {bool fallback = false}) {
+    if (val == null) return fallback;
+    return val == true || val == 1 || val == '1' || val == 'true';
+  }
+
+  final hasDoubleAuth =
+      featureGating.activeFeatures.isEmpty ||
+      featureGating.canUseDoubleAuthorization();
+  final enabled = hasDoubleAuth && parseBool(raw['enabled'], fallback: false);
+  final allowOwnerBypass = parseBool(raw['allow_owner_bypass'], fallback: true);
+  final rawRules = raw['rules'] is Map ? raw['rules'] as Map : const {};
+  final stockAdjustmentRule = parseBool(
+    rawRules['stock_adjustment'],
+    fallback: true,
+  );
+
+  return InventorySodSettings(
+    enabled: enabled,
+    allowOwnerBypass: allowOwnerBypass,
+    stockAdjustmentRule: stockAdjustmentRule,
+  );
+});
+
 /// Computed provider for whether tax is included in price (inclusive tax)
 final taxIncludedInPriceProvider = Provider<bool>((ref) {
   final settings = ref.watch(outletSettingsProvider);
