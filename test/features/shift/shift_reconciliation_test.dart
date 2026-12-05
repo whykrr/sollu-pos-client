@@ -459,5 +459,109 @@ void main() {
 
       expect(retainedTextField.controller?.text, equals('400.000'));
     });
+
+    testWidgets('CloseShiftDialog displays separate Kas Masuk/Keluar and Detail button opens itemized cash log dialog', (tester) async {
+      final activeShift = Shift(
+        id: 'open-shift-cashlogs',
+        outletId: 'outlet-1',
+        userId: 'emp-1',
+        shiftNumber: 9,
+        openingCash: 200000,
+        openingDiscrepancy: 0,
+        retainedCash: 0,
+        depositedCash: 0,
+        status: 'open',
+        openedAt: DateTime(2026, 12, 5, 8, 0),
+        isOffline: false,
+      );
+
+      final summary = ShiftSummary(
+        openingCash: 200000,
+        cashSales: 500000,
+        nonCashSales: 0,
+        totalSales: 500000,
+        cashIn: 75000,
+        cashOut: 25000,
+        expectedCash: 750000,
+        salesByPaymentMethod: {'Tunai': 500000},
+        cashLogs: [
+          ShiftCashLog(
+            id: 'cl-1',
+            shiftId: 'open-shift-cashlogs',
+            type: 'cash_in',
+            amount: 75000,
+            note: 'Modal receh pagi',
+            createdAt: DateTime(2026, 12, 5, 9, 0),
+            isOffline: true,
+          ),
+          ShiftCashLog(
+            id: 'cl-2',
+            shiftId: 'open-shift-cashlogs',
+            type: 'cash_out',
+            amount: 25000,
+            note: 'Beli galon air',
+            createdAt: DateTime(2026, 12, 5, 11, 15),
+            isOffline: true,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            activeShiftProvider.overrideWith((ref) => Stream.value(activeShift)),
+            shiftSummaryProvider('open-shift-cashlogs')
+                .overrideWith((ref) async => summary),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: CloseShiftDialog()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kas Masuk (+)'), findsOneWidget);
+      expect(find.text('+Rp 75.000'), findsOneWidget);
+      expect(find.text('Kas Keluar (-)'), findsOneWidget);
+      expect(find.text('-Rp 25.000'), findsOneWidget);
+      expect(find.text('Detail (2)'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('cash_movement_detail_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rincian Kas Masuk & Keluar'), findsOneWidget);
+      expect(find.text('Modal receh pagi'), findsOneWidget);
+      expect(find.text('Beli galon air'), findsOneWidget);
+    });
+
+    test('calculateShiftSummary returns chronological cashLogs after addCashLog', () async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      final settings = OutletSettingsService(prefs);
+      final repo = ShiftRepository(_OfflineFakeDioClient(), db, settings);
+
+      final shift = await repo.openShift(openingCash: 150000, userId: 'emp-1');
+      await repo.addCashLog(
+        shiftId: shift.id,
+        type: 'cash_in',
+        amount: 50000,
+        note: 'Tambah kas awal',
+      );
+      await repo.addCashLog(
+        shiftId: shift.id,
+        type: 'cash_out',
+        amount: 15000,
+        note: 'Parkir kurir',
+      );
+
+      final summary = await repo.calculateShiftSummary(shift.id);
+      expect(summary.cashIn, equals(50000));
+      expect(summary.cashOut, equals(15000));
+      expect(summary.expectedCash, equals(185000));
+      expect(summary.cashLogs.length, equals(2));
+      expect(summary.cashLogs.first.note, equals('Tambah kas awal'));
+      expect(summary.cashLogs.last.note, equals('Parkir kurir'));
+    });
   });
 }

@@ -15,6 +15,7 @@ class ShiftSummary {
   final double cashOut;
   final double expectedCash;
   final Map<String, double> salesByPaymentMethod;
+  final List<ShiftCashLog> cashLogs;
 
   ShiftSummary({
     required this.openingCash,
@@ -25,6 +26,7 @@ class ShiftSummary {
     required this.cashOut,
     required this.expectedCash,
     required this.salesByPaymentMethod,
+    this.cashLogs = const [],
   });
 }
 
@@ -238,10 +240,13 @@ class ShiftRepository {
       }
     }
 
-    // Ambil kas masuk / keluar
-    final cashLogs = await (_database.select(
-      _database.shiftCashLogs,
-    )..where((l) => l.shiftId.equals(shiftId))).get();
+    // Ambil kas masuk / keluar secara kronologis
+    final cashLogs = await (_database.select(_database.shiftCashLogs)
+          ..where((l) => l.shiftId.equals(shiftId))
+          ..orderBy([
+            (l) => OrderingTerm(expression: l.createdAt, mode: OrderingMode.asc),
+          ]))
+        .get();
     double cashIn = 0.0;
     double cashOut = 0.0;
 
@@ -264,6 +269,7 @@ class ShiftRepository {
       cashOut: cashOut,
       expectedCash: expectedCash,
       salesByPaymentMethod: salesByPaymentMethod,
+      cashLogs: cashLogs,
     );
   }
 

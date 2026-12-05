@@ -265,8 +265,6 @@ class _CheckoutPaymentPaneState extends ConsumerState<CheckoutPaymentPane> {
       if (mounted) {
         final printerConfig = ref.read(selectedPrinterProvider);
         final bool shouldOpenDrawer = (_selectedMethod?.openCashDrawer ?? false) && (printerConfig?.openCashDrawer ?? false);
-        final outletProfile = ref.read(outletProfileProvider);
-        final String? outletName = outletProfile?['name']?.toString();
 
         // Jika struk dicetak otomatis:
         // generator.drawer() sudah otomatis digabung dalam byte print struk di PrinterService.
@@ -285,7 +283,6 @@ class _CheckoutPaymentPaneState extends ConsumerState<CheckoutPaymentPane> {
           printTransactionReceiptAction(
             ref: ref,
             transactionId: txResult.transaction.id,
-            outletName: outletName,
           ).then((result) {
             if (!result.success) {
               messenger.showSnackBar(
@@ -453,11 +450,9 @@ class _CheckoutPaymentPaneState extends ConsumerState<CheckoutPaymentPane> {
                           ),
                         ),
                         onPressed: () {
-                          final outletProfile = ref.read(outletProfileProvider);
                           printTransactionReceiptAction(
                             ref: ref,
                             transactionId: tx.id,
-                            outletName: outletProfile?['name']?.toString(),
                           );
                         },
                         icon: const Icon(Icons.print, size: 18),

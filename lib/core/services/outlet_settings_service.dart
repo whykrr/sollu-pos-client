@@ -280,14 +280,32 @@ class OutletSettingsService {
         ? (rawBlindClose == true || rawBlindClose == 1 || rawBlindClose == '1' || rawBlindClose == 'true')
         : (existingSettings?['blindCloseShift'] == true);
 
+    String? resolveReceiptText(
+      String snakeKey,
+      String camelKey, {
+      String? defaultValue,
+    }) {
+      if (parsedReceipt.containsKey(snakeKey)) {
+        final raw = parsedReceipt[snakeKey]?.toString().trim();
+        return (raw == null || raw.isEmpty) ? null : raw;
+      }
+      final existing = existingSettings?[camelKey]?.toString().trim();
+      if (existing != null && existing.isNotEmpty) return existing;
+      return defaultValue;
+    }
+
     final showLogo = parsedReceipt['show_logo'] == true ||
         parsedReceipt['show_logo'] == 1 ||
         (parsedReceipt['show_logo'] == null && (existingSettings?['showLogo'] ?? true));
-    final customHeaderTitle = parsedReceipt['custom_header_title']?.toString() ??
-        existingSettings?['customHeaderTitle']?.toString();
-    final headerNotes = parsedReceipt['header_notes']?.toString() ??
-        existingSettings?['headerNotes']?.toString() ??
-        'Terima kasih atas kunjungan Anda!';
+    final customHeaderTitle = resolveReceiptText(
+      'custom_header_title',
+      'customHeaderTitle',
+    );
+    final headerNotes = resolveReceiptText(
+      'header_notes',
+      'headerNotes',
+      defaultValue: 'Terima kasih atas kunjungan Anda!',
+    );
     final showAddress = parsedReceipt['show_address'] == true ||
         parsedReceipt['show_address'] == 1 ||
         (parsedReceipt['show_address'] == null && (existingSettings?['showAddress'] ?? true));
@@ -296,7 +314,7 @@ class OutletSettingsService {
         (parsedReceipt['show_phone'] == null && (existingSettings?['showPhone'] ?? true));
     final showEmail = parsedReceipt['show_email'] == true ||
         parsedReceipt['show_email'] == 1 ||
-        (existingSettings?['showEmail'] == true);
+        (parsedReceipt['show_email'] == null && (existingSettings?['showEmail'] == true));
     final showCashierName = parsedReceipt['show_cashier_name'] == true ||
         parsedReceipt['show_cashier_name'] == 1 ||
         (parsedReceipt['show_cashier_name'] == null && (existingSettings?['showCashierName'] ?? true));
@@ -317,17 +335,23 @@ class OutletSettingsService {
         (parsedReceipt['show_tax_detail'] == null && (existingSettings?['showTaxDetail'] ?? true));
     final showServiceCharge = parsedReceipt['show_service_charge'] == true ||
         parsedReceipt['show_service_charge'] == 1 ||
-        (existingSettings?['showServiceCharge'] == true);
-    final footerNotes = parsedReceipt['footer_notes']?.toString() ??
-        existingSettings?['footerNotes']?.toString() ??
-        'Barang yang sudah dibeli tidak dapat ditukar atau dikembalikan.';
-    final socialMediaInfo = parsedReceipt['social_media_info']?.toString() ??
-        existingSettings?['socialMediaInfo']?.toString();
-    final wifiInfo = parsedReceipt['wifi_info']?.toString() ??
-        existingSettings?['wifiInfo']?.toString();
+        (parsedReceipt['show_service_charge'] == null && (existingSettings?['showServiceCharge'] == true));
+    final footerNotes = resolveReceiptText(
+      'footer_notes',
+      'footerNotes',
+      defaultValue: 'Barang yang sudah dibeli tidak dapat ditukar atau dikembalikan.',
+    );
+    final socialMediaInfo = resolveReceiptText(
+      'social_media_info',
+      'socialMediaInfo',
+    );
+    final wifiInfo = resolveReceiptText(
+      'wifi_info',
+      'wifiInfo',
+    );
     final showQrCode = parsedReceipt['show_qr_code'] == true ||
         parsedReceipt['show_qr_code'] == 1 ||
-        (existingSettings?['showQrCode'] == true);
+        (parsedReceipt['show_qr_code'] == null && (existingSettings?['showQrCode'] == true));
     final qrType = parsedReceipt['qr_type']?.toString() ??
         existingSettings?['qrType']?.toString() ??
         'invoice';

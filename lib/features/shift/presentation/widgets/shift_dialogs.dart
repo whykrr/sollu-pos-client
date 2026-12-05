@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
@@ -678,37 +679,30 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
         closedByUserId: activeEmployee?['id']?.toString(),
       );
 
-      // --- Cetak otomatis laporan shift (Z-Report lengkap dengan data aktual) ---
-      final printerConfig = ref.read(selectedPrinterProvider);
-      if (printerConfig != null) {
-        final cashierName = await ref.read(
-          cashierNameProvider(shift.userId).future,
-        );
-        final printerService = ref.read(printerServiceProvider);
-        printerService
-            .printShiftReport(
-              summary: summary,
-              config: printerConfig,
-              cashierName: cashierName,
-              closingCash: _actualCash,
-              retainedCash: clampedRetained,
-              depositedCash: resolvedDeposited,
-              closingNote: closingNote.isNotEmpty ? closingNote : null,
-              hideExpected: false,
-            )
-            .then((result) {
-              if (!result.success && mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Gagal mencetak laporan otomatis: ${result.message}',
-                    ),
-                    backgroundColor: SolluColors.warning,
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              }
-            });
+      // --- Cetak otomatis laporan shift (Z-Report lengkap dengan data aktual terpusat) ---
+      if (ref.read(selectedPrinterProvider) != null) {
+        printShiftReportAction(
+          ref: ref,
+          summary: summary,
+          cashierUserId: shift.userId,
+          closingCash: _actualCash,
+          retainedCash: clampedRetained,
+          depositedCash: resolvedDeposited,
+          closingNote: closingNote.isNotEmpty ? closingNote : null,
+          hideExpected: false,
+        ).then((result) {
+          if (!result.success && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Gagal mencetak laporan otomatis: ${result.message}',
+                ),
+                backgroundColor: SolluColors.warning,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        });
       }
       // --------------------------------------------------------
 
@@ -906,12 +900,60 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Mutasi Kas Laci:',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: SolluColors.textDark,
+                              fontSize: 13,
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const Key('cash_movement_detail_button'),
+                            onPressed: () => _CashMovementDetailDialog.show(
+                              context,
+                              summary.cashLogs,
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: SolluColors.primary,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              minimumSize: const Size(0, 32),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(
+                              Icons.receipt_long_outlined,
+                              size: 15,
+                            ),
+                            label: Text(
+                              summary.cashLogs.isNotEmpty
+                                  ? 'Detail (${summary.cashLogs.length})'
+                                  : 'Detail',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
                       _SummaryRow(
-                        'Kas Masuk/Keluar',
-                        CurrencyFormatter.format(
-                          (summary.cashIn - summary.cashOut).toInt(),
-                        ),
+                        'Kas Masuk (+)',
+                        '+${CurrencyFormatter.format(summary.cashIn.toInt())}',
+                        valueColor: SolluColors.success,
+                      ),
+                      const SizedBox(height: 4),
+                      _SummaryRow(
+                        'Kas Keluar (-)',
+                        '-${CurrencyFormatter.format(summary.cashOut.toInt())}',
+                        valueColor: SolluColors.danger,
                       ),
                       const Divider(height: 24, color: SolluColors.neutral),
                       if (!blindCloseShift) ...[
@@ -1214,21 +1256,6 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
             summaryAsync.maybeWhen(
               data: (summary) => TextButton.icon(
                 onPressed: () async {
-                  final printerConfig = ref.read(selectedPrinterProvider);
-                  if (printerConfig == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Printer belum diatur di Pengaturan!'),
-                        backgroundColor: SolluColors.warning,
-                      ),
-                    );
-                    return;
-                  }
-
-                  final cashierName = await ref.read(
-                    cashierNameProvider(shift.userId).future,
-                  );
-                  final printerService = ref.read(printerServiceProvider);
                   final double clampedRetained = _retainedCash.clamp(
                     0.0,
                     _actualCash,
@@ -1236,19 +1263,15 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                   final double resolvedDeposited =
                       (_actualCash - clampedRetained).clamp(0.0, _actualCash);
                   final String note = _closingNoteController.text.trim();
-                  final result = await printerService.printShiftReport(
+                  final hasActualCash =
+                      _actualCashController.text.trim().isNotEmpty;
+                  final result = await printShiftReportAction(
+                    ref: ref,
                     summary: summary,
-                    config: printerConfig,
-                    cashierName: cashierName,
-                    closingCash: _actualCashController.text.trim().isNotEmpty
-                        ? _actualCash
-                        : null,
-                    retainedCash: _actualCashController.text.trim().isNotEmpty
-                        ? clampedRetained
-                        : null,
-                    depositedCash: _actualCashController.text.trim().isNotEmpty
-                        ? resolvedDeposited
-                        : null,
+                    cashierUserId: shift.userId,
+                    closingCash: hasActualCash ? _actualCash : null,
+                    retainedCash: hasActualCash ? clampedRetained : null,
+                    depositedCash: hasActualCash ? resolvedDeposited : null,
                     closingNote: note.isNotEmpty ? note : null,
                     hideExpected: blindCloseShift,
                   );
@@ -1326,8 +1349,14 @@ class _SummaryRow extends StatelessWidget {
   final String label;
   final String value;
   final bool isBold;
+  final Color? valueColor;
 
-  const _SummaryRow(this.label, this.value, {this.isBold = false});
+  const _SummaryRow(
+    this.label,
+    this.value, {
+    this.isBold = false,
+    this.valueColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1346,11 +1375,218 @@ class _SummaryRow extends StatelessWidget {
           value,
           style: TextStyle(
             fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-            color: isBold ? SolluColors.primary : SolluColors.textDark,
+            color: valueColor ??
+                (isBold ? SolluColors.primary : SolluColors.textDark),
             fontSize: isBold ? 15 : 13,
           ),
         ),
       ],
+    );
+  }
+}
+
+class _CashMovementDetailDialog extends StatelessWidget {
+  final List<ShiftCashLog> logs;
+
+  const _CashMovementDetailDialog({required this.logs});
+
+  static Future<void> show(BuildContext context, List<ShiftCashLog> logs) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => _CashMovementDetailDialog(logs: logs),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: SolluColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.swap_vert_rounded,
+                      color: SolluColors.primary,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'Rincian Kas Masuk & Keluar',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Tutup',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: SolluColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: SolluColors.neutral),
+              const SizedBox(height: 12),
+              if (logs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.inbox_outlined,
+                        size: 36,
+                        color: SolluColors.textMuted,
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Belum ada catatan kas masuk atau keluar pada shift ini.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: SolluColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: logs.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final log = logs[index];
+                      final isCashIn = log.type == 'cash_in';
+                      final accentColor =
+                          isCashIn ? SolluColors.success : SolluColors.danger;
+                      final timeStr = DateFormat('dd/MM HH:mm')
+                          .format(log.createdAt.toLocal());
+                      final trimmedNote = log.note?.trim();
+
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: SolluColors.background,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: SolluColors.neutral),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(
+                                isCashIn
+                                    ? Icons.arrow_downward_rounded
+                                    : Icons.arrow_upward_rounded,
+                                size: 16,
+                                color: accentColor,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        isCashIn ? 'Kas Masuk' : 'Kas Keluar',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: accentColor,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          timeStr,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: SolluColors.textMuted,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    (trimmedNote != null &&
+                                            trimmedNote.isNotEmpty)
+                                        ? trimmedNote
+                                        : 'Tanpa keterangan',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: (trimmedNote != null &&
+                                              trimmedNote.isNotEmpty)
+                                          ? SolluColors.textDark
+                                          : SolluColors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${isCashIn ? '+' : '-'}${CurrencyFormatter.format(log.amount.toInt())}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: accentColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: SolluColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Text('Tutup'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

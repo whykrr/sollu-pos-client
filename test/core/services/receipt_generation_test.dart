@@ -1,12 +1,97 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/models/printer_model.dart';
+import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/services/esc_pos_receipt_builder.dart';
+import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/services/printer_service.dart';
 import 'package:sollu_pos_client/features/pos/data/transaction_repository.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/shift/data/shift_repository.dart';
+
+class _RecordingPrinterService extends PrinterService {
+  String? lastShiftOutletName;
+  String? lastTxOutletName;
+  String? lastSlipStoreName;
+  String? lastTestOutletName;
+
+  @override
+  Future<({bool success, String message})> printShiftReport({
+    required ShiftSummary summary,
+    required PrinterConfig config,
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    dynamic logoBytes,
+    String? cashierName,
+    String? outletName,
+    String? outletAddress,
+    String? outletPhone,
+    String? outletEmail,
+    double? closingCash,
+    double? retainedCash,
+    double? depositedCash,
+    String? closingNote,
+    bool hideExpected = false,
+  }) async {
+    lastShiftOutletName = config.storeName;
+    return (success: true, message: 'OK');
+  }
+
+  @override
+  Future<({bool success, String message})> printTransactionReceipt({
+    required TransactionDetailData detail,
+    required PrinterConfig config,
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    dynamic logoBytes,
+    String? cashierName,
+    String? outletName,
+    String? outletAddress,
+    String? outletPhone,
+    String? outletEmail,
+  }) async {
+    lastTxOutletName = config.storeName;
+    return (success: true, message: 'OK');
+  }
+
+  @override
+  Future<({bool success, String message})> printCashMovementSlip({
+    required String shiftId,
+    required String type,
+    required double amount,
+    String? note,
+    String? cashierName,
+    String? supervisorName,
+    required PrinterConfig config,
+    String? storeName,
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    dynamic logoBytes,
+    String? outletAddress,
+    String? outletPhone,
+    String? outletEmail,
+  }) async {
+    lastSlipStoreName = config.storeName;
+    return (success: true, message: 'OK');
+  }
+
+  @override
+  Future<({bool success, String message})> printTest(
+    PrinterConfig config, {
+    Map<String, dynamic>? outletProfile,
+    Map<String, dynamic>? outletSetting,
+    dynamic logoBytes,
+  }) async {
+    lastTestOutletName = config.storeName;
+    return (success: true, message: 'OK');
+  }
+}
 
 bool _containsSequence(List<int> haystack, List<int> needle) {
   if (needle.isEmpty || haystack.length < needle.length) return false;
@@ -335,5 +420,184 @@ void main() {
       config: config80FontB,
     );
     expect(_containsSequence(slipBytes, [0x1B, 0x64, 0x04]), isTrue);
+  });
+
+  test('Centralized store header consistency across Test Print, Transaction, Shift Report, and Cash Slip', () async {
+    final service = PrinterService();
+    final detail = _buildSampleDetail();
+    const config = PrinterConfig(
+      name: 'POS58',
+      address: 'POS58',
+      connectionType: PrinterConnectionType.system,
+      paperSize: PrinterPaperSize.mm58,
+      storeName: 'Fallback Lama',
+      autoCut: false,
+    );
+    final outletProfile = {
+      'name': 'Kopi Nusantara - Cabang Malang',
+      'address': 'Jl. Soekarno Hatta No. 12',
+      'phone': '08123456789',
+      'email': 'malang@kopinusantara.id',
+    };
+    final outletSetting = {
+      'show_logo': false,
+      'show_address': true,
+      'show_phone': true,
+      'show_email': true,
+      'custom_header_title': null,
+    };
+
+    final testText = latin1.decode(
+      await service.generateTestReceiptBytes(
+        config,
+        outletProfile: outletProfile,
+        outletSetting: outletSetting,
+      ),
+      allowInvalid: true,
+    );
+    final txText = latin1.decode(
+      await service.generateTransactionReceiptBytes(
+        detail: detail,
+        config: config,
+        outletProfile: outletProfile,
+        outletSetting: outletSetting,
+      ),
+      allowInvalid: true,
+    );
+    final shiftText = latin1.decode(
+      await service.generateShiftReportBytes(
+        summary: ShiftSummary(
+          openingCash: 100000,
+          cashSales: 200000,
+          nonCashSales: 0,
+          totalSales: 200000,
+          cashIn: 50000,
+          cashOut: 20000,
+          expectedCash: 330000,
+          salesByPaymentMethod: {'Tunai': 200000},
+          cashLogs: [
+            ShiftCashLog(
+              id: 'log-1',
+              shiftId: 's-1',
+              type: 'cash_in',
+              amount: 50000,
+              note: 'Tambah receh',
+              createdAt: DateTime(2026, 12, 5, 9, 15),
+              isOffline: true,
+            ),
+            ShiftCashLog(
+              id: 'log-2',
+              shiftId: 's-1',
+              type: 'cash_out',
+              amount: 20000,
+              note: 'Beli es batu',
+              createdAt: DateTime(2026, 12, 5, 11, 30),
+              isOffline: true,
+            ),
+          ],
+        ),
+        config: config,
+        outletProfile: outletProfile,
+        outletSetting: outletSetting,
+      ),
+      allowInvalid: true,
+    );
+    final slipText = latin1.decode(
+      await service.generateCashMovementSlipBytes(
+        shiftId: 's-1',
+        type: 'cash_in',
+        amount: 50000,
+        note: 'Tambah receh',
+        config: config,
+        outletProfile: outletProfile,
+        outletSetting: outletSetting,
+      ),
+      allowInvalid: true,
+    );
+
+    for (final output in [testText, txText, shiftText, slipText]) {
+      expect(output, contains('Kopi Nusantara - Cabang Malang'));
+      expect(output, isNot(contains('Fallback Lama')));
+      expect(output, contains('Jl. Soekarno Hatta No. 12'));
+      expect(output, contains('Telp: 08123456789'));
+      expect(output, contains('Email: malang@kopinusantara.id'));
+    }
+
+    // Shift Report wajib memisahkan Kas Masuk, Kas Keluar, dan daftar rincian log per item
+    expect(shiftText, contains('Kas Masuk'));
+    expect(shiftText, contains('+Rp 50.000'));
+    expect(shiftText, contains('Kas Keluar'));
+    expect(shiftText, contains('-Rp 20.000'));
+    expect(shiftText, contains('Rincian Kas Masuk/Keluar:'));
+    expect(shiftText, contains('[+] Masuk 09:15'));
+    expect(shiftText, contains('Tambah receh'));
+    expect(shiftText, contains('[-] Keluar 11:30'));
+    expect(shiftText, contains('Beli es batu'));
+  });
+
+  test('PosPrintService facade resolves unified storeName across printShiftReport, printCashMovementSlip, and printTestReceipt', () async {
+    SharedPreferences.setMockInitialValues({
+      'sollu_saved_printer_config': const PrinterConfig(
+        name: 'POS58',
+        address: 'POS58',
+        connectionType: PrinterConnectionType.system,
+        storeName: 'Old Fallback',
+      ).toJson(),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final settingsService = OutletSettingsService(prefs);
+    await settingsService.syncSettingsPayload(data: {
+      'outlet': {
+        'id': 'out-1',
+        'name': 'Toko Sentral Utama',
+        'address': 'Jl. Mawar No. 1',
+      },
+      'settings': {
+        'receipt': {'show_logo': false, 'custom_header_title': null},
+      },
+    });
+
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final recordingPrinter = _RecordingPrinterService();
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        databaseProvider.overrideWithValue(db),
+        printerServiceProvider.overrideWithValue(recordingPrinter),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final printService = container.read(posPrintServiceProvider);
+    final summary = ShiftSummary(
+      openingCash: 100000,
+      cashSales: 50000,
+      nonCashSales: 0,
+      totalSales: 50000,
+      cashIn: 0,
+      cashOut: 0,
+      expectedCash: 150000,
+      salesByPaymentMethod: {'Tunai': 50000},
+    );
+
+    await printService.printShiftReport(summary: summary, cashierName: 'Budi');
+    await printService.printCashMovementSlip(
+      shiftId: 's-1',
+      type: 'cash_in',
+      amount: 10000,
+    );
+    await printService.printTestReceipt(
+      config: const PrinterConfig(
+        name: 'POS58',
+        address: 'POS58',
+        connectionType: PrinterConnectionType.system,
+      ),
+    );
+
+    expect(recordingPrinter.lastShiftOutletName, equals('Toko Sentral Utama'));
+    expect(recordingPrinter.lastSlipStoreName, equals('Toko Sentral Utama'));
+    expect(recordingPrinter.lastTestOutletName, equals('Toko Sentral Utama'));
   });
 }

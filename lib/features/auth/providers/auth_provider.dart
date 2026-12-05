@@ -5,8 +5,17 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/providers/preferences_provider.dart';
 import '../../../core/services/device_info_service.dart';
 import '../../../core/services/secure_storage_service.dart';
+import '../../../core/services/storage_paths_service.dart';
 import '../../../core/sync/providers/sync_providers.dart';
+import '../../pos/presentation/providers/cart_provider.dart';
+import '../../pos/presentation/providers/pos_provider.dart';
+import '../../pos/presentation/providers/promo_provider.dart';
+import '../../pos/presentation/providers/transaction_provider.dart';
+import '../../settings/presentation/providers/outlet_settings_provider.dart';
+import '../../settings/presentation/providers/printer_provider.dart';
+import '../../shift/presentation/providers/shift_provider.dart';
 import '../data/auth_repository.dart';
+import '../presentation/providers/auth_provider.dart';
 
 // --- Dependency Providers ---
 
@@ -126,6 +135,42 @@ class AuthNotifier extends Notifier<AuthState> {
       state = previousState;
       rethrow;
     }
+  }
+
+  /// Hapus paksa seluruh data lokal (Mode Developer Force Reset)
+  /// tanpa menghubungi server dan tanpa blokir shift terbuka.
+  Future<void> forceResetAllLocalData() async {
+    errorMessage = null;
+    final repo = ref.read(authRepositoryProvider);
+    await repo.forceResetAllLocalData();
+
+    await ref.read(lastSyncProvider.notifier).clearTimestamp();
+    await ref.read(syncEngineProvider).resetStateOnUnpair();
+    await ref.read(selectedPrinterProvider.notifier).removePrinter();
+    await ref.read(developerModeProvider.notifier).setEnabled(false);
+
+    ref.read(activeEmployeeProvider.notifier).logout();
+    ref.read(cartProvider.notifier).clearCart();
+    ref.read(appliedDiscountProvider.notifier).clearDiscount();
+    ref.read(selectedCustomerProvider.notifier).clearCustomer();
+
+    ref.invalidate(outletProfileProvider);
+    ref.invalidate(outletSettingsProvider);
+    ref.invalidate(activeShiftProvider);
+    ref.invalidate(lastClosedShiftProvider);
+    ref.invalidate(shiftSummaryProvider);
+    ref.invalidate(posItemsProvider);
+    ref.invalidate(productsManagementItemsProvider);
+    ref.invalidate(posCategoriesProvider);
+    ref.invalidate(activePaymentMethodsProvider);
+    ref.invalidate(unsyncedTransactionsCountProvider);
+    ref.invalidate(failedTransactionsCountProvider);
+    ref.invalidate(currentShiftTransactionsProvider);
+    ref.invalidate(allTransactionsProvider);
+    ref.invalidate(paymentMethodSummaryProvider);
+    ref.invalidate(storagePathsProvider);
+
+    state = AuthState.unauthenticated;
   }
 }
 

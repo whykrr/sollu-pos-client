@@ -110,6 +110,7 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
             amount: amount,
             note: fullNote,
           );
+      ref.invalidate(shiftSummaryProvider(activeShift.id));
 
       // Pemicu hardware: buka laci kasir jika fitur cash drawer aktif
       if (featureGating.canUseCashDrawer()) {

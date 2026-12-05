@@ -451,8 +451,6 @@ class _FastRetailCheckoutDialogState
         final bool shouldOpenDrawer =
             (_selectedMethod?.openCashDrawer ?? false) &&
                 (printerConfig?.openCashDrawer ?? false);
-        final outletProfile = ref.read(outletProfileProvider);
-        final String? outletName = outletProfile?['name']?.toString();
 
         if (shouldOpenDrawer && !_autoPrintReceipt) {
           openCashDrawerAction(ref: ref);
@@ -462,7 +460,6 @@ class _FastRetailCheckoutDialogState
           printTransactionReceiptAction(
             ref: ref,
             transactionId: txResult.transaction.id,
-            outletName: outletName,
           );
         }
 
@@ -509,11 +506,9 @@ class _FastRetailCheckoutDialogState
         }
 
         void reprintReceipt() {
-          final outletProfile = ref.read(outletProfileProvider);
           printTransactionReceiptAction(
             ref: ref,
             transactionId: tx.id,
-            outletName: outletProfile?['name']?.toString(),
           );
           ScaffoldMessenger.of(dialogCtx).hideCurrentSnackBar();
           ScaffoldMessenger.of(dialogCtx).showSnackBar(

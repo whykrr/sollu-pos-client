@@ -44,8 +44,9 @@ final lastClosedShiftProvider = FutureProvider.autoDispose<Shift?>((ref) async {
   }
 });
 
-/// Provider ringkasan finansial shift
-final shiftSummaryProvider = FutureProvider.family<ShiftSummary, String>((
+/// Provider ringkasan finansial shift (autoDispose agar selalu segar saat dialog dibuka)
+final shiftSummaryProvider =
+    FutureProvider.autoDispose.family<ShiftSummary, String>((
   ref,
   shiftId,
 ) async {

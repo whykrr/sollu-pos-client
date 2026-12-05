@@ -8,6 +8,7 @@ import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:printing/printing.dart';
 
 import 'package:sollu_pos_client/core/models/printer_model.dart';
+import 'package:sollu_pos_client/core/models/receipt_print_context.dart';
 import 'package:sollu_pos_client/core/services/desktop_raw_printer.dart';
 import 'package:sollu_pos_client/core/services/esc_pos_receipt_builder.dart';
 import 'package:sollu_pos_client/core/services/printer_image_utils.dart';
@@ -62,40 +63,96 @@ class PrinterService {
     );
   }
 
-  bool _shouldShowLogo(
-    Map<String, dynamic>? outletSetting,
-    Map<String, dynamic>? outletProfile,
-  ) {
-    final rawShowLogo =
-        outletSetting?['show_logo'] ?? outletSetting?['showLogo'];
-    return rawShowLogo == true ||
-        rawShowLogo == 1 ||
-        rawShowLogo == '1' ||
-        (rawShowLogo == null &&
-            (outletSetting?['logoUrl'] != null ||
-                outletSetting?['localLogoPath'] != null ||
-                outletProfile?['logo_url'] != null));
-  }
-
   Future<void> _appendLogoIfEnabled({
     required EscPosReceiptBuilder builder,
     required PrinterConfig config,
-    required Uint8List? logoBytes,
-    Map<String, dynamic>? outletSetting,
-    Map<String, dynamic>? outletProfile,
+    required ReceiptPrintContext ctx,
   }) async {
-    if (!_shouldShowLogo(outletSetting, outletProfile) || logoBytes == null) {
+    if (!ctx.showLogo || ctx.logoBytes == null) {
       return;
     }
     try {
       final paperWidthDots =
           config.paperSize == PrinterPaperSize.mm58 ? 384 : 576;
-      final resized = await _getProcessedLogo(logoBytes, paperWidthDots);
+      final resized = await _getProcessedLogo(ctx.logoBytes!, paperWidthDots);
       if (resized != null) {
         builder.image(resized, mode: config.imageMode);
       }
     } catch (e) {
       debugPrint('Error rasterizing logo for ESC/POS: $e');
+    }
+  }
+
+  /// Header toko terpusat untuk seluruh output cetak (Uji Cetak, Struk Transaksi,
+  /// Laporan Tutup Shift, dan Slip Kas Masuk/Keluar).
+  Future<void> _appendStoreHeader({
+    required EscPosReceiptBuilder builder,
+    required PrinterConfig config,
+    required ReceiptPrintContext ctx,
+    bool includeLogo = true,
+    bool includeHeaderNote = true,
+  }) async {
+    if (includeLogo) {
+      await _appendLogoIfEnabled(builder: builder, config: config, ctx: ctx);
+    }
+
+    builder.text(
+      ctx.storeName,
+      align: PosAlign.center,
+      bold: true,
+      font: PrinterFontType.fontA,
+    );
+
+    if (ctx.showAddress && ctx.address != null) {
+      builder.text(ctx.address!, align: PosAlign.center);
+    }
+    if (ctx.showPhone && ctx.phone != null) {
+      builder.text('Telp: ${ctx.phone}', align: PosAlign.center);
+    }
+    if (ctx.showEmail && ctx.email != null) {
+      builder.text('Email: ${ctx.email}', align: PosAlign.center);
+    }
+    if (includeHeaderNote && ctx.headerNote != null) {
+      builder.text(ctx.headerNote!, align: PosAlign.center);
+    }
+
+    builder.hr();
+  }
+
+  /// Footer promosi & QR Code (khusus Struk Transaksi).
+  void _appendTransactionFooter(
+    EscPosReceiptBuilder builder,
+    ReceiptPrintContext ctx,
+    String transactionNumber,
+  ) {
+    if (ctx.footerNote != null) {
+      builder.text(ctx.footerNote!, align: PosAlign.center);
+    }
+    if (ctx.socialMediaInfo != null) {
+      builder.text(ctx.socialMediaInfo!, align: PosAlign.center);
+    }
+    if (ctx.wifiInfo != null) {
+      builder.text('WiFi: ${ctx.wifiInfo}', align: PosAlign.center);
+    }
+    if (ctx.showQrCode) {
+      builder.feed(1);
+      builder.qrCode(transactionNumber, size: QRSize.size4);
+      builder.text('Scan untuk detail transaksi', align: PosAlign.center);
+    }
+  }
+
+  /// Penutup kertas terpusat: feed baris akhir, auto-cut, dan opsional drawer kick.
+  void _appendReceiptEnding(
+    EscPosReceiptBuilder builder,
+    PrinterConfig config, {
+    bool triggerDrawer = false,
+  }) {
+    builder.feed(config.feedLines);
+    if (config.autoCut) {
+      builder.cut();
+    }
+    if (triggerDrawer && config.openCashDrawer) {
+      builder.drawer();
     }
   }
 
@@ -133,7 +190,7 @@ class PrinterService {
 
     try {
       if (Platform.isAndroid) {
-        Map<Permission, PermissionStatus> statuses = await [
+        final statuses = await [
           Permission.bluetoothScan,
           Permission.bluetoothConnect,
           Permission.location,
@@ -171,7 +228,6 @@ class PrinterService {
   Future<List<DiscoveredPrinterInfo>> getAvailablePrinters() async {
     final List<DiscoveredPrinterInfo> result = [];
 
-    // 1. Desktop (Windows / macOS / Linux): Ambil dari System Print Spooler / USB Driver
     if (isDesktopPlatform) {
       try {
         final printers = await Printing.listPrinters();
@@ -192,7 +248,6 @@ class PrinterService {
       return result;
     }
 
-    // 2. Mobile (Android / iOS): Ambil dari Bluetooth Paired
     if (isMobilePlatform) {
       final hasPermission = await checkAndRequestPermissions();
       if (hasPermission) {
@@ -263,6 +318,104 @@ class PrinterService {
     }
   }
 
+  /// Mengirim byte data ke printer Bluetooth dalam potongan (chunk) kecil
+  /// untuk mencegah buffer overflow pada mikroprosesor printer thermal murah.
+  Future<bool> _writeBluetoothBytesChunked(List<int> bytes) async {
+    if (bytes.isEmpty) return true;
+    const chunkSize = 512;
+    if (bytes.length <= chunkSize) {
+      return await PrintBluetoothThermal.writeBytes(bytes);
+    }
+
+    for (int i = 0; i < bytes.length; i += chunkSize) {
+      final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
+      final chunk = bytes.sublist(i, end);
+      final ok = await PrintBluetoothThermal.writeBytes(chunk);
+      if (!ok) return false;
+      await Future.delayed(const Duration(milliseconds: 15));
+    }
+    return true;
+  }
+
+  /// Single Transport Dispatcher (Layer 3):
+  /// Mengirim byte ESC/POS ke printer System Spooler, Network TCP, atau Bluetooth.
+  Future<({bool success, String message})> _dispatchBytes({
+    required PrinterConfig config,
+    required Future<List<int>> Function() buildBytes,
+    required String docName,
+    String emptyAddressMessage = 'Printer belum dipilih di Pengaturan Printer!',
+    String systemErrorPrefix = 'Error cetak',
+    String? networkSuccessMessage,
+    String bluetoothSuccessMessage = 'Struk berhasil dicetak!',
+    String bluetoothFailMessage = 'Gagal mencetak ke printer Bluetooth!',
+  }) async {
+    if (config.address.isEmpty &&
+        (config.ipAddress == null || config.ipAddress!.isEmpty)) {
+      return (success: false, message: emptyAddressMessage);
+    }
+
+    // A. Mode SYSTEM (Windows / macOS / Linux Print Spooler)
+    if (config.connectionType == PrinterConnectionType.system) {
+      try {
+        final bytes = await buildBytes();
+        return await DesktopRawPrinter.printRawBytes(
+          printerName: config.name,
+          bytes: bytes,
+          docName: docName,
+        );
+      } catch (e) {
+        debugPrint('Error printing on desktop OS ($docName): $e');
+        return (success: false, message: '$systemErrorPrefix: $e');
+      }
+    }
+
+    // B. Mode NETWORK (LAN / WiFi Socket TCP Port 9100)
+    if (config.connectionType == PrinterConnectionType.network) {
+      try {
+        final ip = config.ipAddress ?? config.address;
+        final bytes = await buildBytes();
+        final netResult = await sendToNetworkPrinter(
+          ipAddress: ip,
+          port: config.port,
+          bytes: bytes,
+        );
+        if (netResult.success && networkSuccessMessage != null) {
+          return (success: true, message: networkSuccessMessage);
+        }
+        return netResult;
+      } catch (e) {
+        debugPrint('Error printing on network printer ($docName): $e');
+        return (success: false, message: '$systemErrorPrefix: $e');
+      }
+    }
+
+    // C. Mode BLUETOOTH (Mobile)
+    final isBluetoothOn = await isBluetoothEnabled();
+    if (!isBluetoothOn) {
+      return (success: false, message: 'Bluetooth perangkat belum dinyalakan!');
+    }
+
+    final connected = await connectBluetooth(config.address);
+    if (!connected) {
+      return (
+        success: false,
+        message: 'Gagal menghubungkan ke printer ${config.name}',
+      );
+    }
+
+    try {
+      final bytes = await buildBytes();
+      final printSuccess = await _writeBluetoothBytesChunked(bytes);
+      if (printSuccess) {
+        return (success: true, message: bluetoothSuccessMessage);
+      }
+      return (success: false, message: bluetoothFailMessage);
+    } catch (e) {
+      debugPrint('Error printing on bluetooth ($docName): $e');
+      return (success: false, message: '$systemErrorPrefix: $e');
+    }
+  }
+
   /// Menghasilkan byte untuk Live Setup Test Print ESC/POS sesuai format riil toko
   Future<List<int>> generateTestReceiptBytes(
     PrinterConfig config, {
@@ -271,6 +424,12 @@ class PrinterService {
     Uint8List? logoBytes,
   }) async {
     final builder = await _createBuilder(config);
+    final ctx = ReceiptPrintContext.resolve(
+      config: config,
+      outletProfile: outletProfile,
+      outletSetting: outletSetting,
+      logoBytes: logoBytes,
+    );
 
     // 1. Banner Test Print
     builder.text(
@@ -280,75 +439,16 @@ class PrinterService {
       linesAfter: 1,
     );
 
-    // 2. Logo Toko Riil
-    await _appendLogoIfEnabled(
+    // 2. Header Toko Terpusat
+    await _appendStoreHeader(
       builder: builder,
       config: config,
-      logoBytes: logoBytes,
-      outletSetting: outletSetting,
-      outletProfile: outletProfile,
+      ctx: ctx,
+      includeLogo: true,
+      includeHeaderNote: true,
     );
 
-    // 3. Nama Toko Riil
-    final String customHeader =
-        outletSetting?['custom_header_title']?.toString() ??
-        outletSetting?['customHeaderTitle']?.toString() ??
-        '';
-    final String profileName = outletProfile?['name']?.toString() ?? '';
-    final displayName = customHeader.isNotEmpty
-        ? customHeader
-        : (profileName.isNotEmpty
-            ? profileName
-            : (config.storeName ?? 'SOLLU POS STORE'));
-    builder.text(
-      displayName.toUpperCase(),
-      align: PosAlign.center,
-      bold: true,
-      font: PrinterFontType.fontA,
-    );
-
-    // 4. Detail Alamat & Kontak Riil
-    final String address =
-        outletProfile?['address']?.toString() ?? 'Alamat Outlet Toko';
-    final String phone = outletProfile?['phone']?.toString() ?? '';
-    final String email = outletProfile?['email']?.toString() ?? '';
-
-    bool showAddress =
-        (outletSetting?['show_address'] as bool?) ??
-        (outletSetting?['showAddress'] as bool?) ??
-        true;
-    if (showAddress && address.isNotEmpty) {
-      builder.text(address, align: PosAlign.center);
-    }
-
-    bool showPhone =
-        (outletSetting?['show_phone'] as bool?) ??
-        (outletSetting?['showPhone'] as bool?) ??
-        true;
-    if (showPhone && phone.isNotEmpty) {
-      builder.text('Telp: $phone', align: PosAlign.center);
-    }
-
-    bool showEmail =
-        (outletSetting?['show_email'] as bool?) ??
-        (outletSetting?['showEmail'] as bool?) ??
-        false;
-    if (showEmail && email.isNotEmpty) {
-      builder.text('Email: $email', align: PosAlign.center);
-    }
-
-    // 5. Header Notes Riil
-    final headerNote =
-        (outletSetting?['header_notes']?.toString()) ??
-        (outletSetting?['headerNotes']?.toString()) ??
-        config.headerNote;
-    if (headerNote != null && headerNote.isNotEmpty) {
-      builder.text(headerNote, align: PosAlign.center);
-    }
-
-    builder.hr();
-
-    // 6. Metadata Transaksi Simulasi
+    // 3. Metadata Transaksi Simulasi
     builder.text('No: TRX/2026.08.14/OUT.POS/0001', bold: true);
     builder.columns(
       DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now()),
@@ -358,7 +458,7 @@ class PrinterService {
 
     builder.hr();
 
-    // 7. Item Belanja Simulasi
+    // 4. Item Belanja Simulasi
     builder.text('Kopi Susu Aren (Reguler)');
     builder.columns('2 x Rp 25.000', 'Rp 50.000');
     builder.text('  + Less Sugar, Extra Shot');
@@ -368,26 +468,11 @@ class PrinterService {
 
     builder.hr();
 
-    // 8. Kalkulasi Pajak & Service Charge Riil
+    // 5. Kalkulasi Pajak & Service Charge Riil
     const double subtotal = 78000;
-    final double taxPct = double.tryParse(
-          (outletSetting?['tax_percentage'] ??
-                  outletSetting?['taxPercentage'] ??
-                  11)
-              .toString(),
-        ) ??
-        11.0;
-    final double servicePct = double.tryParse(
-          (outletSetting?['service_charge_percentage'] ??
-                  outletSetting?['serviceChargePercentage'] ??
-                  5)
-              .toString(),
-        ) ??
-        5.0;
-    final bool taxIncluded = (outletSetting?['tax_included_in_price'] ??
-            outletSetting?['taxIncludedInPrice'] ??
-            false) ==
-        true;
+    final double taxPct = ctx.taxPercentage ?? 11.0;
+    final double servicePct = ctx.serviceChargePercentage ?? 5.0;
+    final bool taxIncluded = ctx.taxIncluded;
 
     final double taxAmount = taxIncluded
         ? (subtotal - (subtotal / (1 + (taxPct / 100.0))))
@@ -416,24 +501,33 @@ class PrinterService {
     }
 
     builder.hr();
-    builder.columns('TOTAL', CurrencyFormatter.format(totalAmount.toInt()), bold: true);
+    builder.columns(
+      'TOTAL',
+      CurrencyFormatter.format(totalAmount.toInt()),
+      bold: true,
+    );
     builder.columns('Tunai (Pas)', CurrencyFormatter.format(totalAmount.toInt()));
     builder.columns('Kembalian', 'Rp 0');
 
-    // 9. Footer Notes Riil
-    final footerNote =
-        (outletSetting?['footer_notes']?.toString()) ??
-        (outletSetting?['footerNotes']?.toString()) ??
-        config.footerNote ??
-        'Terima kasih atas kunjungan Anda!';
-    builder.text(footerNote, align: PosAlign.center);
+    // 6. Footer Notes Riil
+    builder.text(
+      ctx.footerNote ?? 'Terima kasih atas kunjungan Anda!',
+      align: PosAlign.center,
+    );
 
     builder.hr();
 
-    // 10. Diagnostik Teknis Hardware
-    builder.text('DIAGNOSTIK HARDWARE PRINTER:', align: PosAlign.center, bold: true);
+    // 7. Diagnostik Teknis Hardware
+    builder.text(
+      'DIAGNOSTIK HARDWARE PRINTER:',
+      align: PosAlign.center,
+      bold: true,
+    );
     builder.text('Lebar Kertas: ${config.paperSize.label}', align: PosAlign.center);
-    builder.text('Tipe Koneksi: ${config.connectionType.label}', align: PosAlign.center);
+    builder.text(
+      'Tipe Koneksi: ${config.connectionType.label}',
+      align: PosAlign.center,
+    );
     builder.text('Font: ${config.fontType.label}', align: PosAlign.center);
     builder.text('Jeda Kertas: ${config.feedLines} baris', align: PosAlign.center);
     builder.text(
@@ -441,23 +535,16 @@ class PrinterService {
       align: PosAlign.center,
     );
 
-    builder.feed(config.feedLines);
-
-    if (config.autoCut) {
-      builder.cut();
-    }
-
-    if (config.openCashDrawer) {
-      builder.drawer();
-    }
-
+    _appendReceiptEnding(builder, config, triggerDrawer: true);
     return builder.build();
   }
 
+  /// Menghasilkan byte untuk Struk Transaksi
   Future<List<int>> generateTransactionReceiptBytes({
     required TransactionDetailData detail,
     required PrinterConfig config,
     Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
     Uint8List? logoBytes,
     String? cashierName,
     String? outletName,
@@ -466,74 +553,32 @@ class PrinterService {
     String? outletEmail,
   }) async {
     final builder = await _createBuilder(config);
+    final ctx = ReceiptPrintContext.resolve(
+      config: config,
+      outletSetting: outletSetting,
+      outletProfile: outletProfile,
+      logoBytes: logoBytes,
+      outletName: outletName,
+      outletAddress: outletAddress,
+      outletPhone: outletPhone,
+      outletEmail: outletEmail,
+    );
 
-    // Logo Toko
-    await _appendLogoIfEnabled(
+    // 1. Header Toko Terpusat
+    await _appendStoreHeader(
       builder: builder,
       config: config,
-      logoBytes: logoBytes,
-      outletSetting: outletSetting,
+      ctx: ctx,
+      includeLogo: true,
+      includeHeaderNote: true,
     );
 
-    // Header Title
-    final String customHeader =
-        outletSetting?['custom_header_title']?.toString() ??
-        outletSetting?['customHeaderTitle']?.toString() ??
-        '';
-    final displayName = customHeader.isNotEmpty
-        ? customHeader
-        : (outletName ?? config.storeName ?? 'NAMA OUTLET KASIR');
-    builder.text(
-      displayName,
-      align: PosAlign.center,
-      bold: true,
-      font: PrinterFontType.fontA,
-    );
-
-    // Address & Contact
-    bool showAddress =
-        (outletSetting?['show_address'] as bool?) ??
-        (outletSetting?['showAddress'] as bool?) ??
-        true;
-    if (showAddress && outletAddress != null && outletAddress.isNotEmpty) {
-      builder.text(outletAddress, align: PosAlign.center);
-    }
-    bool showPhone =
-        (outletSetting?['show_phone'] as bool?) ??
-        (outletSetting?['showPhone'] as bool?) ??
-        true;
-    if (showPhone && outletPhone != null && outletPhone.isNotEmpty) {
-      builder.text('Telp: $outletPhone', align: PosAlign.center);
-    }
-    bool showEmail =
-        (outletSetting?['show_email'] as bool?) ??
-        (outletSetting?['showEmail'] as bool?) ??
-        false;
-    if (showEmail && outletEmail != null && outletEmail.isNotEmpty) {
-      builder.text('Email: $outletEmail', align: PosAlign.center);
-    }
-
-    // Header Note
-    final headerNote =
-        (outletSetting?['header_notes']?.toString()) ??
-        (outletSetting?['headerNotes']?.toString()) ??
-        config.headerNote;
-    if (headerNote != null && headerNote.isNotEmpty) {
-      builder.text(headerNote, align: PosAlign.center);
-    }
-
-    builder.hr();
-
-    // Meta Info
+    // 2. Meta Info
     final tx = detail.transaction;
     builder.text('No: ${tx.transactionNumber.trim()}', bold: true);
 
-    bool showOrderType =
-        (outletSetting?['show_order_type'] as bool?) ??
-        (outletSetting?['showOrderType'] as bool?) ??
-        true;
     String orderTypeText = '';
-    if (showOrderType) {
+    if (ctx.showOrderType) {
       final t = tx.type.toLowerCase();
       orderTypeText = t == 'walk_in'
           ? 'Walk In'
@@ -551,20 +596,11 @@ class PrinterService {
       builder.text(dateStr);
     }
 
-    bool showCashier =
-        (outletSetting?['show_cashier_name'] as bool?) ??
-        (outletSetting?['showCashierName'] as bool?) ??
-        true;
-    String cashierText =
-        (showCashier && cashierName != null && cashierName.isNotEmpty)
+    final cashierText =
+        (ctx.showCashierName && cashierName != null && cashierName.isNotEmpty)
             ? 'Kasir: $cashierName'
             : '';
-
-    bool showCustomer =
-        (outletSetting?['show_customer_name'] as bool?) ??
-        (outletSetting?['showCustomerName'] as bool?) ??
-        true;
-    String customerText = (showCustomer && detail.customer != null)
+    final customerText = (ctx.showCustomerName && detail.customer != null)
         ? 'Pelanggan: ${detail.customer!.name}'
         : '';
 
@@ -572,7 +608,7 @@ class PrinterService {
 
     builder.hr();
 
-    // Item List
+    // 3. Item List
     for (final item in detail.items) {
       builder.text(item.productName);
 
@@ -586,13 +622,10 @@ class PrinterService {
 
       builder.columns('$qtyStr x $priceStr', subtotalStr);
 
-      // Modifiers
-      if ((outletSetting?['show_modifiers'] as bool?) ??
-          (outletSetting?['showModifiers'] as bool?) ??
-          true) {
+      if (ctx.showModifiers) {
         final modifiers = detail.modifiersByItemId[item.id] ?? [];
         if (modifiers.isNotEmpty) {
-          String modsText = modifiers
+          final modsText = modifiers
               .map((mod) {
                 final modPrice = mod.price > 0
                     ? ' (+${CurrencyFormatter.format(mod.price.toInt())})'
@@ -604,16 +637,12 @@ class PrinterService {
         }
       }
 
-      // Notes
-      if (((outletSetting?['show_item_notes'] as bool?) ??
-              (outletSetting?['showItemNotes'] as bool?) ??
-              true) &&
+      if (ctx.showItemNotes &&
           item.notes != null &&
           item.notes!.isNotEmpty) {
         builder.text('  * ${item.notes}');
       }
 
-      // Diskon item
       if (item.discountAmount > 0) {
         builder.columns(
           '  Diskon Item',
@@ -624,7 +653,7 @@ class PrinterService {
 
     builder.hr();
 
-    // Financial Calculation
+    // 4. Financial Calculation
     builder.columns('Subtotal', CurrencyFormatter.format(tx.subtotal.toInt()));
 
     if (tx.discountAmount > 0) {
@@ -634,25 +663,14 @@ class PrinterService {
       );
     }
 
-    final bool taxIncluded = (outletSetting?['tax_included_in_price'] ??
-            outletSetting?['taxIncludedInPrice'] ??
-            false) ==
-        true;
-
-    if (((outletSetting?['show_tax_detail'] as bool?) ??
-            (outletSetting?['showTaxDetail'] as bool?) ??
-            true) &&
-        tx.taxAmount > 0) {
+    if (ctx.showTaxDetail && tx.taxAmount > 0) {
       builder.columns(
-        taxIncluded ? 'Pajak Inklusif' : 'Pajak (PB1/PPN)',
+        ctx.taxIncluded ? 'Pajak Inklusif' : 'Pajak (PB1/PPN)',
         CurrencyFormatter.format(tx.taxAmount.toInt()),
       );
     }
 
-    if (((outletSetting?['show_service_charge'] as bool?) ??
-            (outletSetting?['showServiceCharge'] as bool?) ??
-            true) &&
-        tx.serviceChargeAmount > 0) {
+    if (ctx.showServiceCharge && tx.serviceChargeAmount > 0) {
       builder.columns(
         'Service Charge',
         CurrencyFormatter.format(tx.serviceChargeAmount.toInt()),
@@ -661,14 +679,20 @@ class PrinterService {
 
     builder.hr();
 
-    // Total
-    builder.columns('TOTAL', CurrencyFormatter.format(tx.total.toInt()), bold: true);
+    // 5. Total & Pembayaran
+    builder.columns(
+      'TOTAL',
+      CurrencyFormatter.format(tx.total.toInt()),
+      bold: true,
+    );
 
-    // Pembayaran
     if (detail.payments.isNotEmpty) {
       for (final payment in detail.payments) {
         final methodName = detail.paymentMethod?.name ?? 'Tunai';
-        builder.columns(methodName, CurrencyFormatter.format(payment.amount.toInt()));
+        builder.columns(
+          methodName,
+          CurrencyFormatter.format(payment.amount.toInt()),
+        );
 
         if (payment.changeAmount > 0) {
           builder.columns(
@@ -679,264 +703,19 @@ class PrinterService {
       }
     }
 
-    // Footer Area
-    final footer =
-        (outletSetting?['footer_notes']?.toString()) ??
-        (outletSetting?['footerNotes']?.toString()) ??
-        config.footerNote;
-    if (footer != null && footer.isNotEmpty) {
-      builder.text(footer, align: PosAlign.center);
-    }
-
-    final socialMedia =
-        (outletSetting?['social_media_info']?.toString()) ??
-        (outletSetting?['socialMediaInfo']?.toString());
-    if (socialMedia != null && socialMedia.isNotEmpty) {
-      builder.text(socialMedia, align: PosAlign.center);
-    }
-
-    final wifiInfo =
-        (outletSetting?['wifi_info']?.toString()) ??
-        (outletSetting?['wifiInfo']?.toString());
-    if (wifiInfo != null && wifiInfo.isNotEmpty) {
-      builder.text('WiFi: $wifiInfo', align: PosAlign.center);
-    }
-
-    if ((outletSetting?['show_qr_code'] as bool?) ??
-        (outletSetting?['showQrCode'] as bool?) ??
-        false) {
-      builder.feed(1);
-      builder.qrCode(tx.transactionNumber, size: QRSize.size4);
-      builder.text('Scan untuk detail transaksi', align: PosAlign.center);
-    }
-
-    builder.feed(config.feedLines);
-
-    if (config.autoCut) {
-      builder.cut();
-    }
-
-    if (config.openCashDrawer) {
-      builder.drawer();
-    }
-
+    // 6. Footer & Penutup
+    _appendTransactionFooter(builder, ctx, tx.transactionNumber);
+    _appendReceiptEnding(builder, config, triggerDrawer: true);
     return builder.build();
   }
 
-  /// Eksekusi Test Print Multiplatform (Bluetooth, System Spooler OS, atau Network TCP)
-  Future<({bool success, String message})> printTest(
-    PrinterConfig config, {
-    Map<String, dynamic>? outletProfile,
-    Map<String, dynamic>? outletSetting,
-    Uint8List? logoBytes,
-  }) async {
-    if (config.address.isEmpty &&
-        (config.ipAddress == null || config.ipAddress!.isEmpty)) {
-      return (
-        success: false,
-        message: 'Alamat / Identitas printer tidak valid!',
-      );
-    }
-
-    // A. Mode SYSTEM (Windows / macOS Print Spooler)
-    if (config.connectionType == PrinterConnectionType.system) {
-      try {
-        final bytes = await generateTestReceiptBytes(
-          config,
-          outletProfile: outletProfile,
-          outletSetting: outletSetting,
-          logoBytes: logoBytes,
-        );
-        return await DesktopRawPrinter.printRawBytes(
-          printerName: config.name,
-          bytes: bytes,
-          docName: 'Test_Receipt_${config.name}',
-        );
-      } catch (e) {
-        debugPrint('Error printing test on desktop OS: $e');
-        return (success: false, message: 'Error cetak desktop: $e');
-      }
-    }
-
-    // B. Mode NETWORK (LAN / WiFi Socket TCP Port 9100)
-    if (config.connectionType == PrinterConnectionType.network) {
-      final ip = config.ipAddress ?? config.address;
-      final bytes = await generateTestReceiptBytes(
-        config,
-        outletProfile: outletProfile,
-        outletSetting: outletSetting,
-        logoBytes: logoBytes,
-      );
-      return await sendToNetworkPrinter(
-        ipAddress: ip,
-        port: config.port,
-        bytes: bytes,
-      );
-    }
-
-    // C. Mode BLUETOOTH (Mobile)
-    final isBluetoothOn = await isBluetoothEnabled();
-    if (!isBluetoothOn) {
-      return (success: false, message: 'Bluetooth perangkat belum dinyalakan!');
-    }
-
-    final connected = await connectBluetooth(config.address);
-    if (!connected) {
-      return (
-        success: false,
-        message: 'Gagal menghubungkan ke printer Bluetooth ${config.name}',
-      );
-    }
-
-    final bytes = await generateTestReceiptBytes(
-      config,
-      outletProfile: outletProfile,
-      outletSetting: outletSetting,
-      logoBytes: logoBytes,
-    );
-    final printSuccess = await _writeBluetoothBytesChunked(bytes);
-
-    if (printSuccess) {
-      return (success: true, message: 'Uji cetak Bluetooth berhasil!');
-    } else {
-      return (
-        success: false,
-        message: 'Gagal mengirim data ke printer Bluetooth!',
-      );
-    }
-  }
-
-  /// Eksekusi Cetak Struk Transaksi Multiplatform
-  Future<({bool success, String message})> printTransactionReceipt({
-    required TransactionDetailData detail,
-    required PrinterConfig config,
-    Map<String, dynamic>? outletSetting,
-    Uint8List? logoBytes,
-    String? cashierName,
-    String? outletName,
-    String? outletAddress,
-    String? outletPhone,
-    String? outletEmail,
-  }) async {
-    if (config.address.isEmpty &&
-        (config.ipAddress == null || config.ipAddress!.isEmpty)) {
-      return (
-        success: false,
-        message: 'Printer belum dipilih di Pengaturan Printer!',
-      );
-    }
-
-    // A. Mode SYSTEM (Windows / macOS Print Spooler)
-    if (config.connectionType == PrinterConnectionType.system) {
-      try {
-        final bytes = await generateTransactionReceiptBytes(
-          detail: detail,
-          config: config,
-          outletSetting: outletSetting,
-          logoBytes: logoBytes,
-          cashierName: cashierName,
-          outletName: outletName,
-          outletAddress: outletAddress,
-          outletPhone: outletPhone,
-          outletEmail: outletEmail,
-        );
-        return await DesktopRawPrinter.printRawBytes(
-          printerName: config.name,
-          bytes: bytes,
-          docName: 'Struk_${detail.transaction.transactionNumber}',
-        );
-      } catch (e) {
-        debugPrint('Error printing transaction on desktop OS: $e');
-        return (success: false, message: 'Error cetak struk: $e');
-      }
-    }
-
-    // B. Mode NETWORK (LAN / WiFi Socket TCP Port 9100)
-    if (config.connectionType == PrinterConnectionType.network) {
-      final ip = config.ipAddress ?? config.address;
-      final bytes = await generateTransactionReceiptBytes(
-        detail: detail,
-        config: config,
-        outletSetting: outletSetting,
-        logoBytes: logoBytes,
-        cashierName: cashierName,
-        outletName: outletName,
-        outletAddress: outletAddress,
-        outletPhone: outletPhone,
-        outletEmail: outletEmail,
-      );
-      final netResult = await sendToNetworkPrinter(
-        ipAddress: ip,
-        port: config.port,
-        bytes: bytes,
-      );
-      if (netResult.success) {
-        return (
-          success: true,
-          message: 'Struk berhasil dicetak ke printer jaringan!',
-        );
-      } else {
-        return netResult;
-      }
-    }
-
-    // C. Mode BLUETOOTH (Mobile)
-    final isBluetoothOn = await isBluetoothEnabled();
-    if (!isBluetoothOn) {
-      return (success: false, message: 'Bluetooth perangkat belum dinyalakan!');
-    }
-
-    final connected = await connectBluetooth(config.address);
-    if (!connected) {
-      return (
-        success: false,
-        message: 'Gagal menghubungkan ke printer ${config.name}',
-      );
-    }
-
-    final bytes = await generateTransactionReceiptBytes(
-      detail: detail,
-      config: config,
-      outletSetting: outletSetting,
-      logoBytes: logoBytes,
-      cashierName: cashierName,
-      outletName: outletName,
-      outletAddress: outletAddress,
-      outletPhone: outletPhone,
-      outletEmail: outletEmail,
-    );
-
-    final printSuccess = await _writeBluetoothBytesChunked(bytes);
-    if (printSuccess) {
-      return (success: true, message: 'Struk berhasil dicetak!');
-    } else {
-      return (success: false, message: 'Gagal mencetak struk Bluetooth!');
-    }
-  }
-
-  /// Mengirim byte data ke printer Bluetooth dalam potongan (chunk) kecil
-  /// untuk mencegah buffer overflow pada mikroprosesor printer thermal murah.
-  Future<bool> _writeBluetoothBytesChunked(List<int> bytes) async {
-    if (bytes.isEmpty) return true;
-    const chunkSize = 512;
-    if (bytes.length <= chunkSize) {
-      return await PrintBluetoothThermal.writeBytes(bytes);
-    }
-
-    for (int i = 0; i < bytes.length; i += chunkSize) {
-      final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
-      final chunk = bytes.sublist(i, end);
-      final ok = await PrintBluetoothThermal.writeBytes(chunk);
-      if (!ok) return false;
-      await Future.delayed(const Duration(milliseconds: 15));
-    }
-    return true;
-  }
-
-  /// Menghasilkan byte untuk cetak laporan tutup shift
+  /// Menghasilkan byte untuk cetak Laporan Tutup Shift
   Future<List<int>> generateShiftReportBytes({
     required ShiftSummary summary,
     required PrinterConfig config,
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    Uint8List? logoBytes,
     String? cashierName,
     String? outletName,
     String? outletAddress,
@@ -949,24 +728,25 @@ class PrinterService {
     bool hideExpected = false,
   }) async {
     final builder = await _createBuilder(config);
-
-    // 1. Header Toko
-    final displayName = outletName ?? config.storeName ?? 'SOLLU POS';
-    builder.text(
-      displayName,
-      align: PosAlign.center,
-      bold: true,
-      font: PrinterFontType.fontA,
+    final ctx = ReceiptPrintContext.resolve(
+      config: config,
+      outletSetting: outletSetting,
+      outletProfile: outletProfile,
+      logoBytes: logoBytes,
+      outletName: outletName,
+      outletAddress: outletAddress,
+      outletPhone: outletPhone,
+      outletEmail: outletEmail,
     );
 
-    if (outletAddress != null && outletAddress.isNotEmpty) {
-      builder.text(outletAddress, align: PosAlign.center);
-    }
-    if (outletPhone != null && outletPhone.isNotEmpty) {
-      builder.text('Telp: $outletPhone', align: PosAlign.center);
-    }
-
-    builder.hr();
+    // 1. Header Toko Terpusat (konsisten dengan struk toko)
+    await _appendStoreHeader(
+      builder: builder,
+      config: config,
+      ctx: ctx,
+      includeLogo: true,
+      includeHeaderNote: true,
+    );
 
     builder.text(
       'LAPORAN TUTUP SHIFT',
@@ -987,21 +767,50 @@ class PrinterService {
 
     builder.hr();
 
-    // 2. Rincian Laporan
-    builder.columns('Modal Awal', CurrencyFormatter.format(summary.openingCash.toInt()));
+    // 2. Rincian Laporan Finansial
+    builder.columns(
+      'Modal Awal',
+      CurrencyFormatter.format(summary.openingCash.toInt()),
+    );
 
     builder.feed(1);
     builder.text('Pemasukan per Metode:', bold: true);
 
     for (final entry in summary.salesByPaymentMethod.entries) {
-      builder.columns('- ${entry.key}', CurrencyFormatter.format(entry.value.toInt()));
+      builder.columns(
+        '- ${entry.key}',
+        CurrencyFormatter.format(entry.value.toInt()),
+      );
     }
 
     builder.feed(1);
     builder.columns(
-      'Kas Masuk/Keluar',
-      CurrencyFormatter.format((summary.cashIn - summary.cashOut).toInt()),
+      'Kas Masuk',
+      '+${CurrencyFormatter.format(summary.cashIn.toInt())}',
     );
+    builder.columns(
+      'Kas Keluar',
+      '-${CurrencyFormatter.format(summary.cashOut.toInt())}',
+    );
+
+    // 3. Rincian Log Kas Masuk / Keluar per Item
+    if (summary.cashLogs.isNotEmpty) {
+      builder.feed(1);
+      builder.text('Rincian Kas Masuk/Keluar:', bold: true);
+      for (final log in summary.cashLogs) {
+        final isCashIn = log.type == 'cash_in';
+        final timeStr = DateFormat('HH:mm').format(log.createdAt.toLocal());
+        final typeTag = isCashIn ? '[+] Masuk' : '[-] Keluar';
+        final amountStr = isCashIn
+            ? '+${CurrencyFormatter.format(log.amount.toInt())}'
+            : '-${CurrencyFormatter.format(log.amount.toInt())}';
+        builder.columns('$typeTag $timeStr', amountStr);
+        final trimmedNote = log.note?.trim();
+        if (trimmedNote != null && trimmedNote.isNotEmpty) {
+          builder.text('  * $trimmedNote');
+        }
+      }
+    }
 
     builder.hr();
 
@@ -1062,129 +871,8 @@ class PrinterService {
       align: PosAlign.center,
     );
 
-    builder.feed(config.feedLines);
-
-    if (config.autoCut) {
-      builder.cut();
-    }
-
+    _appendReceiptEnding(builder, config);
     return builder.build();
-  }
-
-  /// Eksekusi Cetak Laporan Tutup Shift
-  Future<({bool success, String message})> printShiftReport({
-    required ShiftSummary summary,
-    required PrinterConfig config,
-    String? cashierName,
-    String? outletName,
-    String? outletAddress,
-    String? outletPhone,
-    double? closingCash,
-    double? retainedCash,
-    double? depositedCash,
-    String? closingNote,
-    bool hideExpected = false,
-  }) async {
-    if (config.address.isEmpty &&
-        (config.ipAddress == null || config.ipAddress!.isEmpty)) {
-      return (
-        success: false,
-        message: 'Printer belum dipilih di Pengaturan Printer!',
-      );
-    }
-
-    // A. Mode SYSTEM (Windows / macOS Print Spooler)
-    if (config.connectionType == PrinterConnectionType.system) {
-      try {
-        final bytes = await generateShiftReportBytes(
-          summary: summary,
-          config: config,
-          cashierName: cashierName,
-          outletName: outletName,
-          outletAddress: outletAddress,
-          outletPhone: outletPhone,
-          closingCash: closingCash,
-          retainedCash: retainedCash,
-          depositedCash: depositedCash,
-          closingNote: closingNote,
-          hideExpected: hideExpected,
-        );
-        return await DesktopRawPrinter.printRawBytes(
-          printerName: config.name,
-          bytes: bytes,
-          docName: 'Shift_Report_${DateTime.now().millisecondsSinceEpoch}',
-        );
-      } catch (e) {
-        debugPrint('Error printing shift report on desktop OS: $e');
-        return (success: false, message: 'Error cetak laporan: $e');
-      }
-    }
-
-    // B. Mode NETWORK
-    if (config.connectionType == PrinterConnectionType.network) {
-      final ip = config.ipAddress ?? config.address;
-      final bytes = await generateShiftReportBytes(
-        summary: summary,
-        config: config,
-        cashierName: cashierName,
-        outletName: outletName,
-        outletAddress: outletAddress,
-        outletPhone: outletPhone,
-        closingCash: closingCash,
-        retainedCash: retainedCash,
-        depositedCash: depositedCash,
-        closingNote: closingNote,
-        hideExpected: hideExpected,
-      );
-      final netResult = await sendToNetworkPrinter(
-        ipAddress: ip,
-        port: config.port,
-        bytes: bytes,
-      );
-      if (netResult.success) {
-        return (
-          success: true,
-          message: 'Laporan berhasil dicetak ke printer jaringan!',
-        );
-      } else {
-        return netResult;
-      }
-    }
-
-    // C. Mode BLUETOOTH
-    final isBluetoothOn = await isBluetoothEnabled();
-    if (!isBluetoothOn) {
-      return (success: false, message: 'Bluetooth perangkat belum dinyalakan!');
-    }
-
-    final connected = await connectBluetooth(config.address);
-    if (!connected) {
-      return (
-        success: false,
-        message: 'Gagal menghubungkan ke printer ${config.name}',
-      );
-    }
-
-    final bytes = await generateShiftReportBytes(
-      summary: summary,
-      config: config,
-      cashierName: cashierName,
-      outletName: outletName,
-      outletAddress: outletAddress,
-      outletPhone: outletPhone,
-      closingCash: closingCash,
-      retainedCash: retainedCash,
-      depositedCash: depositedCash,
-      closingNote: closingNote,
-      hideExpected: hideExpected,
-    );
-
-    final printSuccess = await _writeBluetoothBytesChunked(bytes);
-    if (printSuccess) {
-      return (success: true, message: 'Laporan shift berhasil dicetak!');
-    } else {
-      return (success: false, message: 'Gagal mencetak laporan Bluetooth!');
-    }
   }
 
   /// Format slip bukti kas masuk / keluar (Paid Out / Paid In)
@@ -1197,15 +885,34 @@ class PrinterService {
     String? supervisorName,
     required PrinterConfig config,
     String? storeName,
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    Uint8List? logoBytes,
+    String? outletAddress,
+    String? outletPhone,
+    String? outletEmail,
   }) async {
     final builder = await _createBuilder(config);
-
-    builder.text(
-      storeName ?? config.storeName ?? 'SOLLU POS',
-      align: PosAlign.center,
-      bold: true,
-      font: PrinterFontType.fontA,
+    final ctx = ReceiptPrintContext.resolve(
+      config: config,
+      outletSetting: outletSetting,
+      outletProfile: outletProfile,
+      logoBytes: logoBytes,
+      outletName: storeName,
+      outletAddress: outletAddress,
+      outletPhone: outletPhone,
+      outletEmail: outletEmail,
     );
+
+    // 1. Header Toko Terpusat
+    await _appendStoreHeader(
+      builder: builder,
+      config: config,
+      ctx: ctx,
+      includeLogo: true,
+      includeHeaderNote: true,
+    );
+
     builder.text(
       type == 'cash_in' ? 'BUKTI KAS MASUK' : 'BUKTI KAS KELUAR',
       align: PosAlign.center,
@@ -1217,11 +924,11 @@ class PrinterService {
     );
     builder.hr();
 
-    if (cashierName != null) {
+    if (cashierName != null && cashierName.isNotEmpty) {
       builder.columns('Kasir:', cashierName);
     }
 
-    if (supervisorName != null) {
+    if (supervisorName != null && supervisorName.isNotEmpty) {
       builder.columns('Otorisasi SPV:', supervisorName);
     }
 
@@ -1242,12 +949,111 @@ class PrinterService {
       align: PosAlign.center,
     );
 
-    builder.feed(config.feedLines);
-    if (config.autoCut) {
-      builder.cut();
-    }
-
+    _appendReceiptEnding(builder, config);
     return builder.build();
+  }
+
+  /// Eksekusi Test Print Multiplatform (Bluetooth, System Spooler OS, atau Network TCP)
+  Future<({bool success, String message})> printTest(
+    PrinterConfig config, {
+    Map<String, dynamic>? outletProfile,
+    Map<String, dynamic>? outletSetting,
+    Uint8List? logoBytes,
+  }) {
+    return _dispatchBytes(
+      config: config,
+      docName: 'Test_Receipt_${config.name}',
+      emptyAddressMessage: 'Alamat / Identitas printer tidak valid!',
+      systemErrorPrefix: 'Error cetak desktop',
+      bluetoothSuccessMessage: 'Uji cetak Bluetooth berhasil!',
+      bluetoothFailMessage: 'Gagal mengirim data ke printer Bluetooth!',
+      buildBytes: () => generateTestReceiptBytes(
+        config,
+        outletProfile: outletProfile,
+        outletSetting: outletSetting,
+        logoBytes: logoBytes,
+      ),
+    );
+  }
+
+  /// Eksekusi Cetak Struk Transaksi Multiplatform
+  Future<({bool success, String message})> printTransactionReceipt({
+    required TransactionDetailData detail,
+    required PrinterConfig config,
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    Uint8List? logoBytes,
+    String? cashierName,
+    String? outletName,
+    String? outletAddress,
+    String? outletPhone,
+    String? outletEmail,
+  }) {
+    return _dispatchBytes(
+      config: config,
+      docName: 'Struk_${detail.transaction.transactionNumber}',
+      systemErrorPrefix: 'Error cetak struk',
+      networkSuccessMessage: 'Struk berhasil dicetak ke printer jaringan!',
+      bluetoothSuccessMessage: 'Struk berhasil dicetak!',
+      bluetoothFailMessage: 'Gagal mencetak struk Bluetooth!',
+      buildBytes: () => generateTransactionReceiptBytes(
+        detail: detail,
+        config: config,
+        outletSetting: outletSetting,
+        outletProfile: outletProfile,
+        logoBytes: logoBytes,
+        cashierName: cashierName,
+        outletName: outletName,
+        outletAddress: outletAddress,
+        outletPhone: outletPhone,
+        outletEmail: outletEmail,
+      ),
+    );
+  }
+
+  /// Eksekusi Cetak Laporan Tutup Shift
+  Future<({bool success, String message})> printShiftReport({
+    required ShiftSummary summary,
+    required PrinterConfig config,
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    Uint8List? logoBytes,
+    String? cashierName,
+    String? outletName,
+    String? outletAddress,
+    String? outletPhone,
+    String? outletEmail,
+    double? closingCash,
+    double? retainedCash,
+    double? depositedCash,
+    String? closingNote,
+    bool hideExpected = false,
+  }) {
+    return _dispatchBytes(
+      config: config,
+      docName: 'Shift_Report_${DateTime.now().millisecondsSinceEpoch}',
+      systemErrorPrefix: 'Error cetak laporan',
+      networkSuccessMessage: 'Laporan berhasil dicetak ke printer jaringan!',
+      bluetoothSuccessMessage: 'Laporan shift berhasil dicetak!',
+      bluetoothFailMessage: 'Gagal mencetak laporan Bluetooth!',
+      buildBytes: () => generateShiftReportBytes(
+        summary: summary,
+        config: config,
+        outletSetting: outletSetting,
+        outletProfile: outletProfile,
+        logoBytes: logoBytes,
+        cashierName: cashierName,
+        outletName: outletName,
+        outletAddress: outletAddress,
+        outletPhone: outletPhone,
+        outletEmail: outletEmail,
+        closingCash: closingCash,
+        retainedCash: retainedCash,
+        depositedCash: depositedCash,
+        closingNote: closingNote,
+        hideExpected: hideExpected,
+      ),
+    );
   }
 
   /// Eksekusi Cetak Slip Kas Masuk / Kas Keluar
@@ -1260,40 +1066,20 @@ class PrinterService {
     String? supervisorName,
     required PrinterConfig config,
     String? storeName,
-  }) async {
-    if (config.address.isEmpty &&
-        (config.ipAddress == null || config.ipAddress!.isEmpty)) {
-      return (
-        success: false,
-        message: 'Printer belum dipilih di Pengaturan Printer!',
-      );
-    }
-
-    if (config.connectionType == PrinterConnectionType.system) {
-      try {
-        final bytes = await generateCashMovementSlipBytes(
-          shiftId: shiftId,
-          type: type,
-          amount: amount,
-          note: note,
-          cashierName: cashierName,
-          supervisorName: supervisorName,
-          config: config,
-          storeName: storeName,
-        );
-        return await DesktopRawPrinter.printRawBytes(
-          printerName: config.name,
-          bytes: bytes,
-          docName: 'Cash_Slip_${DateTime.now().millisecondsSinceEpoch}',
-        );
-      } catch (e) {
-        return (success: false, message: 'Error cetak slip: $e');
-      }
-    }
-
-    if (config.connectionType == PrinterConnectionType.network) {
-      final ip = config.ipAddress ?? config.address;
-      final bytes = await generateCashMovementSlipBytes(
+    Map<String, dynamic>? outletSetting,
+    Map<String, dynamic>? outletProfile,
+    Uint8List? logoBytes,
+    String? outletAddress,
+    String? outletPhone,
+    String? outletEmail,
+  }) {
+    return _dispatchBytes(
+      config: config,
+      docName: 'Cash_Slip_${DateTime.now().millisecondsSinceEpoch}',
+      systemErrorPrefix: 'Error cetak slip',
+      bluetoothSuccessMessage: 'Slip kas berhasil dicetak!',
+      bluetoothFailMessage: 'Gagal mencetak slip Bluetooth!',
+      buildBytes: () => generateCashMovementSlipBytes(
         shiftId: shiftId,
         type: type,
         amount: amount,
@@ -1302,125 +1088,30 @@ class PrinterService {
         supervisorName: supervisorName,
         config: config,
         storeName: storeName,
-      );
-      return await sendToNetworkPrinter(
-        ipAddress: ip,
-        port: config.port,
-        bytes: bytes,
-      );
-    }
-
-    if (config.connectionType == PrinterConnectionType.bluetooth) {
-      final connected = await PrintBluetoothThermal.connect(
-        macPrinterAddress: config.address,
-      );
-      if (!connected) {
-        return (
-          success: false,
-          message: 'Gagal menghubungkan ke printer ${config.name}',
-        );
-      }
-
-      final bytes = await generateCashMovementSlipBytes(
-        shiftId: shiftId,
-        type: type,
-        amount: amount,
-        note: note,
-        cashierName: cashierName,
-        supervisorName: supervisorName,
-        config: config,
-        storeName: storeName,
-      );
-
-      final printSuccess = await _writeBluetoothBytesChunked(bytes);
-      if (printSuccess) {
-        return (success: true, message: 'Slip kas berhasil dicetak!');
-      } else {
-        return (success: false, message: 'Gagal mencetak slip Bluetooth!');
-      }
-    }
-
-    return (success: false, message: 'Tipe koneksi printer tidak didukung');
+        outletSetting: outletSetting,
+        outletProfile: outletProfile,
+        logoBytes: logoBytes,
+        outletAddress: outletAddress,
+        outletPhone: outletPhone,
+        outletEmail: outletEmail,
+      ),
+    );
   }
 
   /// Eksekusi perintah pembukaan Cash Drawer (Laci Uang)
   Future<({bool success, String message})> openCashDrawer(
     PrinterConfig config,
-  ) async {
-    if (config.address.isEmpty &&
-        (config.ipAddress == null || config.ipAddress!.isEmpty)) {
-      return (
-        success: false,
-        message: 'Printer belum dipilih di Pengaturan Printer!',
-      );
-    }
-
-    final profile = await _getProfile();
-    final paperSize = config.paperSize == PrinterPaperSize.mm58
-        ? PaperSize.mm58
-        : PaperSize.mm80;
-    final generator = Generator(paperSize, profile);
-
-    // Command standar ESC/POS untuk membuka laci (drawer kick)
-    List<int> bytes = [];
-    bytes += generator.drawer();
-
-    // A. Mode NETWORK (LAN / WiFi Socket TCP Port 9100)
-    if (config.connectionType == PrinterConnectionType.network) {
-      final ip = config.ipAddress ?? config.address;
-      final netResult = await sendToNetworkPrinter(
-        ipAddress: ip,
-        port: config.port,
-        bytes: bytes,
-      );
-      if (netResult.success) {
-        return (success: true, message: 'Laci uang berhasil dibuka (Network)!');
-      } else {
-        return netResult;
-      }
-    }
-
-    // B. Mode BLUETOOTH (Mobile)
-    if (config.connectionType == PrinterConnectionType.bluetooth) {
-      final isBluetoothOn = await isBluetoothEnabled();
-      if (!isBluetoothOn) {
-        return (
-          success: false,
-          message: 'Bluetooth perangkat belum dinyalakan!',
-        );
-      }
-
-      final connected = await connectBluetooth(config.address);
-      if (!connected) {
-        return (
-          success: false,
-          message: 'Gagal menghubungkan ke printer Bluetooth ${config.name}',
-        );
-      }
-
-      final printSuccess = await PrintBluetoothThermal.writeBytes(bytes);
-      if (printSuccess) {
-        return (
-          success: true,
-          message: 'Laci uang berhasil dibuka (Bluetooth)!',
-        );
-      } else {
-        return (
-          success: false,
-          message: 'Gagal mengirim perintah ke printer Bluetooth!',
-        );
-      }
-    }
-
-    // C. Mode SYSTEM (Desktop Print Spooler)
-    if (config.connectionType == PrinterConnectionType.system) {
-      return await DesktopRawPrinter.printRawBytes(
-        printerName: config.name,
-        bytes: bytes,
-        docName: 'Drawer_Kick',
-      );
-    }
-
-    return (success: false, message: 'Tipe koneksi printer tidak dikenali.');
+  ) {
+    // Pin 2 kick: ESC p 0 25 250
+    const drawerBytes = [0x1B, 0x70, 0x00, 0x19, 0xFA];
+    return _dispatchBytes(
+      config: config,
+      docName: 'Drawer_Kick',
+      systemErrorPrefix: 'Error membuka laci uang',
+      networkSuccessMessage: 'Laci uang berhasil dibuka (Network)!',
+      bluetoothSuccessMessage: 'Laci uang berhasil dibuka (Bluetooth)!',
+      bluetoothFailMessage: 'Gagal mengirim perintah ke printer Bluetooth!',
+      buildBytes: () async => drawerBytes,
+    );
   }
 }

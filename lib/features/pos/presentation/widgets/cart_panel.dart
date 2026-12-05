@@ -125,67 +125,76 @@ class _CartPanelState extends ConsumerState<CartPanel> {
           left: BorderSide(color: SolluColors.neutral, width: 1.5),
         ),
       ),
-      child: Column(
-        children: [
-          // Header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Icon(
-                  Icons.shopping_cart_outlined,
-                  color: SolluColors.textDark,
-                ),
-                Text(
-                  'Keranjang (${cart.fold(0, (sum, item) => sum + item.qty)})',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                    color: SolluColors.textDark,
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-            ),
-          ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bool isCompact = constraints.maxHeight < 720;
+          final bool isVeryCompact = constraints.maxHeight < 620;
+          final double hPad = isCompact ? 16 : 24;
 
-          // Sub-header
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              children: [
-                Row(
+          return Column(
+            children: [
+              // Header
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: hPad,
+                  vertical: isVeryCompact ? 10 : (isCompact ? 14 : 20),
+                ),
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Daftar Item',
+                    const Icon(
+                      Icons.shopping_cart_outlined,
+                      color: SolluColors.textDark,
+                    ),
+                    Text(
+                      'Keranjang (${cart.fold(0, (sum, item) => sum + item.qty)})',
                       style: TextStyle(
-                        color: SolluColors.textMuted,
-                        fontSize: 13,
                         fontWeight: FontWeight.bold,
+                        fontSize: isCompact ? 16 : 18,
+                        color: SolluColors.textDark,
                       ),
                     ),
-                    if (cart.isNotEmpty)
-                      InkWell(
-                        onTap: () =>
-                            ref.read(cartProvider.notifier).clearCart(),
-                        child: const Text(
-                          'Kosongkan',
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              ),
+
+              // Sub-header
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: hPad),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Daftar Item',
                           style: TextStyle(
-                            color: SolluColors.danger,
-                            fontSize: 12,
+                            color: SolluColors.textMuted,
+                            fontSize: 13,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ),
+                        if (cart.isNotEmpty)
+                          InkWell(
+                            onTap: () =>
+                                ref.read(cartProvider.notifier).clearCart(),
+                            child: const Text(
+                              'Kosongkan',
+                              style: TextStyle(
+                                color: SolluColors.danger,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: isCompact ? 8 : 12),
+                    const Divider(height: 1, color: SolluColors.neutral),
                   ],
                 ),
-                const SizedBox(height: 12),
-                const Divider(height: 1, color: SolluColors.neutral),
-              ],
-            ),
-          ),
+              ),
 
           // Cart Items with Keyboard Listener
           Expanded(
@@ -492,7 +501,7 @@ class _CartPanelState extends ConsumerState<CartPanel> {
 
           // Order Summary & Checkout
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(isVeryCompact ? 12 : (isCompact ? 16 : 24)),
             decoration: BoxDecoration(
               color: Colors.white,
               boxShadow: [
@@ -505,13 +514,14 @@ class _CartPanelState extends ConsumerState<CartPanel> {
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const SizedBox(height: 16),
+                if (!isVeryCompact) SizedBox(height: isCompact ? 4 : 16),
                 _SummaryRow(
                   label: 'Subtotal',
                   value: CurrencyFormatter.format(subtotal.toInt()),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: isCompact ? 5 : 8),
                 if (appliedDiscount != null && discountAmount > 0) ...[
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -549,7 +559,7 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: isCompact ? 5 : 8),
                 ],
                 if (serviceCharge > 0) ...[
                   _SummaryRow(
@@ -557,7 +567,7 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                         'Service (${serviceChargeRate % 1 == 0 ? serviceChargeRate.toInt() : serviceChargeRate}%)',
                     value: CurrencyFormatter.format(serviceCharge.toInt()),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: isCompact ? 5 : 8),
                 ],
                 if (tax > 0) ...[
                   _SummaryRow(
@@ -566,38 +576,39 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                         : 'Pajak (${taxRate % 1 == 0 ? taxRate.toInt() : taxRate}%)',
                     value: CurrencyFormatter.format(tax.toInt()),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: isCompact ? 5 : 8),
                 ],
                 const Divider(color: SolluColors.neutral),
-                const SizedBox(height: 20),
+                SizedBox(height: isVeryCompact ? 6 : (isCompact ? 10 : 20)),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Total',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                        fontSize: isCompact ? 16 : 18,
                         color: SolluColors.textDark,
                       ),
                     ),
                     Text(
                       CurrencyFormatter.format(total.toInt()),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w900,
-                        fontSize: 20,
+                        fontSize: isCompact ? 18 : 20,
                         color: SolluColors.textDark,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: isVeryCompact ? 10 : (isCompact ? 14 : 24)),
                 // Action Buttons Row
                 Row(
                   children: [
                     _buildActionButton(
                       Icons.pause_circle_outline,
                       'Hold',
+                      size: isCompact ? 56 : 64,
                       onTap: () async {
                         if (cart.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -691,6 +702,7 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                       Icons.percent_outlined,
                       appliedDiscount != null ? 'Promo Aktif' : 'Diskon',
                       isActive: appliedDiscount != null,
+                      size: isCompact ? 56 : 64,
                       onTap: () => DiscountDialog.show(context),
                     ),
                     if (ref.watch(featureGatingProvider).canUseSplitPayment()) ...[
@@ -699,6 +711,7 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                         Icons.receipt_long_outlined,
                         'Split Bill',
                         isDisabled: true,
+                        size: isCompact ? 56 : 64,
                       ),
                     ],
                     const SizedBox(width: 12),
@@ -729,7 +742,9 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                           }
                         },
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          padding: EdgeInsets.symmetric(
+                            vertical: isCompact ? 16 : 20,
+                          ),
                           backgroundColor: SolluColors.primary,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
@@ -753,6 +768,8 @@ class _CartPanelState extends ConsumerState<CartPanel> {
             ),
           ),
         ],
+      );
+        },
       ),
     );
   }
@@ -777,13 +794,14 @@ class _CartPanelState extends ConsumerState<CartPanel> {
     VoidCallback? onTap,
     bool isActive = false,
     bool isDisabled = false,
+    double size = 64,
   }) {
     return InkWell(
       onTap: isDisabled ? null : onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        width: 64,
-        height: 64,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: isDisabled
               ? SolluColors.neutral.withValues(alpha: 0.3)

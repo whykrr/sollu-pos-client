@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/services/device_info_service.dart';
@@ -142,6 +145,32 @@ class AuthRepository {
     }
 
     await _secureStorage.deleteToken();
+  }
+
+  /// Hapus paksa seluruh data lokal (Developer Mode Force Reset) tanpa
+  /// memeriksa shift aktif, antrean outbox, atau memanggil API server.
+  Future<void> forceResetAllLocalData({
+    Future<Directory> Function()? getDocumentsDir,
+  }) async {
+    try {
+      await _database.clearAllData();
+    } catch (_) {}
+
+    try {
+      await _secureStorage.clearAll();
+    } catch (_) {}
+
+    if (_prefs != null) {
+      await _prefs.clear();
+    }
+
+    try {
+      final docsDir = await (getDocumentsDir ?? getApplicationDocumentsDirectory)();
+      final logoFile = File(p.join(docsDir.path, 'outlet_logo.png'));
+      if (await logoFile.exists()) {
+        await logoFile.delete();
+      }
+    } catch (_) {}
   }
 
   /// Unpair device from server with local authorized validation (without sending PIN)

@@ -131,5 +131,44 @@ void main() {
       expect(container.read(allowNegativeStockProvider), true);
       expect(container.read(allowSellNegativeStockProvider), true);
     });
+
+    test('clears stale customHeaderTitle, socialMediaInfo, and wifiInfo when server sets them to null or empty', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final service = OutletSettingsService(prefs);
+
+      await service.syncSettingsPayload(data: {
+        'settings': {
+          'receipt': {
+            'custom_header_title': 'Header Custom Lama',
+            'social_media_info': '@tokolama',
+            'wifi_info': 'WiFiLama',
+          },
+        },
+        'outlet': {'id': 'outlet-1', 'name': 'Outlet Resmi'},
+      });
+
+      expect(
+        service.getOutletSettings()?['customHeaderTitle'],
+        equals('Header Custom Lama'),
+      );
+
+      // Admin mengosongkan custom_header_title, social_media_info, dan wifi_info di portal web
+      await service.syncSettingsPayload(data: {
+        'settings': {
+          'receipt': {
+            'custom_header_title': null,
+            'social_media_info': '',
+            'wifi_info': null,
+          },
+        },
+        'outlet': {'id': 'outlet-1', 'name': 'Outlet Resmi'},
+      });
+
+      final updated = service.getOutletSettings();
+      expect(updated?['customHeaderTitle'], isNull);
+      expect(updated?['socialMediaInfo'], isNull);
+      expect(updated?['wifiInfo'], isNull);
+    });
   });
 }

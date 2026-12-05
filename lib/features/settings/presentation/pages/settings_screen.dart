@@ -20,6 +20,7 @@ import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart'
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/widgets/device_unpair_dialog.dart';
+import 'package:sollu_pos_client/features/settings/presentation/widgets/force_clear_local_data_dialog.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -909,6 +910,70 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: items
                     .map((item) => _buildStoragePathRow(context, item))
                     .toList(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            const Text(
+              'Pemeliharaan Data Lokal',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.danger,
+              ),
+            ),
+            const SizedBox(height: 8),
+            InkWell(
+              key: const Key('developer_force_clear_data_tile'),
+              onTap: () => ForceClearLocalDataDialog.show(context),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: SolluColors.danger.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: SolluColors.danger.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    _buildLeadingIcon(
+                      icon: Icons.delete_forever_rounded,
+                      color: SolluColors.danger,
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Hapus Data Lokal (Force Reset)',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: SolluColors.danger,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Hapus paksa seluruh database lokal, antrean sinkronisasi, pengaturan, dan sesi pairing tanpa menghubungi server',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: SolluColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: SolluColors.danger,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

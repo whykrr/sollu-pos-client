@@ -29,6 +29,7 @@ Before designing or modifying code, ensure compliance with the standing rules:
 - `domain-offline-sync`: Queueing, retry mechanisms, resolving conflicts.
 - `domain-pos-printing`: Thermal printing over Bluetooth/USB.
 - `api-contract-standards`: Shared guide for syncing backend and frontend data.
+- `domain-windows-release`: Windows ZIP self-update, failed update Discord error reporting, `APP_PUBLISHER` `.env` & `AppData` migration, and Developer Mode storage paths.
 
 ## 4. Essential Commands & Verification
 - **Code Generation:** `flutter pub run build_runner build --delete-conflicting-outputs`

@@ -81,322 +81,417 @@ class FastRetailCockpit extends ConsumerWidget {
           left: BorderSide(color: SolluColors.neutral, width: 1.5),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. Session & Cashier Header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: const BoxDecoration(
-              color: Color(0xFFF8FAFC),
-              border: Border(
-                bottom: BorderSide(color: SolluColors.neutral, width: 1.0),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final double maxHeight = constraints.maxHeight;
+          final bool isCompact = maxHeight < 760;
+          final bool isVeryCompact = maxHeight < 640;
+          final double hPad = isCompact ? 16 : 20;
+          final double vGap = isVeryCompact ? 8 : (isCompact ? 10 : 16);
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 1. Session & Cashier Header
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: hPad,
+                  vertical: isVeryCompact ? 8 : (isCompact ? 10 : 14),
+                ),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(
+                    bottom: BorderSide(color: SolluColors.neutral, width: 1.0),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      activeShift != null
-                          ? 'Shift #${activeShift.shiftNumber} • $cashierName'
-                          : cashierName,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: SolluColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Pukul $timeNow WIB',
-                      style: const TextStyle(fontSize: 11, color: SolluColors.textMuted),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: SolluColors.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: SolluColors.primary.withValues(alpha: 0.2)),
-                  ),
-                  child: const Text(
-                    'KASIR AKTIF',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: SolluColors.primary,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Scrollable Middle Cockpit Section
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 2. HERO CARD: Last Scanned Item (Instant Visual Confirmation)
-                  _buildLastScannedHeroCard(lastScannedItem),
-
-                  const SizedBox(height: 16),
-
-                  // 3. Customer / CRM Card (Silent Gating: 0px when disabled)
-                  if (featureGating.canUseCrm()) ...[
-                    _buildCustomerCrmCard(context, true),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // 4. Financial Breakdown
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: SolluColors.neutral, width: 1.0),
-                    ),
-                    child: Column(
-                      children: [
-                        _buildSummaryLine(
-                          'Total Item (Kuantitas)',
-                          '${cart.length} Item ($totalPcs Pcs)',
-                          isMuted: true,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildSummaryLine(
-                          'Subtotal',
-                          CurrencyFormatter.format(subtotal.toInt()),
-                        ),
-                        if (discountAmount > 0) ...[
-                          const SizedBox(height: 8),
-                          _buildSummaryLine(
-                            appliedDiscount?.name ?? 'Diskon Nota',
-                            '- ${CurrencyFormatter.format(discountAmount.toInt())}',
-                            valueColor: SolluColors.danger,
-                          ),
-                        ],
-                        if (tax > 0) ...[
-                          const SizedBox(height: 8),
-                          _buildSummaryLine(
-                            taxIncluded ? 'PPN (${taxRate.toInt()}%) Termasuk' : 'PPN (${taxRate.toInt()}%)',
-                            CurrencyFormatter.format(tax.toInt()),
-                            isMuted: taxIncluded,
-                          ),
-                        ],
-                        if (serviceCharge > 0) ...[
-                          const SizedBox(height: 8),
-                          _buildSummaryLine(
-                            'Service Charge (${serviceChargeRate.toInt()}%)',
-                            CurrencyFormatter.format(serviceCharge.toInt()),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // 5. GIANT RUNNING GRAND TOTAL (36-40sp bold)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: SolluColors.primary.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: SolluColors.primary.withValues(alpha: 0.25),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'TOTAL TAGIHAN',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                            color: SolluColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            CurrencyFormatter.format(grandTotal.toInt()),
-                            style: const TextStyle(
-                              fontSize: 38,
-                              fontWeight: FontWeight.w900,
-                              color: SolluColors.primary,
-                              letterSpacing: -0.5,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // 6. Operational Action Deck
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(
-                top: BorderSide(color: SolluColors.neutral, width: 1.0),
-              ),
-            ),
-            child: Column(
-              children: [
-                // Secondary Action Buttons Grid
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildSecondaryButton(
-                        label: '[Hold] Tahan',
-                        icon: Icons.pause_circle_outline,
-                        onTap: onHold,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildSecondaryButton(
-                        label: heldCount > 0 ? '[Recall] ($heldCount)' : '[Recall] Tagihan',
-                        icon: Icons.receipt_long_outlined,
-                        badgeCount: heldCount,
-                        onTap: onRecall,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildSecondaryButton(
-                        label: appliedDiscount != null ? 'Promo Aktif' : '[Diskon] Nota',
-                        icon: Icons.discount_outlined,
-                        isActive: appliedDiscount != null,
-                        onTap: onDiscount,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildSecondaryButton(
-                        label: '[Del] Hapus Baris',
-                        icon: Icons.delete_outline,
-                        textColor: SolluColors.danger,
-                        onTap: onDeleteRow,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildSecondaryButton(
-                        label: '[Esc] Batal',
-                        icon: Icons.cancel_outlined,
-                        onTap: onCancelCart,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildSecondaryButton(
-                        label: '[?] Panduan',
-                        icon: Icons.help_outline,
-                        onTap: onOpenGuide ?? () => FastRetailKeyboardGuideDialog.show(context),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // GIANT PRIMARY CTA: [Enter] BAYAR (Rp ...) (56dp height)
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: cart.isEmpty ? null : onPay,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: SolluColors.primary,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: SolluColors.neutral,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          margin: const EdgeInsets.only(right: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'Enter',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        Flexible(
-                          child: Text(
-                            'BAYAR (${CurrencyFormatter.format(grandTotal.toInt())})',
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            activeShift != null
+                                ? 'Shift #${activeShift.shiftNumber} • $cashierName'
+                                : cashierName,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: SolluColors.textDark,
                             ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Pukul $timeNow WIB',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: SolluColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: SolluColors.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: SolluColors.primary.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: const Text(
+                        'KASIR AKTIF',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.primary,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // 2. Flexible Middle Detail Section (scrolls only on extremely short screens)
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: hPad,
+                    vertical: isVeryCompact ? 10 : (isCompact ? 12 : 16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildLastScannedHeroCard(
+                        lastScannedItem,
+                        compact: isCompact,
+                        veryCompact: isVeryCompact,
+                      ),
+                      SizedBox(height: vGap),
+                      if (featureGating.canUseCrm()) ...[
+                        _buildCustomerCrmCard(
+                          context,
+                          true,
+                          compact: isCompact,
+                        ),
+                        SizedBox(height: vGap),
+                      ],
+                      // Financial Breakdown
+                      Container(
+                        padding: EdgeInsets.all(isCompact ? 10 : 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: SolluColors.neutral,
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            _buildSummaryLine(
+                              'Total Item (Kuantitas)',
+                              '${cart.length} Item ($totalPcs Pcs)',
+                              isMuted: true,
+                              compact: isCompact,
+                            ),
+                            SizedBox(height: isCompact ? 5 : 8),
+                            _buildSummaryLine(
+                              'Subtotal',
+                              CurrencyFormatter.format(subtotal.toInt()),
+                              compact: isCompact,
+                            ),
+                            if (discountAmount > 0) ...[
+                              SizedBox(height: isCompact ? 5 : 8),
+                              _buildSummaryLine(
+                                appliedDiscount?.name ?? 'Diskon Nota',
+                                '- ${CurrencyFormatter.format(discountAmount.toInt())}',
+                                valueColor: SolluColors.danger,
+                                compact: isCompact,
+                              ),
+                            ],
+                            if (tax > 0) ...[
+                              SizedBox(height: isCompact ? 5 : 8),
+                              _buildSummaryLine(
+                                taxIncluded
+                                    ? 'PPN (${taxRate.toInt()}%) Termasuk'
+                                    : 'PPN (${taxRate.toInt()}%)',
+                                CurrencyFormatter.format(tax.toInt()),
+                                isMuted: taxIncluded,
+                                compact: isCompact,
+                              ),
+                            ],
+                            if (serviceCharge > 0) ...[
+                              SizedBox(height: isCompact ? 5 : 8),
+                              _buildSummaryLine(
+                                'Service Charge (${serviceChargeRate.toInt()}%)',
+                                CurrencyFormatter.format(serviceCharge.toInt()),
+                                compact: isCompact,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // 3. Pinned GRAND TOTAL (selalu terlihat, tidak pernah tertutup scroll)
+              Container(
+                key: const Key('fast_retail_grand_total_card'),
+                padding: EdgeInsets.fromLTRB(
+                  hPad,
+                  isVeryCompact ? 8 : (isCompact ? 10 : 12),
+                  hPad,
+                  isVeryCompact ? 8 : (isCompact ? 10 : 12),
+                ),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(
+                    top: BorderSide(color: SolluColors.neutral, width: 1.0),
+                  ),
+                ),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isCompact ? 12 : 16,
+                    vertical: isVeryCompact ? 8 : (isCompact ? 10 : 14),
+                  ),
+                  decoration: BoxDecoration(
+                    color: SolluColors.primary.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: SolluColors.primary.withValues(alpha: 0.25),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'TOTAL TAGIHAN',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                          color: SolluColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          CurrencyFormatter.format(grandTotal.toInt()),
+                          style: TextStyle(
+                            fontSize: isVeryCompact
+                                ? 28
+                                : (isCompact ? 32 : 38),
+                            fontWeight: FontWeight.w900,
+                            color: SolluColors.primary,
+                            letterSpacing: -0.5,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // 4. Operational Action Deck (Pinned Bottom)
+              Container(
+                padding: EdgeInsets.fromLTRB(
+                  isCompact ? 14 : 16,
+                  isVeryCompact ? 8 : (isCompact ? 10 : 12),
+                  isCompact ? 14 : 16,
+                  isVeryCompact ? 10 : (isCompact ? 12 : 16),
+                ),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(
+                    top: BorderSide(color: SolluColors.neutral, width: 1.0),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildSecondaryButton(
+                            label: '[Hold] Tahan',
+                            icon: Icons.pause_circle_outline,
+                            onTap: onHold,
+                            height: isVeryCompact ? 38 : 44,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildSecondaryButton(
+                            label: heldCount > 0
+                                ? '[Recall] ($heldCount)'
+                                : '[Recall] Tagihan',
+                            icon: Icons.receipt_long_outlined,
+                            badgeCount: heldCount,
+                            onTap: onRecall,
+                            height: isVeryCompact ? 38 : 44,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildSecondaryButton(
+                            label: appliedDiscount != null
+                                ? 'Promo Aktif'
+                                : '[Diskon] Nota',
+                            icon: Icons.discount_outlined,
+                            isActive: appliedDiscount != null,
+                            onTap: onDiscount,
+                            height: isVeryCompact ? 38 : 44,
                           ),
                         ),
                       ],
                     ),
-                  ),
+                    SizedBox(height: isVeryCompact ? 6 : 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildSecondaryButton(
+                            label: '[Del] Hapus Baris',
+                            icon: Icons.delete_outline,
+                            textColor: SolluColors.danger,
+                            onTap: onDeleteRow,
+                            height: isVeryCompact ? 38 : 44,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildSecondaryButton(
+                            label: '[Esc] Batal',
+                            icon: Icons.cancel_outlined,
+                            onTap: onCancelCart,
+                            height: isVeryCompact ? 38 : 44,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildSecondaryButton(
+                            label: '[?] Panduan',
+                            icon: Icons.help_outline,
+                            onTap: onOpenGuide ??
+                                () => FastRetailKeyboardGuideDialog.show(context),
+                            height: isVeryCompact ? 38 : 44,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: isVeryCompact ? 8 : 12),
+                    // GIANT PRIMARY CTA: [Enter] BAYAR (Rp ...)
+                    SizedBox(
+                      key: const Key('fast_retail_pay_button'),
+                      width: double.infinity,
+                      height: isVeryCompact ? 48 : 56,
+                      child: ElevatedButton(
+                        onPressed: cart.isEmpty ? null : onPay,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: SolluColors.primary,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: SolluColors.neutral,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              margin: const EdgeInsets.only(right: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Text(
+                                'Enter',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                'BAYAR (${CurrencyFormatter.format(grandTotal.toInt())})',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: isVeryCompact ? 14 : 16,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildLastScannedHeroCard(dynamic item) {
+  Widget _buildLastScannedHeroCard(
+    dynamic item, {
+    bool compact = false,
+    bool veryCompact = false,
+  }) {
     if (item == null) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 16,
+          vertical: veryCompact ? 10 : (compact ? 12 : 18),
+        ),
         decoration: BoxDecoration(
           color: const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: SolluColors.neutral, width: 1.0),
         ),
-        child: const Column(
+        child: Column(
           children: [
-            Icon(Icons.barcode_reader, size: 28, color: SolluColors.textMuted),
-            SizedBox(height: 8),
-            Text(
-              'Item Terakhir Terpindai',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: SolluColors.textMuted),
+            Icon(
+              Icons.barcode_reader,
+              size: veryCompact ? 22 : 28,
+              color: SolluColors.textMuted,
             ),
-            SizedBox(height: 2),
-            Text(
+            SizedBox(height: veryCompact ? 4 : 8),
+            const Text(
+              'Item Terakhir Terpindai',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 2),
+            const Text(
               'Pindai barcode hardware atau ketik nama/SKU di atas',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
@@ -409,7 +504,7 @@ class FastRetailCockpit extends ConsumerWidget {
     final double lineTotal = (item.price * item.qty).toDouble();
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(veryCompact ? 10 : (compact ? 12 : 14)),
       decoration: BoxDecoration(
         color: SolluColors.success.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
@@ -443,25 +538,29 @@ class FastRetailCockpit extends ConsumerWidget {
                   ],
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               if (item.barcode != null || item.sku != null)
-                Text(
-                  item.barcode ?? item.sku,
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                    color: SolluColors.textMuted,
+                Expanded(
+                  child: Text(
+                    item.barcode ?? item.sku,
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: SolluColors.textMuted,
+                    ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: veryCompact ? 4 : 8),
           Text(
             item.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 16,
+            style: TextStyle(
+              fontSize: compact ? 14 : 16,
               fontWeight: FontWeight.bold,
               color: SolluColors.textDark,
             ),
@@ -473,7 +572,7 @@ class FastRetailCockpit extends ConsumerWidget {
               style: const TextStyle(fontSize: 12, color: SolluColors.textMuted),
             ),
           ],
-          const SizedBox(height: 8),
+          SizedBox(height: veryCompact ? 4 : 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -487,8 +586,8 @@ class FastRetailCockpit extends ConsumerWidget {
               const SizedBox(width: 8),
               Text(
                 CurrencyFormatter.format(lineTotal.toInt()),
-                style: const TextStyle(
-                  fontSize: 16,
+                style: TextStyle(
+                  fontSize: compact ? 15 : 16,
                   fontWeight: FontWeight.bold,
                   color: SolluColors.success,
                 ),
@@ -500,14 +599,21 @@ class FastRetailCockpit extends ConsumerWidget {
     );
   }
 
-  Widget _buildCustomerCrmCard(BuildContext context, bool isCrmActive) {
+  Widget _buildCustomerCrmCard(
+    BuildContext context,
+    bool isCrmActive, {
+    bool compact = false,
+  }) {
     if (!isCrmActive) return const SizedBox.shrink();
 
     return InkWell(
       onTap: onChangeCustomer,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 14,
+          vertical: compact ? 8 : 10,
+        ),
         decoration: BoxDecoration(
           color: const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(10),
@@ -562,7 +668,13 @@ class FastRetailCockpit extends ConsumerWidget {
     );
   }
 
-  Widget _buildSummaryLine(String label, String value, {bool isMuted = false, Color? valueColor}) {
+  Widget _buildSummaryLine(
+    String label,
+    String value, {
+    bool isMuted = false,
+    Color? valueColor,
+    bool compact = false,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -571,7 +683,7 @@ class FastRetailCockpit extends ConsumerWidget {
             label,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: compact ? 12 : 13,
               color: isMuted ? SolluColors.textMuted : SolluColors.textDark,
             ),
           ),
@@ -580,7 +692,7 @@ class FastRetailCockpit extends ConsumerWidget {
         Text(
           value,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: compact ? 12 : 13,
             fontWeight: FontWeight.w600,
             color: valueColor ?? (isMuted ? SolluColors.textMuted : SolluColors.textDark),
           ),
@@ -596,12 +708,13 @@ class FastRetailCockpit extends ConsumerWidget {
     int? badgeCount,
     bool isActive = false,
     Color? textColor,
+    double height = 44,
   }) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        height: 44,
+        height: height,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           color: isActive ? SolluColors.primary.withValues(alpha: 0.1) : const Color(0xFFF8FAFC),

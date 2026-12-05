@@ -1,17 +1,23 @@
+import 'dart:io';
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/models/printer_model.dart';
+import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
+import 'package:sollu_pos_client/core/services/device_info_service.dart';
 import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 import 'package:sollu_pos_client/core/services/storage_paths_service.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
+import 'package:sollu_pos_client/features/auth/data/auth_repository.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart'
-    show secureStorageProvider;
+    show AuthNotifier, AuthState, authNotifierProvider, secureStorageProvider;
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/pages/settings_screen.dart';
 
@@ -43,6 +49,35 @@ class _FixedSyncStatusNotifier extends SyncStatusNotifier {
   @override
   SyncStatusState build() => _initial;
 }
+
+class _SpyAuthNotifier extends AuthNotifier {
+  bool forceResetCalled = false;
+
+  @override
+  AuthState build() => AuthState.authenticated;
+
+  @override
+  Future<void> forceResetAllLocalData() async {
+    forceResetCalled = true;
+    state = AuthState.unauthenticated;
+  }
+}
+
+class _RecordingSecureStorageService extends Fake implements SecureStorageService {
+  bool cleared = false;
+
+  @override
+  Future<void> clearAll() async {
+    cleared = true;
+  }
+}
+
+class _FakeDioClient implements DioClient {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeDeviceInfoService extends Fake implements DeviceInfoService {}
 
 void main() {
   setUp(() {
@@ -280,4 +315,125 @@ void main() {
       expect(find.text('Mode Developer'), findsNothing);
     },
   );
+
+  testWidgets(
+    'Force Clear Local Data only appears in Developer Mode and requires confirmation checkbox before executing',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final spyAuth = _SpyAuthNotifier();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            secureStorageProvider.overrideWithValue(_FakeSecureStorageService()),
+            authNotifierProvider.overrideWith(() => spyAuth),
+            storagePathsProvider.overrideWith((ref) async => const []),
+            activeEmployeeProvider.overrideWith(
+              () => _FixedActiveEmployeeNotifier({
+                'id': 'u-1',
+                'name': 'Budi',
+                'role': 'Supervisor',
+                'permissions': ['setting.device'],
+              }),
+            ),
+          ],
+          child: const MaterialApp(
+            home: SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Hidden when Developer Mode is off
+      expect(find.byKey(const Key('developer_force_clear_data_tile')), findsNothing);
+
+      // Unlock Developer Mode via 7x tap
+      final versionTile = find.byKey(const Key('settings_app_version_tile'));
+      await tester.ensureVisible(versionTile);
+      for (var i = 0; i < 7; i++) {
+        await tester.tap(versionTile);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+
+      final forceTile = find.byKey(const Key('developer_force_clear_data_tile'));
+      expect(forceTile, findsOneWidget);
+
+      await tester.ensureVisible(forceTile);
+      await tester.tap(forceTile);
+      await tester.pumpAndSettle();
+
+      // Dialog is open and button is disabled before checkbox
+      final confirmBtnFinder = find.byKey(const Key('force_clear_confirm_button'));
+      expect(find.text('Hapus Data Lokal (Force Reset)'), findsNWidgets(2));
+      expect(tester.widget<ElevatedButton>(confirmBtnFinder).onPressed, isNull);
+
+      await tester.tap(find.byKey(const Key('force_clear_confirm_checkbox')));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<ElevatedButton>(confirmBtnFinder).onPressed, isNotNull);
+
+      await tester.tap(confirmBtnFinder);
+      await tester.pumpAndSettle();
+
+      expect(spyAuth.forceResetCalled, isTrue);
+    },
+  );
+
+  test('AuthRepository.forceResetAllLocalData wipes SQLite, prefs, secure storage, and local logo file', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db.into(db.shifts).insert(
+      ShiftsCompanion.insert(
+        id: 'shift-force-1',
+        outletId: 'outlet-1',
+        userId: 'user-1',
+        shiftNumber: 1,
+        openingCash: 100000,
+        status: 'open',
+      ),
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'outlet_profile': '{"id":"outlet-1","name":"Toko Test"}',
+      'is_developer_mode': true,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final secureStorage = _RecordingSecureStorageService();
+
+    final tempDir = await Directory.systemTemp.createTemp('sollu_force_clear_test');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+    final logoFile = File('${tempDir.path}/outlet_logo.png');
+    await logoFile.writeAsBytes([1, 2, 3, 4]);
+
+    final repo = AuthRepository(
+      _FakeDioClient(),
+      _FakeDeviceInfoService(),
+      secureStorage,
+      db,
+      prefs,
+    );
+
+    await repo.forceResetAllLocalData(getDocumentsDir: () async => tempDir);
+
+    final remainingShifts = await db.select(db.shifts).get();
+    expect(remainingShifts, isEmpty);
+    expect(secureStorage.cleared, isTrue);
+    expect(prefs.getString('outlet_profile'), isNull);
+    expect(prefs.getBool('is_developer_mode'), isNull);
+    expect(await logoFile.exists(), isFalse);
+  });
 }

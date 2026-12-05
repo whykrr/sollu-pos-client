@@ -3,17 +3,259 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/models/printer_model.dart';
+import 'package:sollu_pos_client/core/models/receipt_print_context.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/services/printer_service.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+import 'package:sollu_pos_client/features/shift/data/shift_repository.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
-import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 
 final printerServiceProvider = Provider<PrinterService>((ref) {
   return PrinterService();
 });
 
+final posPrintServiceProvider = Provider<PosPrintService>((ref) {
+  return PosPrintService(ref);
+});
+
+/// Facade terpusat (Layer 4) untuk seluruh operasi cetak kasir & laci uang.
+/// Mengonsolidasikan resolusi profil outlet, pengaturan struk, cache logo,
+/// nama kasir, dan eksekusi cetak ke [PrinterService].
+class PosPrintService {
+  final Ref _ref;
+
+  PosPrintService(this._ref);
+
+  Future<
+      ({
+        PrinterConfig effectiveConfig,
+        Map<String, dynamic>? outletSetting,
+        Map<String, dynamic>? outletProfile,
+        Uint8List? logoBytes,
+      })> _resolvePayload(
+    PrinterConfig baseConfig, {
+    String? outletName,
+    String? outletAddress,
+    String? outletPhone,
+  }) async {
+    final outletSetting = _ref.read(outletSettingsProvider);
+    final outletProfile = _ref.read(outletProfileProvider);
+
+    Uint8List? logoBytes;
+    if (ReceiptPrintContext.shouldShowLogo(outletSetting, outletProfile)) {
+      final logoPath = outletSetting?['localLogoPath'] ??
+          outletSetting?['local_logo_path'] ??
+          outletProfile?['local_logo_path'] ??
+          outletProfile?['localLogoPath'];
+
+      if (logoPath != null && logoPath.toString().isNotEmpty) {
+        try {
+          final file = File(logoPath.toString());
+          if (await file.exists()) {
+            logoBytes = await file.readAsBytes();
+          }
+        } catch (e) {
+          debugPrint('Error reading local logo file: $e');
+        }
+      }
+    }
+
+    final ctx = ReceiptPrintContext.resolve(
+      config: baseConfig,
+      outletSetting: outletSetting,
+      outletProfile: outletProfile,
+      logoBytes: logoBytes,
+      outletName: outletName,
+      outletAddress: outletAddress,
+      outletPhone: outletPhone,
+    );
+
+    return (
+      effectiveConfig: ctx.toEffectiveConfig(baseConfig),
+      outletSetting: outletSetting,
+      outletProfile: outletProfile,
+      logoBytes: logoBytes,
+    );
+  }
+
+  /// Cetak struk transaksi (checkout maupun cetak ulang).
+  Future<({bool success, String message})> printTransactionReceipt({
+    required String transactionId,
+    String? cashierName,
+    String? outletName,
+    String? outletAddress,
+    String? outletPhone,
+  }) async {
+    final printerConfig = _ref.read(selectedPrinterProvider);
+    if (printerConfig == null) {
+      return (
+        success: false,
+        message: 'Printer belum diatur! Silakan pilih printer di Pengaturan.',
+      );
+    }
+
+    final repository = _ref.read(transactionRepositoryProvider);
+    final detail = await repository.getTransactionDetails(transactionId);
+    if (detail == null) {
+      return (success: false, message: 'Data transaksi tidak ditemukan!');
+    }
+
+    final db = _ref.read(databaseProvider);
+    String? resolvedCashierName = cashierName;
+    if (resolvedCashierName == null && detail.transaction.shiftId != null) {
+      final shift =
+          await (db.select(db.shifts)
+                ..where((s) => s.id.equals(detail.transaction.shiftId!)))
+              .getSingleOrNull();
+      if (shift != null) {
+        resolvedCashierName = await _ref.read(
+          cashierNameProvider(shift.userId).future,
+        );
+      }
+    }
+    resolvedCashierName ??=
+        _ref.read(activeEmployeeProvider)?['name']?.toString();
+
+    final payload = await _resolvePayload(
+      printerConfig,
+      outletName: outletName,
+      outletAddress: outletAddress,
+      outletPhone: outletPhone,
+    );
+
+    return _ref.read(printerServiceProvider).printTransactionReceipt(
+          detail: detail,
+          config: payload.effectiveConfig,
+          outletSetting: payload.outletSetting,
+          outletProfile: payload.outletProfile,
+          logoBytes: payload.logoBytes,
+          cashierName: resolvedCashierName,
+          outletName: outletName,
+          outletAddress: outletAddress,
+          outletPhone: outletPhone,
+        );
+  }
+
+  /// Cetak Laporan Tutup Shift secara terpusat (konsisten dengan profil outlet).
+  Future<({bool success, String message})> printShiftReport({
+    required ShiftSummary summary,
+    String? cashierUserId,
+    String? cashierName,
+    double? closingCash,
+    double? retainedCash,
+    double? depositedCash,
+    String? closingNote,
+    bool hideExpected = false,
+  }) async {
+    final printerConfig = _ref.read(selectedPrinterProvider);
+    if (printerConfig == null) {
+      return (
+        success: false,
+        message: 'Printer belum diatur di Pengaturan!',
+      );
+    }
+
+    String? resolvedCashierName = cashierName;
+    if (resolvedCashierName == null && cashierUserId != null) {
+      resolvedCashierName = await _ref.read(
+        cashierNameProvider(cashierUserId).future,
+      );
+    }
+    resolvedCashierName ??=
+        _ref.read(activeEmployeeProvider)?['name']?.toString();
+
+    final payload = await _resolvePayload(printerConfig);
+
+    return _ref.read(printerServiceProvider).printShiftReport(
+          summary: summary,
+          config: payload.effectiveConfig,
+          outletSetting: payload.outletSetting,
+          outletProfile: payload.outletProfile,
+          logoBytes: payload.logoBytes,
+          cashierName: resolvedCashierName,
+          closingCash: closingCash,
+          retainedCash: retainedCash,
+          depositedCash: depositedCash,
+          closingNote: closingNote,
+          hideExpected: hideExpected,
+        );
+  }
+
+  /// Cetak slip bukti kas masuk / keluar secara terpusat.
+  Future<({bool success, String message})> printCashMovementSlip({
+    required String shiftId,
+    required String type,
+    required double amount,
+    String? note,
+    String? cashierName,
+    String? supervisorName,
+  }) async {
+    final printerConfig = _ref.read(selectedPrinterProvider);
+    if (printerConfig == null) {
+      return (
+        success: false,
+        message: 'Printer belum diatur! Hubungkan printer di Pengaturan.',
+      );
+    }
+
+    final resolvedCashierName = cashierName ??
+        _ref.read(activeEmployeeProvider)?['name']?.toString() ??
+        'Kasir';
+
+    final payload = await _resolvePayload(printerConfig);
+
+    return _ref.read(printerServiceProvider).printCashMovementSlip(
+          shiftId: shiftId,
+          type: type,
+          amount: amount,
+          note: note,
+          cashierName: resolvedCashierName,
+          supervisorName: supervisorName,
+          config: payload.effectiveConfig,
+          outletSetting: payload.outletSetting,
+          outletProfile: payload.outletProfile,
+          logoBytes: payload.logoBytes,
+        );
+  }
+
+  /// Uji cetak struk dari Pengaturan Printer secara terpusat.
+  Future<({bool success, String message})> printTestReceipt({
+    required PrinterConfig config,
+  }) async {
+    final payload = await _resolvePayload(config);
+
+    return _ref.read(printerServiceProvider).printTest(
+          payload.effectiveConfig,
+          outletProfile: payload.outletProfile,
+          outletSetting: payload.outletSetting,
+          logoBytes: payload.logoBytes,
+        );
+  }
+
+  /// Pemicu pembukaan laci kasir (Drawer Kick) secara manual.
+  Future<({bool success, String message})> openCashDrawer() async {
+    final printerConfig = _ref.read(selectedPrinterProvider);
+    if (printerConfig == null) {
+      return (
+        success: false,
+        message: 'Printer belum diatur! Hubungkan printer di Pengaturan.',
+      );
+    }
+
+    if (!printerConfig.openCashDrawer) {
+      return (
+        success: false,
+        message: 'Pengaturan buka laci otomatis sedang nonaktif.',
+      );
+    }
+
+    return _ref.read(printerServiceProvider).openCashDrawer(printerConfig);
+  }
+}
+
+/// Helper aksi cetak struk transaksi (mendelegasikan ke [posPrintServiceProvider]).
 Future<({bool success, String message})> printTransactionReceiptAction({
   required WidgetRef ref,
   required String transactionId,
@@ -21,126 +263,48 @@ Future<({bool success, String message})> printTransactionReceiptAction({
   String? outletName,
   String? outletAddress,
   String? outletPhone,
-}) async {
-  final printerConfig = ref.read(selectedPrinterProvider);
-  if (printerConfig == null) {
-    return (
-      success: false,
-      message: 'Printer belum diatur! Silakan pilih printer di Pengaturan.',
-    );
-  }
-
-  final repository = ref.read(transactionRepositoryProvider);
-  final detail = await repository.getTransactionDetails(transactionId);
-  if (detail == null) {
-    return (success: false, message: 'Data transaksi tidak ditemukan!');
-  }
-
-  final db = ref.read(databaseProvider);
-
-  String? resolvedCashierName = cashierName;
-  if (resolvedCashierName == null && detail.transaction.shiftId != null) {
-    final shift =
-        await (db.select(db.shifts)
-              ..where((s) => s.id.equals(detail.transaction.shiftId!)))
-            .getSingleOrNull();
-    if (shift != null) {
-      resolvedCashierName = await ref.read(
-        cashierNameProvider(shift.userId).future,
+}) {
+  return ref.read(posPrintServiceProvider).printTransactionReceipt(
+        transactionId: transactionId,
+        cashierName: cashierName,
+        outletName: outletName,
+        outletAddress: outletAddress,
+        outletPhone: outletPhone,
       );
-    }
-  }
-  // Fallback ke nama kasir yang sedang aktif jika transaksi tanpa shift
-  resolvedCashierName ??= ref.read(activeEmployeeProvider)?['name']?.toString();
-
-  // Dynamically enrich printer config from synced outlet receipt settings if available (store header, notes)
-  final outletSetting = ref.read(outletSettingsProvider);
-  final outletProfile = ref.read(outletProfileProvider);
-
-  String? profileOutletName = outletProfile?['name']?.toString();
-  String? profileOutletAddress = outletProfile?['address']?.toString();
-  String? profileOutletPhone = outletProfile?['phone']?.toString();
-
-  PrinterConfig effectiveConfig = printerConfig;
-  if (outletSetting != null) {
-    effectiveConfig = printerConfig.copyWith(
-      storeName:
-          (outletSetting['customHeaderTitle'] != null &&
-              outletSetting['customHeaderTitle'].toString().isNotEmpty)
-          ? outletSetting['customHeaderTitle'].toString()
-          : (outletName ?? profileOutletName ?? printerConfig.storeName),
-      headerNote:
-          outletSetting['headerNotes']?.toString() ?? printerConfig.headerNote,
-      footerNote:
-          outletSetting['footerNotes']?.toString() ?? printerConfig.footerNote,
-    );
-  }
-
-  // Load cached logo bytes if showLogo is enabled from Portal App settings
-  Uint8List? logoBytes;
-  final rawShowLogo =
-      outletSetting?['show_logo'] ?? outletSetting?['showLogo'];
-  final bool showLogo = rawShowLogo == true ||
-      rawShowLogo == 1 ||
-      rawShowLogo == '1' ||
-      (rawShowLogo == null && (outletSetting?['logoUrl'] != null || outletProfile?['logo_url'] != null));
-
-  if (showLogo) {
-    final logoPath = outletSetting?['localLogoPath'] ??
-        outletSetting?['local_logo_path'] ??
-        outletProfile?['local_logo_path'] ??
-        outletProfile?['localLogoPath'];
-
-    if (logoPath != null && logoPath.toString().isNotEmpty) {
-      try {
-        final file = File(logoPath.toString());
-        if (await file.exists()) {
-          logoBytes = await file.readAsBytes();
-        }
-      } catch (e) {
-        debugPrint('Error reading local logo file: $e');
-      }
-    }
-  }
-
-  final service = ref.read(printerServiceProvider);
-  return await service.printTransactionReceipt(
-    detail: detail,
-    config: effectiveConfig,
-    outletSetting: outletSetting,
-    logoBytes: logoBytes,
-    cashierName: resolvedCashierName,
-    outletName: outletName ?? profileOutletName,
-    outletAddress: outletAddress ?? profileOutletAddress,
-    outletPhone: outletPhone ?? profileOutletPhone,
-    outletEmail: outletProfile?['email']?.toString(),
-  );
 }
 
-/// Helper aksi untuk memicu pembukaan laci kasir (Drawer Kick) secara manual
+/// Helper aksi cetak laporan tutup shift (mendelegasikan ke [posPrintServiceProvider]).
+Future<({bool success, String message})> printShiftReportAction({
+  required WidgetRef ref,
+  required ShiftSummary summary,
+  String? cashierUserId,
+  String? cashierName,
+  double? closingCash,
+  double? retainedCash,
+  double? depositedCash,
+  String? closingNote,
+  bool hideExpected = false,
+}) {
+  return ref.read(posPrintServiceProvider).printShiftReport(
+        summary: summary,
+        cashierUserId: cashierUserId,
+        cashierName: cashierName,
+        closingCash: closingCash,
+        retainedCash: retainedCash,
+        depositedCash: depositedCash,
+        closingNote: closingNote,
+        hideExpected: hideExpected,
+      );
+}
+
+/// Helper aksi untuk memicu pembukaan laci kasir (Drawer Kick) secara manual.
 Future<({bool success, String message})> openCashDrawerAction({
   required WidgetRef ref,
-}) async {
-  final printerConfig = ref.read(selectedPrinterProvider);
-  if (printerConfig == null) {
-    return (
-      success: false,
-      message: 'Printer belum diatur! Hubungkan printer di Pengaturan.',
-    );
-  }
-
-  if (!printerConfig.openCashDrawer) {
-    return (
-      success: false,
-      message: 'Pengaturan buka laci otomatis sedang nonaktif.',
-    );
-  }
-
-  final service = ref.read(printerServiceProvider);
-  return await service.openCashDrawer(printerConfig);
+}) {
+  return ref.read(posPrintServiceProvider).openCashDrawer();
 }
 
-/// Helper aksi untuk mencetak slip bukti kas masuk / keluar termal
+/// Helper aksi untuk mencetak slip bukti kas masuk / keluar termal.
 Future<({bool success, String message})> printCashMovementSlipAction({
   required WidgetRef ref,
   required String shiftId,
@@ -149,36 +313,15 @@ Future<({bool success, String message})> printCashMovementSlipAction({
   String? note,
   String? cashierName,
   String? supervisorName,
-}) async {
-  final printerConfig = ref.read(selectedPrinterProvider);
-  if (printerConfig == null) {
-    return (
-      success: false,
-      message: 'Printer belum diatur! Hubungkan printer di Pengaturan.',
-    );
-  }
-
-  final outletSetting = ref.read(outletSettingsProvider);
-  final outletProfile = ref.read(outletProfileProvider);
-  final storeName = (outletSetting?['customHeaderTitle']?.toString().isNotEmpty == true)
-      ? outletSetting!['customHeaderTitle'].toString()
-      : (outletProfile?['name']?.toString() ?? printerConfig.storeName);
-
-  final resolvedCashierName = cashierName ??
-      ref.read(activeEmployeeProvider)?['name']?.toString() ??
-      'Kasir';
-
-  final service = ref.read(printerServiceProvider);
-  return await service.printCashMovementSlip(
-    shiftId: shiftId,
-    type: type,
-    amount: amount,
-    note: note,
-    cashierName: resolvedCashierName,
-    supervisorName: supervisorName,
-    config: printerConfig,
-    storeName: storeName,
-  );
+}) {
+  return ref.read(posPrintServiceProvider).printCashMovementSlip(
+        shiftId: shiftId,
+        type: type,
+        amount: amount,
+        note: note,
+        cashierName: cashierName,
+        supervisorName: supervisorName,
+      );
 }
 
 class SelectedPrinterNotifier extends Notifier<PrinterConfig?> {
@@ -218,7 +361,6 @@ class SelectedPrinterNotifier extends Notifier<PrinterConfig?> {
   }
 
   Future<void> updateAutoPrint(bool autoPrint) async {
-    // Update SharedPreferences via OutletSettingsService lokal secara dedicated
     try {
       final service = ref.read(outletSettingsServiceProvider);
       await service.saveAutoPrint(autoPrint);
@@ -325,63 +467,10 @@ final availablePrintersProvider =
       List<DiscoveredPrinterInfo>
     >(AvailablePrintersNotifier.new);
 
-/// Helper aksi untuk menjalankan Live Setup Test Print dengan konteks toko riil
+/// Helper aksi untuk menjalankan Live Setup Test Print dengan konteks toko riil.
 Future<({bool success, String message})> printTestReceiptAction({
   required WidgetRef ref,
   required PrinterConfig config,
-}) async {
-  final outletSetting = ref.read(outletSettingsProvider);
-  final outletProfile = ref.read(outletProfileProvider);
-
-  String? profileOutletName = outletProfile?['name']?.toString();
-
-  PrinterConfig effectiveConfig = config;
-  if (outletSetting != null) {
-    effectiveConfig = config.copyWith(
-      storeName:
-          (outletSetting['customHeaderTitle'] != null &&
-              outletSetting['customHeaderTitle'].toString().isNotEmpty)
-          ? outletSetting['customHeaderTitle'].toString()
-          : (profileOutletName ?? config.storeName),
-      headerNote:
-          outletSetting['headerNotes']?.toString() ?? config.headerNote,
-      footerNote:
-          outletSetting['footerNotes']?.toString() ?? config.footerNote,
-    );
-  }
-
-  // Load cached logo bytes if showLogo is enabled from Portal App settings
-  Uint8List? logoBytes;
-  final rawShowLogo =
-      outletSetting?['show_logo'] ?? outletSetting?['showLogo'];
-  final bool showLogo = rawShowLogo == true ||
-      rawShowLogo == 1 ||
-      rawShowLogo == '1' ||
-      (rawShowLogo == null && (outletSetting?['logoUrl'] != null || outletProfile?['logo_url'] != null));
-
-  if (showLogo) {
-    final logoPath = outletSetting?['localLogoPath'] ??
-        outletSetting?['local_logo_path'] ??
-        outletProfile?['local_logo_path'] ??
-        outletProfile?['localLogoPath'];
-
-    if (logoPath != null && logoPath.toString().isNotEmpty) {
-      try {
-        final file = File(logoPath.toString());
-        if (await file.exists()) {
-          logoBytes = await file.readAsBytes();
-        }
-      } catch (e) {
-        debugPrint('Error reading local logo file for test: $e');
-      }
-    }
-  }
-
-  final service = ref.read(printerServiceProvider);
-  return await service.printTest(
-    effectiveConfig,
-    outletProfile: outletProfile,
-    outletSetting: outletSetting,
-    logoBytes: logoBytes,
-  );
+}) {
+  return ref.read(posPrintServiceProvider).printTestReceipt(config: config);
 }
