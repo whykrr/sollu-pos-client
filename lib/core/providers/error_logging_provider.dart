@@ -4,5 +4,6 @@ import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 
 final errorLoggingServiceProvider = Provider<ErrorLoggingService>((ref) {
   final dioClient = ref.watch(dioClientProvider);
-  return ErrorLoggingService(dioClient);
+  final secureStorage = ref.watch(secureStorageProvider);
+  return ErrorLoggingService(dioClient, storage: secureStorage);
 });

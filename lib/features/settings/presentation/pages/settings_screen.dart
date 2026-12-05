@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sollu_pos_client/core/config/app_config.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
+import 'package:sollu_pos_client/core/services/storage_paths_service.dart';
 import 'package:sollu_pos_client/core/services/window_service.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_center_dialog.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/update/app_update_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
@@ -29,6 +31,70 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _showCashierAdvanced = false;
   bool _showSystemAdvanced = false;
+  int _versionTapCount = 0;
+  DateTime? _lastVersionTapAt;
+
+  void _handleVersionTap(bool isDeveloperMode) {
+    if (isDeveloperMode) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Mode Developer sudah aktif.'),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      return;
+    }
+
+    final now = DateTime.now();
+    if (_lastVersionTapAt == null ||
+        now.difference(_lastVersionTapAt!) > const Duration(seconds: 2)) {
+      _versionTapCount = 0;
+    }
+    _lastVersionTapAt = now;
+    _versionTapCount += 1;
+
+    if (_versionTapCount >= 7) {
+      _versionTapCount = 0;
+      ref.read(developerModeProvider.notifier).setEnabled(true);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Mode Developer diaktifkan.'),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      return;
+    }
+
+    if (_versionTapCount >= 4) {
+      final remaining = 7 - _versionTapCount;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Ketuk $remaining kali lagi untuk mengaktifkan Mode Developer.',
+            ),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 1),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +103,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         activeEmployee != null &&
         activeEmployee.hasPermission('setting.device');
     final bool isWindows = !kIsWeb && Platform.isWindows;
+    final bool isDeveloperMode = ref.watch(developerModeProvider);
 
     return Scaffold(
       backgroundColor: SolluColors.background,
@@ -67,7 +134,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _buildSystemCard(
                   isWindows: isWindows,
                   hasDevicePermission: hasDevicePermission,
+                  isDeveloperMode: isDeveloperMode,
                 ),
+                if (isDeveloperMode) ...[
+                  const SizedBox(height: 20),
+                  _buildDeveloperModeCard(context, isWindows: isWindows),
+                ],
               ],
             ),
           ),
@@ -98,7 +170,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildOperationsCard(Map<String, dynamic>? activeEmployee) {
-    final lastSync = ref.watch(lastSyncProvider);
     final printerConfig = ref.watch(selectedPrinterProvider);
 
     return _buildCardContainer(
@@ -116,15 +187,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            _buildActionTile(
-              icon: Icons.sync_rounded,
-              iconColor: SolluColors.success,
-              title: 'Sinkronisasi Data',
-              subtitle: 'Terakhir: ${LastSyncNotifier.formatRelative(lastSync)}',
-              subtitleColor: lastSync != null
-                  ? SolluColors.success
-                  : SolluColors.textMuted,
-              onTap: () => SyncCenterDialog.show(context),
+            SyncLastTimeText(
+              prefix: 'Terakhir: ',
+              builder: (context, lastSync, label) {
+                return _buildActionTile(
+                  icon: Icons.sync_rounded,
+                  iconColor: SolluColors.success,
+                  title: 'Sinkronisasi Data',
+                  subtitle: label,
+                  subtitleColor: lastSync != null
+                      ? SolluColors.success
+                      : SolluColors.textMuted,
+                  onTap: () => SyncCenterDialog.show(context),
+                );
+              },
             ),
             const Divider(height: 16),
             _buildActionTile(
@@ -312,6 +388,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _buildSystemCard({
     required bool isWindows,
     required bool hasDevicePermission,
+    required bool isDeveloperMode,
   }) {
     return _buildCardContainer(
       child: Padding(
@@ -328,58 +405,69 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Row(
-                children: [
-                  _buildLeadingIcon(
-                    icon: Icons.verified_rounded,
-                    color: SolluColors.neutralDark,
+            InkWell(
+              key: const Key('settings_app_version_tile'),
+              onTap: () => _handleVersionTap(isDeveloperMode),
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 4,
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Versi Aplikasi',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: SolluColors.textDark,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          AppConfig.appName,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: SolluColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: SolluColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'v${AppConfig.appVersion}',
-                      style: const TextStyle(
-                        color: SolluColors.primary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                  child: Row(
+                    children: [
+                      _buildLeadingIcon(
+                        icon: Icons.verified_rounded,
+                        color: SolluColors.neutralDark,
                       ),
-                    ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Versi Aplikasi',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${AppConfig.appName} • ${AppConfig.appPublisher}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: SolluColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: SolluColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          'v${AppConfig.appVersion}',
+                          style: const TextStyle(
+                            color: SolluColors.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -701,6 +789,296 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Widget _buildDeveloperModeCard(
+    BuildContext context, {
+    required bool isWindows,
+  }) {
+    final storagePathsAsync = ref.watch(storagePathsProvider);
+
+    return _buildCardContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _buildLeadingIcon(
+                  icon: Icons.developer_mode_rounded,
+                  color: SolluColors.warning,
+                ),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mode Developer',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Informasi konfigurasi dan lokasi penyimpanan aplikasi',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SolluColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  key: const Key('developer_mode_switch'),
+                  value: true,
+                  activeTrackColor: SolluColors.primary,
+                  onChanged: (val) {
+                    ref.read(developerModeProvider.notifier).setEnabled(val);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _buildDevMetaChip('Penerbit', AppConfig.appPublisher),
+                _buildDevMetaChip('Lingkungan', AppConfig.appEnv),
+                _buildDevMetaChip('Versi Build', AppConfig.fullVersionString),
+                _buildDevMetaChip('Alamat Server', AppConfig.apiBaseUrl),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isWindows
+                        ? 'Path Penyimpanan Windows'
+                        : 'Path Penyimpanan Perangkat (${Platform.operatingSystem})',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Muat ulang daftar path',
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: 40,
+                  ),
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    size: 18,
+                    color: SolluColors.textMuted,
+                  ),
+                  onPressed: () => ref.invalidate(storagePathsProvider),
+                ),
+              ],
+            ),
+            if (!isWindows)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Perangkat ini tidak berjalan di Windows. Jalur di bawah menampilkan lokasi aktif pada sistem saat ini.',
+                  style: TextStyle(fontSize: 11, color: SolluColors.textMuted),
+                ),
+              ),
+            const SizedBox(height: 6),
+            storagePathsAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
+              error: (error, _) => Text(
+                'Gagal memuat path penyimpanan: $error',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: SolluColors.danger,
+                ),
+              ),
+              data: (items) => Column(
+                children: items
+                    .map((item) => _buildStoragePathRow(context, item))
+                    .toList(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDevMetaChip(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: SolluColors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: SolluColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$label: ',
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: SolluColors.textMuted,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: SolluColors.textDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStoragePathRow(BuildContext context, StoragePathItem item) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: SolluColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: SolluColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.label,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            (item.exists
+                                    ? SolluColors.success
+                                    : SolluColors.textMuted)
+                                .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        item.exists ? 'Tersedia' : 'Belum ada',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: item.exists
+                              ? SolluColors.success
+                              : SolluColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.description,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: SolluColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SelectableText(
+                  item.path,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontFamily: 'monospace',
+                    color: SolluColors.textDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Salin ${item.label}',
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            icon: const Icon(
+              Icons.copy_rounded,
+              size: 18,
+              color: SolluColors.textMuted,
+            ),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: item.path));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('${item.label} disalin ke papan klip.'),
+                  behavior: SnackBarBehavior.floating,
+                  duration: const Duration(seconds: 2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Buka folder ${item.label}',
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            icon: const Icon(
+              Icons.folder_open_rounded,
+              size: 18,
+              color: SolluColors.primary,
+            ),
+            onPressed: () async {
+              final opened = await ref
+                  .read(storagePathsServiceProvider)
+                  .openInFileExplorer(item.path, isFile: item.isFile);
+              if (!opened && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: const Text(
+                      'Lokasi penyimpanan belum tersedia di perangkat ini.',
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                    duration: const Duration(seconds: 2),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDeviceInfoItem(
     BuildContext context, {
     required String title,
@@ -789,6 +1167,8 @@ class _WindowsUpdateStatusTile extends ConsumerWidget {
       case AppUpdateStatus.readyToInstall:
         subtitle =
             'Versi ${updateState.manifest?.tag ?? "terbaru"} siap dipasang';
+      case AppUpdateStatus.installing:
+        subtitle = 'Mempersiapkan pembaruan dan memuat ulang aplikasi...';
       case AppUpdateStatus.error:
         subtitle =
             updateState.errorMessage ?? 'Gagal memeriksa pembaruan. Coba lagi.';
@@ -855,7 +1235,8 @@ class _WindowsUpdateStatusTile extends ConsumerWidget {
     AppUpdateNotifier notifier,
   ) {
     if (state.status == AppUpdateStatus.checking ||
-        state.status == AppUpdateStatus.downloading) {
+        state.status == AppUpdateStatus.downloading ||
+        state.status == AppUpdateStatus.installing) {
       return const SizedBox(
         width: 48,
         height: 48,

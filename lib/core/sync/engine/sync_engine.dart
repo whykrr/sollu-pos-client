@@ -256,6 +256,24 @@ class SyncEngine {
         );
       }
 
+      if (!hasError) {
+        final bool didPullWithCursor =
+            pull &&
+            pullResult.success &&
+            pullResult.serverCursor != null &&
+            pullResult.serverCursor!.isNotEmpty;
+        final bool didPushOnlySuccess = !pull && pushResult.succeededCount > 0;
+        final bool didPullWithoutCursor =
+            pull &&
+            pullResult.success &&
+            (pullResult.serverCursor == null ||
+                pullResult.serverCursor!.isEmpty);
+        if (!didPullWithCursor &&
+            (didPushOnlySuccess || didPullWithoutCursor)) {
+          await _outboxDao.touchLastSuccessSyncAt();
+        }
+      }
+
       await _refreshCountsAndState(
         overridePhase: hasError ? SyncPhase.error : SyncPhase.idle,
         overrideError: errorMessage,

@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
@@ -23,6 +23,13 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   final FocusNode _focusNode = FocusNode();
   int _focusedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(syncEngineProvider);
+    ref.read(syncReverbTriggerProvider);
+  }
 
   @override
   void dispose() {
@@ -397,9 +404,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   // Info Sinkronisasi Terakhir
                   Padding(
                     padding: const EdgeInsets.only(bottom: 24.0),
-                    child: Builder(
-                      builder: (context) {
-                        final lastSync = ref.watch(lastSyncProvider);
+                    child: SyncLastTimeText(
+                      prefix: 'Sinkronisasi terakhir: ',
+                      suffix: ' (Tekan F5)',
+                      builder: (context, lastSync, label) {
                         return InkWell(
                           onTap: _handleQuickSync,
                           borderRadius: BorderRadius.circular(20),
@@ -419,7 +427,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'Sinkronisasi terakhir: ${LastSyncNotifier.formatRelative(lastSync)} (Tekan F5)',
+                                  label,
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: lastSync != null

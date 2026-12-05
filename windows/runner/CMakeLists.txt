@@ -20,12 +20,35 @@ add_executable(${BINARY_NAME} WIN32
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
 
-# Add preprocessor definitions for the build version.
+# Load APP_PUBLISHER from .env (with fallback to "Sollu")
+if(NOT DEFINED APP_PUBLISHER OR "${APP_PUBLISHER}" STREQUAL "")
+  set(APP_PUBLISHER "Sollu")
+  set(ENV_FILE_PATH "${CMAKE_SOURCE_DIR}/../.env")
+  if(EXISTS "${ENV_FILE_PATH}")
+    file(STRINGS "${ENV_FILE_PATH}" ENV_LINES ENCODING UTF-8)
+    foreach(ENV_LINE IN LISTS ENV_LINES)
+      if(ENV_LINE MATCHES "^[ \t]*APP_PUBLISHER[ \t]*=[ \t]*(.+)$")
+        set(RAW_PUBLISHER "${CMAKE_MATCH_1}")
+        string(STRIP "${RAW_PUBLISHER}" RAW_PUBLISHER)
+        string(REGEX REPLACE "^[\"'](.*)[\"']$" "\\1" RAW_PUBLISHER "${RAW_PUBLISHER}")
+        string(STRIP "${RAW_PUBLISHER}" RAW_PUBLISHER)
+        if(NOT "${RAW_PUBLISHER}" STREQUAL "")
+          set(APP_PUBLISHER "${RAW_PUBLISHER}")
+        endif()
+      endif()
+    endforeach()
+  endif()
+endif()
+string(REPLACE "\\" "\\\\" APP_PUBLISHER_ESCAPED "${APP_PUBLISHER}")
+string(REPLACE "\"" "\\\"" APP_PUBLISHER_ESCAPED "${APP_PUBLISHER_ESCAPED}")
+
+# Add preprocessor definitions for the build version and publisher.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MINOR=${FLUTTER_VERSION_MINOR}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_PATCH=${FLUTTER_VERSION_PATCH}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
+target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_APP_PUBLISHER=\"${APP_PUBLISHER_ESCAPED}\"")
 
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")

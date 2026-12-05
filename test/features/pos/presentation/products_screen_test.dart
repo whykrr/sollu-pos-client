@@ -9,10 +9,20 @@ import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/features/pos/presentation/pages/products_screen.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/product_detail_dialog.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/products_data_table.dart';
+
+class _FixedSyncStatusNotifier extends SyncStatusNotifier {
+  final SyncStatusState _initial;
+
+  _FixedSyncStatusNotifier(this._initial);
+
+  @override
+  SyncStatusState build() => _initial;
+}
 
 class _FakeSyncEngine implements SyncEngine {
   @override
@@ -285,6 +295,43 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Espresso Single'), findsOneWidget);
       expect(find.text('Pelatihan Seduh'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'ProductsScreen removes redundant Sinkronisasi button and displays live sync timestamp from syncStatusProvider',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            syncEngineProvider.overrideWithValue(_FakeSyncEngine()),
+            syncStatusProvider.overrideWith(
+              () => _FixedSyncStatusNotifier(
+                SyncStatusState(
+                  isOnline: true,
+                  lastSuccessSyncAt: DateTime.now(),
+                ),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: ProductsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SyncStatusButton), findsOneWidget);
+      expect(find.text('Sinkronisasi'), findsNothing);
+      expect(find.text('Sync: Baru saja'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 50));

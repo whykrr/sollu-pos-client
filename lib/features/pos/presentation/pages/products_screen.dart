@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
@@ -37,7 +38,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   String _selectedStock = 'all'; // all, available, low, out, low_or_out, non_stock
   ProductSortField _sortField = ProductSortField.name;
   bool _sortAscending = true;
-  bool _isSyncing = false;
 
   @override
   void dispose() {
@@ -62,58 +62,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       _selectedStatus = 'all';
       _selectedStock = 'all';
     });
-  }
-
-  Future<void> _syncData() async {
-    if (_isSyncing) return;
-    setState(() => _isSyncing = true);
-
-    try {
-      final result = await ref
-          .read(syncEngineProvider)
-          .syncNow(trigger: SyncTrigger.manual);
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                result.success ? Icons.check_circle : Icons.error_outline,
-                color: Colors.white,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  result.success
-                      ? 'Sinkronisasi data produk berhasil! ${result.pullSummary}'
-                      : (result.errorMessage ?? 'Sinkronisasi gagal'),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor:
-              result.success ? SolluColors.success : SolluColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal sinkronisasi data: $e'),
-          backgroundColor: SolluColors.danger,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isSyncing = false);
-      }
-    }
   }
 
   Future<void> _handleToggleStatus(PosItem item, bool value) async {
@@ -399,7 +347,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.f5) {
-      _syncData();
+      ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual);
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape &&
@@ -421,7 +369,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     final categoriesAsync = ref.watch(posCategoriesProvider);
     final viewMode = ref.watch(productsViewModeProvider);
     final groupingMode = ref.watch(productsGroupingModeProvider);
-    final lastSync = ref.watch(lastSyncProvider);
 
     final categories = categoriesAsync.value ?? const <ProductCategory>[];
     final validCategoryId =
@@ -506,67 +453,37 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               Center(
                 child: Padding(
                   padding: const EdgeInsets.only(right: 10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: SolluColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: SolluColors.border),
-                    ),
-                    child: Text(
-                      'Sync: ${LastSyncNotifier.formatRelative(lastSync)}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: lastSync != null
-                            ? SolluColors.success
-                            : SolluColors.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            const Center(child: SyncStatusButton(compact: true)),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Center(
-                child: ElevatedButton.icon(
-                  onPressed: _isSyncing ? null : _syncData,
-                  icon: _isSyncing
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                  child: SyncLastTimeText(
+                    prefix: 'Sync: ',
+                    builder: (context, lastSync, label) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: SolluColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: SolluColors.border),
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: lastSync != null
+                                ? SolluColors.success
+                                : SolluColors.textMuted,
                           ),
-                        )
-                      : const Icon(Icons.sync_rounded, size: 16),
-                  label: Text(
-                    _isSyncing ? 'Menyinkronkan...' : 'Sinkronisasi',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SolluColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
+            const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Center(child: SyncStatusButton(compact: true)),
             ),
           ],
         ),
@@ -915,27 +832,38 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             ),
             const SizedBox(height: 16),
             if (isDbEmpty)
-              ElevatedButton.icon(
-                onPressed: _isSyncing ? null : _syncData,
-                icon: _isSyncing
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.sync_rounded, size: 16),
-                label: const Text('Sinkronkan Data Sekarang'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: SolluColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
+              Consumer(
+                builder: (context, ref, _) {
+                  final isSyncing = ref.watch(
+                    syncStatusProvider.select((s) => s.isSyncing),
+                  );
+                  return ElevatedButton.icon(
+                    onPressed: isSyncing
+                        ? null
+                        : () => ref
+                              .read(syncEngineProvider)
+                              .syncNow(trigger: SyncTrigger.manual),
+                    icon: isSyncing
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.sync_rounded, size: 16),
+                    label: const Text('Sinkronkan Data Sekarang'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: SolluColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  );
+                },
               )
             else if (_hasActiveFilters)
               OutlinedButton.icon(

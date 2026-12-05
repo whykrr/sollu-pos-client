@@ -75,21 +75,28 @@ class LastSyncNotifier extends Notifier<DateTime?> {
   static String formatRelative(DateTime? dateTime) {
     if (dateTime == null) return 'Belum pernah sinkronisasi';
 
+    final local = dateTime.toLocal();
     final now = DateTime.now();
-    final diff = now.difference(dateTime);
+    final diff = now.difference(local);
 
-    if (diff.inSeconds < 60) {
+    if (diff.isNegative || diff.inSeconds < 60) {
       return 'Baru saja';
     } else if (diff.inMinutes < 60) {
       return '${diff.inMinutes} menit yang lalu';
     } else if (diff.inHours < 24) {
       return '${diff.inHours} jam yang lalu';
-    } else if (diff.inDays == 1) {
-      return 'Kemarin, ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
-    } else if (diff.inDays < 7) {
-      return '${diff.inDays} hari yang lalu';
+    }
+
+    final today = DateTime(now.year, now.month, now.day);
+    final syncDay = DateTime(local.year, local.month, local.day);
+    final dayDiff = today.difference(syncDay).inDays;
+
+    if (dayDiff == 1) {
+      return 'Kemarin, ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    } else if (dayDiff < 7) {
+      return '$dayDiff hari yang lalu';
     } else {
-      return '${dateTime.day}/${dateTime.month}/${dateTime.year} ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
+      return '${local.day}/${local.month}/${local.year} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     }
   }
 }
@@ -163,5 +170,25 @@ class ProductsGroupingModeNotifier extends Notifier<String> {
       await prefs.setString(_key, mode);
       state = mode;
     }
+  }
+}
+
+final developerModeProvider = NotifierProvider<DeveloperModeNotifier, bool>(
+  DeveloperModeNotifier.new,
+);
+
+class DeveloperModeNotifier extends Notifier<bool> {
+  static const _key = 'is_developer_mode';
+
+  @override
+  bool build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return prefs.getBool(_key) ?? false;
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool(_key, enabled);
+    state = enabled;
   }
 }

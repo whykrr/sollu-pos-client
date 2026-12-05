@@ -6,6 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sollu_pos_client/core/models/printer_model.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
+import 'package:sollu_pos_client/core/services/storage_paths_service.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart'
     show secureStorageProvider;
@@ -30,6 +33,15 @@ class _FakeSecureStorageService extends Fake implements SecureStorageService {
 
   @override
   Future<String?> getHardwareSignature() async => 'sig-abc-123';
+}
+
+class _FixedSyncStatusNotifier extends SyncStatusNotifier {
+  final SyncStatusState _initial;
+
+  _FixedSyncStatusNotifier(this._initial);
+
+  @override
+  SyncStatusState build() => _initial;
 }
 
 void main() {
@@ -67,6 +79,14 @@ void main() {
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
             secureStorageProvider.overrideWithValue(_FakeSecureStorageService()),
+            syncStatusProvider.overrideWith(
+              () => _FixedSyncStatusNotifier(
+                SyncStatusState(
+                  isOnline: true,
+                  lastSuccessSyncAt: DateTime.now(),
+                ),
+              ),
+            ),
             activeEmployeeProvider.overrideWith(
               () => _FixedActiveEmployeeNotifier({
                 'id': 'u-1',
@@ -96,6 +116,7 @@ void main() {
       expect(find.text('Pengaturan'), findsOneWidget);
       expect(find.text('Operasional Utama'), findsOneWidget);
       expect(find.text('Sinkronisasi Data'), findsOneWidget);
+      expect(find.text('Terakhir: Baru saja'), findsOneWidget);
       expect(find.text('Pengaturan Printer'), findsOneWidget);
       expect(find.text('Epson TM-T82 • 80 mm'), findsOneWidget);
       expect(find.text('Ubah PIN'), findsOneWidget);
@@ -166,6 +187,97 @@ void main() {
       expect(find.textContaining('Sanctum'), findsNothing);
       expect(find.textContaining('UUID'), findsNothing);
       expect(find.textContaining('SHA-256'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Tapping Versi Aplikasi 7 times unlocks Developer Mode showing storage paths and toggle hides it',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      dotenv.testLoad(mergeWith: {
+        'APP_NAME': 'Sollu POS',
+        'APP_PUBLISHER': 'PT Sollu Maju',
+        'APP_VERSION': '1.2.5',
+      });
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      const fakePaths = [
+        StoragePathItem(
+          id: 'install_dir',
+          label: 'Folder Instalasi Aplikasi',
+          description: 'Lokasi executable sollu_pos_app.exe',
+          path: r'C:\Users\Kasir\AppData\Local\Programs\SolluPOS',
+          isFile: false,
+          exists: true,
+        ),
+        StoragePathItem(
+          id: 'sqlite_db',
+          label: 'Database Lokal (SQLite)',
+          description: 'Penyimpanan transaksi offline',
+          path: r'C:\Users\Kasir\Documents\sollu_pos.sqlite',
+          isFile: true,
+          exists: true,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            secureStorageProvider.overrideWithValue(_FakeSecureStorageService()),
+            activeEmployeeProvider.overrideWith(
+              () => _FixedActiveEmployeeNotifier({
+                'id': 'u-1',
+                'name': 'Budi',
+                'role': 'Supervisor',
+                'permissions': ['setting.device'],
+              }),
+            ),
+            storagePathsProvider.overrideWith((ref) async => fakePaths),
+          ],
+          child: const MaterialApp(
+            home: SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sollu POS • PT Sollu Maju'), findsOneWidget);
+      expect(find.text('Mode Developer'), findsNothing);
+
+      final versionTile = find.byKey(const Key('settings_app_version_tile'));
+      await tester.ensureVisible(versionTile);
+      for (var i = 0; i < 7; i++) {
+        await tester.tap(versionTile);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mode Developer'), findsOneWidget);
+      expect(find.text('PT Sollu Maju'), findsOneWidget);
+      expect(
+        find.text(r'C:\Users\Kasir\AppData\Local\Programs\SolluPOS'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(r'C:\Users\Kasir\Documents\sollu_pos.sqlite'),
+        findsOneWidget,
+      );
+
+      final devSwitch = find.byKey(const Key('developer_mode_switch'));
+      await tester.ensureVisible(devSwitch);
+      await tester.tap(devSwitch);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mode Developer'), findsNothing);
     },
   );
 }

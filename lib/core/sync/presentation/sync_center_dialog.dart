@@ -35,7 +35,8 @@ class _SyncCenterDialogState extends ConsumerState<SyncCenterDialog> {
     final syncStateAsync = ref.watch(syncStateStreamProvider);
 
     final lastSuccess =
-        syncStateAsync.value?.lastSuccessSyncAt ?? status.lastSuccessSyncAt;
+        (syncStateAsync.value?.lastSuccessSyncAt ?? status.lastSuccessSyncAt)
+            ?.toLocal();
     final formattedLastSync = lastSuccess != null
         ? DateFormat('dd MMM yyyy, HH:mm:ss').format(lastSuccess)
         : 'Belum pernah sinkronisasi';
@@ -489,7 +490,7 @@ class _OutboxListSection extends StatelessWidget {
           itemBuilder: (context, index) {
             final item = items[index];
             final isFailed = item.status == 'failed';
-            final timeStr = DateFormat('dd/MM HH:mm:ss').format(item.occurredAt);
+            final timeStr = DateFormat('dd/MM HH:mm:ss').format(item.occurredAt.toLocal());
             final statusLabel = _formatStatusLabel(item.status);
             final attemptsText =
                 item.attempts > 0 ? ' • Percobaan: ${item.attempts}' : '';
@@ -670,7 +671,7 @@ class _LogsListSection extends StatelessWidget {
                 : (log.status == 'partial'
                     ? SolluColors.warning
                     : SolluColors.danger);
-            final timeStr = DateFormat('dd/MM HH:mm:ss').format(log.createdAt);
+            final timeStr = DateFormat('dd/MM HH:mm:ss').format(log.createdAt.toLocal());
             final summary = _formatPulledSummary(log.pulledSummary);
 
             return Padding(

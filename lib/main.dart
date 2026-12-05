@@ -19,10 +19,12 @@ import 'package:sollu_pos_client/core/update/app_update_provider.dart';
 import 'package:sollu_pos_client/core/update/update_banner.dart';
 
 import 'package:sollu_pos_client/core/services/window_service.dart';
+import 'package:sollu_pos_client/core/services/windows_storage_migration.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppConfig.initialize();
+  await WindowsStorageMigration.migrateLegacyAppDataIfNeeded();
   final sharedPreferences = await SharedPreferences.getInstance();
 
   final container = ProviderContainer(

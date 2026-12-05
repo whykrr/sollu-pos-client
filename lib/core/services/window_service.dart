@@ -75,4 +75,12 @@ class WindowService {
       return false;
     }
   }
+
+  /// Menyembunyikan jendela dengan aman sebelum keluar untuk proses auto-update.
+  static Future<void> prepareForUpdateExit() async {
+    if (!isDesktop) return;
+    try {
+      await windowManager.hide();
+    } catch (_) {}
+  }
 }

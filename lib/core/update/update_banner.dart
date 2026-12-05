@@ -23,8 +23,10 @@ class _UpdateBannerOverlayState extends ConsumerState<UpdateBannerOverlay> {
   @override
   Widget build(BuildContext context) {
     final updateState = ref.watch(appUpdateProvider);
+    final isInstalling = updateState.status == AppUpdateStatus.installing;
     final showBanner =
-        updateState.status == AppUpdateStatus.readyToInstall &&
+        (updateState.status == AppUpdateStatus.readyToInstall ||
+            isInstalling) &&
         !updateState.bannerDismissed;
 
     if (!showBanner) {
@@ -52,7 +54,9 @@ class _UpdateBannerOverlayState extends ConsumerState<UpdateBannerOverlay> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _confirmingWithActiveCart
+                      isInstalling
+                          ? 'Menyiapkan pembaruan Sollu POS $versionLabel...'
+                          : _confirmingWithActiveCart
                           ? 'Keranjang masih berisi ${cartItems.length} item. Tetap restart sekarang?'
                           : 'Pembaruan Sollu POS $versionLabel siap dipasang.',
                       style: const TextStyle(
@@ -62,7 +66,16 @@ class _UpdateBannerOverlayState extends ConsumerState<UpdateBannerOverlay> {
                       ),
                     ),
                   ),
-                  if (_confirmingWithActiveCart) ...[
+                  if (isInstalling) ...[
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    ),
+                  ] else if (_confirmingWithActiveCart) ...[
                     TextButton(
                       onPressed: () {
                         setState(() => _confirmingWithActiveCart = false);

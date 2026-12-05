@@ -42,6 +42,21 @@ class AppConfig {
     );
   }
 
+  /// Nama Publisher Aplikasi (dapat dikonfigurasi via .env `APP_PUBLISHER` atau `--dart-define`)
+  static String get appPublisher {
+    if (dotenv.isInitialized) {
+      final envPublisher = dotenv.env['APP_PUBLISHER']?.trim();
+      if (envPublisher != null && envPublisher.isNotEmpty) {
+        return envPublisher;
+      }
+    }
+    const definedPublisher = String.fromEnvironment(
+      'APP_PUBLISHER',
+      defaultValue: 'Sollu',
+    );
+    return definedPublisher.trim().isNotEmpty ? definedPublisher.trim() : 'Sollu';
+  }
+
   /// Package Name / Bundle ID (misal: com.sollu.pos)
   static String get packageName =>
       _packageInfo?.packageName ?? 'com.sollu.pos_client';

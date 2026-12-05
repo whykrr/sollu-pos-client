@@ -292,6 +292,24 @@ class SyncOutboxDao {
         );
   }
 
+  /// Updates `lastSuccessSyncAt` without touching `serverCursor` or `lastFullSyncAt`
+  /// (e.g. after a successful push-only cycle or pull without cursor change).
+  Future<void> touchLastSuccessSyncAt() async {
+    final existing = await getSyncState();
+    final now = DateTime.now();
+    await _db
+        .into(_db.syncStates)
+        .insertOnConflictUpdate(
+          SyncStatesCompanion(
+            key: const Value(cursorKey),
+            serverCursor: Value(existing?.serverCursor),
+            lastFullSyncAt: Value(existing?.lastFullSyncAt),
+            lastSuccessSyncAt: Value(now),
+            lastError: const Value(null),
+          ),
+        );
+  }
+
   Future<void> recordSyncStateError(String errorMessage) async {
     final existing = await getSyncState();
     await _db

@@ -6,8 +6,11 @@
   #define MyAppVersion "1.0.0"
 #endif
 
+#ifndef MyAppPublisher
+  #define MyAppPublisher "Sollu"
+#endif
+
 #define MyAppName "Sollu POS"
-#define MyAppPublisher "Sollu"
 #define MyAppExeName "sollu_pos_app.exe"
 
 [Setup]

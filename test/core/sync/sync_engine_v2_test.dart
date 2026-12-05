@@ -688,4 +688,47 @@ void main() {
       expect(freeInv, isNull);
     },
   );
+
+  test(
+    'schedulePush updates sync_states.lastSuccessSyncAt without altering serverCursor',
+    () async {
+      await outboxDao.saveServerCursor(serverCursor: '2026-12-05T01:00:00Z');
+      // Overwrite lastSuccessSyncAt to an older timestamp so we can observe update
+      final oldTime = DateTime(2026, 12, 1, 10, 0);
+      await (db.update(db.syncStates)
+            ..where((t) => t.key.equals(SyncOutboxDao.cursorKey)))
+          .write(SyncStatesCompanion(lastSuccessSyncAt: Value(oldTime)));
+
+      await outboxDao.enqueueOperation(
+        idempotencyKey: 'tx-push-only-1',
+        operationType: 'transaction.create',
+        entityId: 'tx-push-1',
+        payload: {'offline_id': 'tx-push-1', 'total': 20000},
+      );
+
+      fakeAdapter.onRequest = (options) async {
+        expect(options.path, ApiEndpoints.syncV2Push);
+        return {
+          'success': true,
+          'data': {
+            'results': [
+              {'idempotency_key': 'tx-push-only-1', 'status': 'applied'},
+            ],
+            'updated_inventory_balances': [],
+          },
+        };
+      };
+
+      final res = await engine.schedulePush(trigger: SyncTrigger.checkout);
+      expect(res.success, isTrue);
+      expect(res.pushedCount, 1);
+
+      final stateAfter = await outboxDao.getSyncState();
+      expect(stateAfter, isNotNull);
+      expect(stateAfter!.serverCursor, '2026-12-05T01:00:00Z');
+      expect(stateAfter.lastSuccessSyncAt, isNotNull);
+      expect(stateAfter.lastSuccessSyncAt!.isAfter(oldTime), isTrue);
+      expect(engine.state.lastSuccessSyncAt, stateAfter.lastSuccessSyncAt);
+    },
+  );
 }

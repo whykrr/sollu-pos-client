@@ -16,6 +16,7 @@ import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/history/presentation/pages/history_screen.dart';
@@ -47,6 +48,15 @@ class _FakeSyncEngine implements SyncEngine {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FixedSyncStatusNotifier extends SyncStatusNotifier {
+  final SyncStatusState _initial;
+
+  _FixedSyncStatusNotifier(this._initial);
+
+  @override
+  SyncStatusState build() => _initial;
 }
 
 class _FakeHttpClientAdapter implements HttpClientAdapter {
@@ -580,6 +590,44 @@ void main() {
       )..where((t) => t.id.equals('tx-2'))).getSingle();
       expect(localTx2.isOffline, isTrue);
       expect(localTx2.total, 120000);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'HistoryScreen removes redundant Sinkronisasi button and displays live sync timestamp from syncStatusProvider',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            syncEngineProvider.overrideWithValue(fakeSyncEngine),
+            dioClientProvider.overrideWithValue(dioClient),
+            syncStatusProvider.overrideWith(
+              () => _FixedSyncStatusNotifier(
+                SyncStatusState(
+                  isOnline: true,
+                  lastSuccessSyncAt: DateTime.now(),
+                ),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: HistoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SyncStatusButton), findsOneWidget);
+      expect(find.text('Sinkronisasi'), findsNothing);
+      expect(find.text('Sync: Baru saja'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 50));

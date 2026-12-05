@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
-import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
@@ -46,7 +46,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   HistoryKpiFilterKey _lastAllKpiKey = HistoryKpiFilterKey.totalCount;
   HistorySortField _sortField = HistorySortField.createdAt;
   bool _sortAscending = false;
-  bool _isSyncing = false;
 
   @override
   void initState() {
@@ -126,61 +125,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     _searchController.clear();
     ref.read(transactionFilterProvider.notifier).reset();
     _fetchRemoteHistory(page: 1);
-  }
-
-  Future<void> _syncData() async {
-    if (_isSyncing) return;
-    setState(() => _isSyncing = true);
-
-    try {
-      final result = await ref
-          .read(syncEngineProvider)
-          .syncNow(trigger: SyncTrigger.manual);
-      if (mounted) {
-        await _fetchRemoteHistory(page: 1);
-      }
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                result.success ? Icons.check_circle : Icons.error_outline,
-                color: Colors.white,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  result.success
-                      ? 'Sinkronisasi transaksi selesai! ${result.pullSummary}'
-                      : (result.errorMessage ?? 'Sinkronisasi gagal'),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor:
-              result.success ? SolluColors.success : SolluColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal sinkronisasi data: $e'),
-          backgroundColor: SolluColors.danger,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isSyncing = false);
-      }
-    }
   }
 
   void _handleKpiTap(HistoryKpiFilterKey key, TransactionFilterState filter) {
@@ -396,7 +340,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.f5) {
-      _syncData();
+      ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual);
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape &&
@@ -416,11 +360,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<SyncStatusState>(syncStatusProvider, (prev, next) {
+      if ((prev?.isSyncing ?? false) &&
+          !next.isSyncing &&
+          next.phase != SyncPhase.error &&
+          mounted) {
+        _fetchRemoteHistory(page: 1);
+      }
+    });
+
     final transactionsAsync = ref.watch(allTransactionsProvider);
     final baseTransactionsAsync = ref.watch(historyBaseTransactionsProvider);
     final summaryAsync = ref.watch(paymentMethodSummaryProvider);
     final filter = ref.watch(transactionFilterProvider);
-    final lastSync = ref.watch(lastSyncProvider);
 
     if (_searchController.text != filter.query && !_searchFocusNode.hasFocus) {
       _searchController.text = filter.query;
@@ -502,67 +454,37 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               Center(
                 child: Padding(
                   padding: const EdgeInsets.only(right: 10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: SolluColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: SolluColors.border),
-                    ),
-                    child: Text(
-                      'Sync: ${LastSyncNotifier.formatRelative(lastSync)}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: lastSync != null
-                            ? SolluColors.success
-                            : SolluColors.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            const Center(child: SyncStatusButton(compact: true)),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Center(
-                child: ElevatedButton.icon(
-                  onPressed: _isSyncing ? null : _syncData,
-                  icon: _isSyncing
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                  child: SyncLastTimeText(
+                    prefix: 'Sync: ',
+                    builder: (context, lastSync, label) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: SolluColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: SolluColors.border),
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: lastSync != null
+                                ? SolluColors.success
+                                : SolluColors.textMuted,
                           ),
-                        )
-                      : const Icon(Icons.sync_rounded, size: 16),
-                  label: Text(
-                    _isSyncing ? 'Menyinkronkan...' : 'Sinkronisasi',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SolluColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
+            const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Center(child: SyncStatusButton(compact: true)),
             ),
           ],
         ),
