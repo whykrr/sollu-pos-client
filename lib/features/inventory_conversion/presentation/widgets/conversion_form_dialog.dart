@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,7 +17,6 @@ class _FormRowControllers {
   final ConversionFormLineItem model;
   final TextEditingController sourceQtyCtrl;
   final TextEditingController targetQtyCtrl;
-  final TextEditingController notesCtrl;
   double? lockedRatio; // ratio = target / source when template selected
 
   _FormRowControllers(this.model)
@@ -25,19 +25,16 @@ class _FormRowControllers {
       ),
       targetQtyCtrl = TextEditingController(
         text: StockConversionPdfService.formatQty(model.targetQty),
-      ),
-      notesCtrl = TextEditingController(text: model.notes);
+      );
 
   void syncFromModel() {
     sourceQtyCtrl.text = StockConversionPdfService.formatQty(model.sourceQty);
     targetQtyCtrl.text = StockConversionPdfService.formatQty(model.targetQty);
-    notesCtrl.text = model.notes;
   }
 
   void dispose() {
     sourceQtyCtrl.dispose();
     targetQtyCtrl.dispose();
-    notesCtrl.dispose();
   }
 }
 
@@ -65,13 +62,20 @@ class ConversionFormDialog extends ConsumerStatefulWidget {
 
 class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   final TextEditingController _notesCtrl = TextEditingController();
+  final ScrollController _tableHorizontalScrollCtrl = ScrollController();
   final List<_FormRowControllers> _rows = [];
 
   bool _isCrossOutlet = false;
   String? _toOutletId;
   List<DestinationOutletModel> _destinationOutlets = const [];
   bool _allowCrossOutletFromServer = false;
+  bool _isNotesExpanded = false;
   bool _isSubmitting = false;
+
+  late final bool _initialIsCrossOutlet;
+  late final String? _initialToOutletId;
+  late final String _initialNotes;
+  late final String _initialRowsSignature;
 
   @override
   void initState() {
@@ -79,6 +83,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     final e = widget.existing;
     if (e != null) {
       _notesCtrl.text = e.header.notes ?? '';
+      _isNotesExpanded = _notesCtrl.text.trim().isNotEmpty;
       _isCrossOutlet = e.header.isCrossOutlet;
       _toOutletId = e.header.isCrossOutlet ? e.header.toOutletId : null;
       for (final item in e.items) {
@@ -104,22 +109,70 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
         _rows.add(_FormRowControllers(line));
       }
     }
-    if (_rows.isEmpty) {
-      _rows.add(_FormRowControllers(ConversionFormLineItem()));
-    }
+
+    _initialIsCrossOutlet = _isCrossOutlet;
+    _initialToOutletId = _toOutletId;
+    _initialNotes = _notesCtrl.text;
+    _initialRowsSignature = _computeRowsSignature();
+
+    _notesCtrl.addListener(_onFieldChanged);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadDestinationOutlets();
     });
   }
 
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _notesCtrl.removeListener(_onFieldChanged);
     _notesCtrl.dispose();
+    _tableHorizontalScrollCtrl.dispose();
     for (final row in _rows) {
       row.dispose();
     }
     super.dispose();
+  }
+
+  String _computeRowsSignature() {
+    return _rows
+        .map((r) {
+          final m = r.model;
+          return [
+            m.templateId ?? '',
+            m.isReversed ? '1' : '0',
+            m.sourceInventoryItemId,
+            m.targetInventoryItemId,
+            m.sourceQty.toStringAsFixed(4),
+            m.targetQty.toStringAsFixed(4),
+            m.saveAsTemplate ? '1' : '0',
+          ].join('|');
+        })
+        .join(';;');
+  }
+
+  bool get _isDirty {
+    return _isCrossOutlet != _initialIsCrossOutlet ||
+        (_toOutletId ?? '') != (_initialToOutletId ?? '') ||
+        _notesCtrl.text != _initialNotes ||
+        _computeRowsSignature() != _initialRowsSignature;
+  }
+
+  bool get _canAddRow {
+    if (_isCrossOutlet && (_toOutletId == null || _toOutletId!.isEmpty)) {
+      return false;
+    }
+    return true;
+  }
+
+  double get _grandTotalCost {
+    return _rows.fold<double>(
+      0.0,
+      (sum, r) => sum + (r.model.estimatedTotalCost ?? 0.0),
+    );
   }
 
   Future<void> _loadDestinationOutlets() async {
@@ -138,47 +191,38 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       if (_isCrossOutlet &&
           _toOutletId != null &&
           !_destinationOutlets.any((o) => o.id == _toOutletId)) {
-        _toOutletId =
-            _destinationOutlets.isNotEmpty ? _destinationOutlets.first.id : null;
+        _toOutletId = null;
       }
     });
   }
 
+  void _clearAllRows() {
+    for (final row in _rows) {
+      row.dispose();
+    }
+    _rows.clear();
+  }
+
   void _addRow() {
+    if (!_canAddRow) return;
     setState(() {
       _rows.add(_FormRowControllers(ConversionFormLineItem()));
     });
   }
 
   void _removeRow(int index) {
-    if (_rows.length <= 1) return;
     setState(() {
       final removed = _rows.removeAt(index);
       removed.dispose();
     });
   }
 
-  void _toggleCrossOutlet(bool cross) {
+  void _setCrossOutlet(bool cross) {
     if (_isCrossOutlet == cross) return;
     setState(() {
       _isCrossOutlet = cross;
-      if (cross) {
-        _toOutletId =
-            _destinationOutlets.isNotEmpty ? _destinationOutlets.first.id : null;
-      } else {
-        _toOutletId = null;
-      }
-      // Clear target items when destination outlet changes to enforce strict catalog filter
-      for (final row in _rows) {
-        row.model.templateId = null;
-        row.model.targetInventoryItemId = '';
-        row.model.targetName = '';
-        row.model.targetCode = null;
-        row.model.targetBarcode = null;
-        row.model.targetUom = 'Pcs';
-        row.model.currentTargetStock = 0.0;
-        row.lockedRatio = null;
-      }
+      _toOutletId = null;
+      _clearAllRows();
     });
   }
 
@@ -186,16 +230,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     if (newId == _toOutletId) return;
     setState(() {
       _toOutletId = newId;
-      for (final row in _rows) {
-        row.model.templateId = null;
-        row.model.targetInventoryItemId = '';
-        row.model.targetName = '';
-        row.model.targetCode = null;
-        row.model.targetBarcode = null;
-        row.model.targetUom = 'Pcs';
-        row.model.currentTargetStock = 0.0;
-        row.lockedRatio = null;
-      }
+      _clearAllRows();
     });
   }
 
@@ -211,58 +246,83 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     );
     if (selected == null || !mounted) return;
 
-    final tpl = selected.template;
-    final reversed = selected.useReversed;
+    _applyTemplateToRow(row, selected.template, selected.useReversed);
+    setState(() {});
+  }
 
+  void _applyTemplateToRow(
+    _FormRowControllers row,
+    ConversionTemplateModel tpl,
+    bool reversed,
+  ) {
+    final m = row.model;
+    m.templateId = tpl.id;
+    m.templateMeta = tpl;
+    m.isReversed = reversed && tpl.isBidirectional;
+
+    if (m.isReversed) {
+      m.sourceInventoryItemId = tpl.targetInventoryItemId;
+      m.sourceName = tpl.targetName;
+      m.sourceCode = tpl.targetCode;
+      m.sourceBarcode = tpl.targetBarcode;
+      m.sourceUom = tpl.targetUom;
+      m.currentSourceStock = tpl.targetAtFromStock > 0
+          ? tpl.targetAtFromStock
+          : tpl.targetCurrentStock;
+      m.sourceAverageCost = tpl.targetAverageCost;
+
+      m.targetInventoryItemId = tpl.sourceInventoryItemId;
+      m.targetName = tpl.sourceName;
+      m.targetCode = tpl.sourceCode;
+      m.targetBarcode = tpl.sourceBarcode;
+      m.targetUom = tpl.sourceUom;
+      m.currentTargetStock = tpl.sourceAtToStock > 0
+          ? tpl.sourceAtToStock
+          : tpl.sourceCurrentStock;
+
+      m.sourceQty = tpl.targetQty;
+      m.targetQty = tpl.sourceQty;
+    } else {
+      m.sourceInventoryItemId = tpl.sourceInventoryItemId;
+      m.sourceName = tpl.sourceName;
+      m.sourceCode = tpl.sourceCode;
+      m.sourceBarcode = tpl.sourceBarcode;
+      m.sourceUom = tpl.sourceUom;
+      m.currentSourceStock = tpl.sourceCurrentStock;
+      m.sourceAverageCost = tpl.sourceAverageCost;
+
+      m.targetInventoryItemId = tpl.targetInventoryItemId;
+      m.targetName = tpl.targetName;
+      m.targetCode = tpl.targetCode;
+      m.targetBarcode = tpl.targetBarcode;
+      m.targetUom = tpl.targetUom;
+      m.currentTargetStock = tpl.targetCurrentStock;
+
+      m.sourceQty = tpl.sourceQty;
+      m.targetQty = tpl.targetQty;
+    }
+
+    m.saveAsTemplate = false;
+    row.lockedRatio = m.sourceQty > 0 ? m.targetQty / m.sourceQty : null;
+    row.syncFromModel();
+  }
+
+  void _clearTemplate(int index) {
+    final row = _rows[index];
     setState(() {
-      row.model.templateId = tpl.id;
-      if (reversed) {
-        row.model.sourceInventoryItemId = tpl.targetInventoryItemId;
-        row.model.sourceName = tpl.targetName;
-        row.model.sourceCode = tpl.targetCode;
-        row.model.sourceBarcode = tpl.targetBarcode;
-        row.model.sourceUom = tpl.targetUom;
-        row.model.currentSourceStock = tpl.targetAtFromStock > 0
-            ? tpl.targetAtFromStock
-            : tpl.targetCurrentStock;
-        row.model.sourceAverageCost = tpl.targetAverageCost;
-
-        row.model.targetInventoryItemId = tpl.sourceInventoryItemId;
-        row.model.targetName = tpl.sourceName;
-        row.model.targetCode = tpl.sourceCode;
-        row.model.targetBarcode = tpl.sourceBarcode;
-        row.model.targetUom = tpl.sourceUom;
-        row.model.currentTargetStock = tpl.sourceAtToStock > 0
-            ? tpl.sourceAtToStock
-            : tpl.sourceCurrentStock;
-
-        row.model.sourceQty = tpl.targetQty;
-        row.model.targetQty = tpl.sourceQty;
-      } else {
-        row.model.sourceInventoryItemId = tpl.sourceInventoryItemId;
-        row.model.sourceName = tpl.sourceName;
-        row.model.sourceCode = tpl.sourceCode;
-        row.model.sourceBarcode = tpl.sourceBarcode;
-        row.model.sourceUom = tpl.sourceUom;
-        row.model.currentSourceStock = tpl.sourceCurrentStock;
-        row.model.sourceAverageCost = tpl.sourceAverageCost;
-
-        row.model.targetInventoryItemId = tpl.targetInventoryItemId;
-        row.model.targetName = tpl.targetName;
-        row.model.targetCode = tpl.targetCode;
-        row.model.targetBarcode = tpl.targetBarcode;
-        row.model.targetUom = tpl.targetUom;
-        row.model.currentTargetStock = tpl.targetCurrentStock;
-
-        row.model.sourceQty = tpl.sourceQty;
-        row.model.targetQty = tpl.targetQty;
-      }
-      row.model.saveAsTemplate = false;
-      row.lockedRatio = row.model.sourceQty > 0
-          ? row.model.targetQty / row.model.sourceQty
-          : null;
-      row.syncFromModel();
+      row.model.templateId = null;
+      row.model.templateMeta = null;
+      row.model.isReversed = false;
+      row.lockedRatio = null;
     });
+  }
+
+  void _flipRow(int index) {
+    final row = _rows[index];
+    final tpl = row.model.templateMeta;
+    if (tpl == null || !tpl.isBidirectional) return;
+    _applyTemplateToRow(row, tpl, !row.model.isReversed);
+    setState(() {});
   }
 
   Future<void> _pickSourceItem(int index) async {
@@ -275,14 +335,15 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       title: 'Pilih Barang Sumber',
       role: 'source',
       targetOutletId: currentOutletId,
-      excludeItemId:
-          !_isCrossOutlet && row.model.hasTarget ? row.model.targetInventoryItemId : null,
+      excludeItemId: null,
       selectedItemId: row.model.hasSource ? row.model.sourceInventoryItemId : null,
     );
     if (picked == null || !mounted) return;
 
     setState(() {
       row.model.templateId = null;
+      row.model.templateMeta = null;
+      row.model.isReversed = false;
       row.lockedRatio = null;
       row.model.sourceInventoryItemId = picked.inventoryItemId;
       row.model.sourceName = picked.name;
@@ -291,6 +352,15 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       row.model.sourceUom = picked.uom;
       row.model.currentSourceStock = picked.effectiveStock;
       row.model.sourceAverageCost = picked.averageCost;
+
+      if (row.model.targetInventoryItemId == picked.inventoryItemId) {
+        row.model.targetInventoryItemId = '';
+        row.model.targetName = '';
+        row.model.targetCode = null;
+        row.model.targetBarcode = null;
+        row.model.targetUom = 'Pcs';
+        row.model.currentTargetStock = 0.0;
+      }
     });
   }
 
@@ -324,6 +394,8 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
 
     setState(() {
       row.model.templateId = null;
+      row.model.templateMeta = null;
+      row.model.isReversed = false;
       row.lockedRatio = null;
       row.model.targetInventoryItemId = picked.inventoryItemId;
       row.model.targetName = picked.name;
@@ -334,7 +406,51 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     });
   }
 
+  Future<void> _handleCancel() async {
+    if (_isSubmitting) return;
+    if (!_isDirty) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Text(
+          'Buang Perubahan?',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Perubahan pada form konversi stok ini belum disimpan. Yakin ingin menutup?',
+          style: TextStyle(fontSize: 13, color: SolluColors.textMuted),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Lanjut Edit'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: SolluColors.danger,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Ya, Tutup'),
+          ),
+        ],
+      ),
+    );
+
+    if (discard == true && mounted) {
+      Navigator.of(context).pop(false);
+    }
+  }
+
   Future<void> _submit({required bool isDraft}) async {
+    if (_rows.isEmpty) return;
+
     if (_isCrossOutlet && (_toOutletId == null || _toOutletId!.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -380,7 +496,6 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
         );
         return;
       }
-      m.notes = _rows[i].notesCtrl.text;
     }
 
     final policy = ref.read(inventoryConversionPolicyProvider);
@@ -449,6 +564,21 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     }
   }
 
+  String _activeFlowLabel(
+    StockConversionMode mode,
+    bool requiresSupervision,
+  ) {
+    final isReceipt = mode == StockConversionMode.withReceipt;
+    if (requiresSupervision) {
+      return isReceipt
+          ? 'Draf → Ajukan → Approval → Terima → Selesai'
+          : 'Draf → Ajukan → Approval → Selesai';
+    }
+    return isReceipt
+        ? 'Draf → Terapkan → Terima → Selesai'
+        : 'Draf → Terapkan → Selesai';
+  }
+
   @override
   Widget build(BuildContext context) {
     final policy = ref.watch(inventoryConversionPolicyProvider);
@@ -458,560 +588,1506 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     final conversionMode = StockConversionMode.fromValue(
       policy.conversionSettings.workflowMode,
     );
-
-    final submitLabel = policy.requiresSupervisionOnSubmit
+    final isReceiptMode = conversionMode == StockConversionMode.withReceipt;
+    final activeFlowLabel = _activeFlowLabel(
+      conversionMode,
+      policy.requiresSupervisionOnSubmit,
+    );
+    final primaryActionLabel = policy.requiresSupervisionOnSubmit
         ? 'Ajukan Persetujuan'
-        : (conversionMode == StockConversionMode.withReceipt
-              ? 'Terapkan Konversi'
-              : 'Terapkan & Selesai');
+        : 'Terapkan Konversi';
+    final canSave = !_isSubmitting && _isDirty && _rows.isNotEmpty;
 
-    return Dialog(
-      backgroundColor: SolluColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 720),
-        child: Column(
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.existing != null
-                              ? 'Ubah Draf Konversi Stok'
-                              : 'Buat Konversi Stok Baru',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: SolluColors.textDark,
-                          ),
+    return PopScope(
+      canPop: !_isDirty && !_isSubmitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleCancel();
+        }
+      },
+      child: Dialog(
+        backgroundColor: SolluColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 760),
+          child: Column(
+            children: [
+              // Modal Header (matching PopUpPage.vue)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.existing != null
+                            ? 'Edit Draf ${widget.existing!.header.conversionNumber}'
+                            : 'Buat Konversi Stok',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.textDark,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Alur aktif dari Cloud: ${conversionMode.label}${policy.requiresSupervisionOnSubmit ? ' • Wajib Persetujuan Supervisor' : ''}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: SolluColors.textMuted,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: _isSubmitting
-                        ? null
-                        : () => Navigator.of(context).pop(false),
-                    icon: const Icon(Icons.close, color: SolluColors.textMuted),
-                  ),
-                ],
+                    IconButton(
+                      onPressed: _isSubmitting ? null : _handleCancel,
+                      icon: const Icon(
+                        Icons.close,
+                        color: SolluColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const Divider(height: 1, color: SolluColors.border),
+              const Divider(height: 1, color: SolluColors.border),
 
-            // Body
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  // Outlet Scope & Destination Selector (if cross-outlet enabled)
-                  if (canCrossOutlet) ...[
+              // Body
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    // 1. Info Alur Aktif Banner
+                    _buildActiveFlowBanner(
+                      activeFlowLabel: activeFlowLabel,
+                      isReceiptMode: isReceiptMode,
+                    ),
+                    const SizedBox(height: 12),
+
+                    // 2. Pilihan Arah Outlet (jika Lintas Outlet aktif)
+                    if (canCrossOutlet) ...[
+                      _buildLocationSelector(),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // 3. Catatan & Info Tambahan (DisclosureSection)
+                    _buildNotesDisclosure(),
+                    const SizedBox(height: 14),
+
+                    // 4. Daftar Barang Konversi
                     Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: SolluColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: SolluColors.border),
+                      padding: const EdgeInsets.only(top: 12),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: SolluColors.border),
+                        ),
                       ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'Tujuan Konversi',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: SolluColors.textDark,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              ChoiceChip(
-                                label: const Text('Dalam Outlet Sendiri'),
-                                selected: !_isCrossOutlet,
-                                onSelected: (_) => _toggleCrossOutlet(false),
-                              ),
-                              ChoiceChip(
-                                label: const Text('Lintas Outlet (Kirim)'),
-                                selected: _isCrossOutlet,
-                                onSelected: (_) => _toggleCrossOutlet(true),
-                              ),
-                              if (_isCrossOutlet)
-                                SizedBox(
-                                  width: 260,
-                                  child: DropdownButtonFormField<String>(
-                                    initialValue: _toOutletId,
-                                    isDense: true,
-                                    decoration: InputDecoration(
-                                      labelText: 'Outlet Tujuan *',
-                                      filled: true,
-                                      fillColor: SolluColors.surface,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                    items: _destinationOutlets
-                                        .map(
-                                          (o) => DropdownMenuItem(
-                                            value: o.id,
-                                            child: Text(o.name),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: _onDestinationOutletChanged,
+                          _buildItemsHeader(),
+                          const SizedBox(height: 10),
+                          if (!_canAddRow)
+                            _buildDashedEmptyBox(
+                              message:
+                                  'Pilih outlet tujuan terlebih dahulu untuk mulai memilih barang.',
+                            )
+                          else if (_rows.isEmpty)
+                            _buildDashedEmptyBox(
+                              message:
+                                  'Belum ada baris konversi nih. Yuk, tambah baris pertamamu!',
+                              actionButton: OutlinedButton.icon(
+                                onPressed: _addRow,
+                                icon: const Icon(Icons.add, size: 15),
+                                label: const Text('Tambah Baris'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: SolluColors.textDark,
+                                  side: const BorderSide(
+                                    color: SolluColors.borderHover,
+                                  ),
+                                  minimumSize: const Size(0, 32),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                            ],
-                          ),
+                              ),
+                            )
+                          else
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                if (constraints.maxWidth >= 600) {
+                                  return _buildDesktopItemsTable(
+                                    maxWidth: constraints.maxWidth,
+                                    canViewHpp: policy.canViewHpp,
+                                  );
+                                }
+                                return _buildMobileItemsCards(
+                                  canViewHpp: policy.canViewHpp,
+                                );
+                              },
+                            ),
+
+                          // 5. Ringkasan Nilai HPP (PSAK 14)
+                          if (policy.canViewHpp && _rows.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            _buildHppSummaryBanner(),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
                   ],
+                ),
+              ),
 
-                  // Line items
-                  for (int i = 0; i < _rows.length; i++)
-                    _buildLineCard(i, policy),
-
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: _addRow,
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Tambah Baris Konversi'),
+              // Footer (Batal kiri, Simpan Draf + Primary kanan)
+              const Divider(height: 1, color: SolluColors.border),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compactFooter = constraints.maxWidth < 460;
+                    final cancelBtn = OutlinedButton(
+                      onPressed: _isSubmitting ? null : _handleCancel,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: SolluColors.primary,
-                        side: const BorderSide(color: SolluColors.primary),
+                        foregroundColor: SolluColors.textDark,
+                        side: const BorderSide(color: SolluColors.borderHover),
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
+                        textStyle: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
+                      child: const Text('Batal'),
+                    );
 
-                  // Document Notes
-                  TextField(
-                    controller: _notesCtrl,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: 'Catatan Dokumen (Opsional)',
-                      hintText: 'Contoh: Pecah stok dus untuk etalase kasir',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
+                    final draftBtn = OutlinedButton(
+                      onPressed: canSave ? () => _submit(isDraft: true) : null,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: SolluColors.primary,
+                        side: BorderSide(
+                          color: canSave
+                              ? SolluColors.primary
+                              : SolluColors.border,
+                        ),
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                      child: const Text('Simpan Draf'),
+                    );
 
-            // Footer
-            const Divider(height: 1, color: SolluColors.border),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  TextButton(
-                    onPressed: _isSubmitting
-                        ? null
-                        : () => Navigator.of(context).pop(false),
-                    child: const Text('Batal'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed:
-                        _isSubmitting ? null : () => _submit(isDraft: true),
-                    icon: const Icon(Icons.save_outlined, size: 16),
-                    label: const Text('Simpan Draf'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: SolluColors.textDark,
-                      side: const BorderSide(color: SolluColors.border),
-                      minimumSize: const Size(0, 38),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                    final submitBtn = ElevatedButton.icon(
+                      onPressed: canSave ? () => _submit(isDraft: false) : null,
+                      icon: _isSubmitting
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.check_circle_outline, size: 15),
+                      label: Text(primaryActionLabel),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: SolluColors.primary,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: SolluColors.border,
+                        disabledForegroundColor: SolluColors.textMuted,
+                        elevation: 0,
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed:
-                        _isSubmitting ? null : () => _submit(isDraft: false),
-                    icon: _isSubmitting
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.check_circle_outline, size: 16),
-                    label: Text(submitLabel),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: SolluColors.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      minimumSize: const Size(0, 38),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                ],
+                    );
+
+                    if (compactFooter) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: draftBtn),
+                              const SizedBox(width: 8),
+                              Expanded(child: submitBtn),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          cancelBtn,
+                        ],
+                      );
+                    }
+
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        cancelBtn,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            draftBtn,
+                            const SizedBox(width: 8),
+                            submitBtn,
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildLineCard(int index, InventoryConversionAccessPolicy policy) {
-    final row = _rows[index];
-    final m = row.model;
-
+  Widget _buildActiveFlowBanner({
+    required String activeFlowLabel,
+    required bool isReceiptMode,
+  }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: SolluColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SolluColors.border),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          Text.rich(
+            TextSpan(
+              style: const TextStyle(
+                fontSize: 12,
+                color: SolluColors.textMuted,
+              ),
+              children: [
+                const TextSpan(text: 'Alur dokumen aktif: '),
+                TextSpan(
+                  text: activeFlowLabel,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: isReceiptMode
+                  ? const Color(0xFFF5F3FF)
+                  : const Color(0xFFE0F2FE),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: isReceiptMode
+                    ? const Color(0xFFDDD6FE)
+                    : const Color(0xFFBAE6FD),
+              ),
+            ),
+            child: Text(
+              isReceiptMode
+                  ? 'Opsi 2: Konfirmasi Terima'
+                  : 'Opsi 1: Langsung Selesai',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: isReceiptMode
+                    ? const Color(0xFF7C3AED)
+                    : SolluColors.info,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationSelector() {
+    Widget buildLocationCard({
+      required bool selected,
+      required String title,
+      required String subtitle,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: selected ? SolluColors.primaryTint : SolluColors.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? SolluColors.primary : SolluColors.border,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: selected ? SolluColors.primary : SolluColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: SolluColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Lokasi Konversi',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: SolluColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cardIntra = buildLocationCard(
+              selected: !_isCrossOutlet,
+              title: 'Dalam Outlet yang Sama',
+              subtitle:
+                  'Pecah atau gabung stok langsung di satu outlet/gudang.',
+              onTap: () => _setCrossOutlet(false),
+            );
+            final cardCross = buildLocationCard(
+              selected: _isCrossOutlet,
+              title: 'Lintas Outlet (Ke Cabang Lain)',
+              subtitle:
+                  'Potong kemasan besar di asal, masukkan barang eceran di outlet tujuan.',
+              onTap: () => _setCrossOutlet(true),
+            );
+
+            if (constraints.maxWidth >= 520) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cardIntra),
+                  const SizedBox(width: 8),
+                  Expanded(child: cardCross),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [cardIntra, const SizedBox(height: 8), cardCross],
+            );
+          },
+        ),
+        if (_isCrossOutlet) ...[
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: DropdownButtonFormField<String>(
+              initialValue: _toOutletId,
+              isDense: true,
+              hint: const Text(
+                'Pilih Outlet Tujuan...',
+                style: TextStyle(fontSize: 12.5, color: SolluColors.textMuted),
+              ),
+              decoration: InputDecoration(
+                labelText: 'Outlet Tujuan *',
+                labelStyle: const TextStyle(fontSize: 12.5),
+                filled: true,
+                fillColor: SolluColors.surface,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: SolluColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: SolluColors.border),
+                ),
+              ),
+              items: _destinationOutlets
+                  .map(
+                    (o) => DropdownMenuItem(
+                      value: o.id,
+                      child: Text(o.name, style: const TextStyle(fontSize: 13)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _onDestinationOutletChanged,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildNotesDisclosure() {
+    final hasNotes = _notesCtrl.text.trim().isNotEmpty;
+    return Container(
       decoration: BoxDecoration(
         color: SolluColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: SolluColors.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top bar: Baris # + Pilih Template + Hapus Baris
-          Row(
-            children: [
-              Text(
-                'Baris Konversi #${index + 1}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: SolluColors.textDark,
-                ),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () => _pickTemplateForRow(index),
-                icon: const Icon(Icons.auto_awesome_outlined, size: 15),
-                label: Text(
-                  m.templateId != null ? 'Ganti Template' : 'Pilih Template',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-              if (_rows.length > 1)
-                IconButton(
-                  tooltip: 'Hapus Baris',
-                  onPressed: () => _removeRow(index),
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    size: 18,
-                    color: SolluColors.danger,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          // Source & Target Item pickers
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 600;
-              final srcBox = _buildItemPickerBox(
-                label: 'Barang Sumber *',
-                name: m.sourceName,
-                code: m.sourceCode,
-                uom: m.sourceUom,
-                stock: m.hasSource ? m.currentSourceStock : null,
-                placeholder: 'Pilih barang sumber...',
-                onTap: () => _pickSourceItem(index),
-              );
-              final tgtBox = _buildItemPickerBox(
-                label: 'Barang Tujuan *',
-                name: m.targetName,
-                code: m.targetCode,
-                uom: m.targetUom,
-                stock: m.hasTarget ? m.currentTargetStock : null,
-                placeholder: 'Pilih barang tujuan...',
-                onTap: () => _pickTargetItem(index),
-              );
-              if (wide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: srcBox),
-                    const Padding(
-                      padding: EdgeInsets.only(top: 28, left: 10, right: 10),
-                      child: Icon(
-                        Icons.arrow_forward,
-                        size: 18,
-                        color: SolluColors.primary,
-                      ),
-                    ),
-                    Expanded(child: tgtBox),
-                  ],
-                );
-              }
-              return Column(
-                children: [srcBox, const SizedBox(height: 10), tgtBox],
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-
-          // Qty Sumber, Qty Hasil, Ratio badge, Notes
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: row.sourceQtyCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                  ],
-                  onChanged: (v) {
-                    final parsed = double.tryParse(v.replaceAll(',', '.')) ?? 0;
-                    setState(() {
-                      m.sourceQty = parsed;
-                      if (row.lockedRatio != null && parsed > 0) {
-                        m.targetQty = double.parse(
-                          (parsed * row.lockedRatio!).toStringAsFixed(4),
-                        );
-                        row.targetQtyCtrl.text =
-                            StockConversionPdfService.formatQty(m.targetQty);
-                      }
-                    });
-                  },
-                  decoration: InputDecoration(
-                    labelText: 'Qty Sumber (${m.sourceUom}) *',
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: row.targetQtyCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                  ],
-                  onChanged: (v) {
-                    final parsed = double.tryParse(v.replaceAll(',', '.')) ?? 0;
-                    setState(() {
-                      m.targetQty = parsed;
-                      row.lockedRatio = null;
-                    });
-                  },
-                  decoration: InputDecoration(
-                    labelText: 'Qty Hasil (${m.targetUom}) *',
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: row.notesCtrl,
-                  decoration: InputDecoration(
-                    labelText: 'Catatan Baris',
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // Preview Stok + Conditional HPP + Simpan sebagai Template
-          if (m.isComplete) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          InkWell(
+            onTap: () => setState(() => _isNotesExpanded = !_isNotesExpanded),
+            borderRadius: BorderRadius.vertical(
+              top: const Radius.circular(8),
+              bottom: Radius.circular(_isNotesExpanded ? 0 : 8),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
                 color: SolluColors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.vertical(
+                  top: const Radius.circular(7),
+                  bottom: Radius.circular(_isNotesExpanded ? 0 : 7),
+                ),
               ),
-              child: Wrap(
-                spacing: 14,
-                runSpacing: 4,
+              child: Row(
                 children: [
-                  Text(
-                    'Rasio: 1 ${m.sourceUom} = ${StockConversionPdfService.formatQty(m.ratio)} ${m.targetUom}',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: SolluColors.info,
-                    ),
-                  ),
-                  Text(
-                    'Stok Sumber: ${StockConversionPdfService.formatQty(m.currentSourceStock)} → ${StockConversionPdfService.formatQty(m.projectedSourceStock)} ${m.sourceUom}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: m.projectedSourceStock < -0.0001
-                          ? SolluColors.danger
-                          : SolluColors.textDark,
-                    ),
-                  ),
-                  Text(
-                    'Stok Tujuan: ${StockConversionPdfService.formatQty(m.currentTargetStock)} → ${StockConversionPdfService.formatQty(m.projectedTargetStock)} ${m.targetUom}',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: SolluColors.success,
-                    ),
-                  ),
-                  if (policy.canViewHpp && m.estimatedTotalCost != null) ...[
-                    Text(
-                      'Nilai Pokok Sumber: ${StockConversionPdfService.formatRupiah(m.estimatedTotalCost)}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
+                  const Expanded(
+                    child: Text(
+                      'Catatan & Info Tambahan',
+                      style: TextStyle(
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: SolluColors.textDark,
                       ),
                     ),
-                    Text(
-                      'Est. HPP / ${m.targetUom}: ${StockConversionPdfService.formatRupiah(m.estimatedTargetUnitCost)}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: SolluColors.primary,
-                      ),
+                  ),
+                  Text(
+                    hasNotes ? 'Ada catatan' : 'Opsional',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: SolluColors.textMuted,
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    _isNotesExpanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 18,
+                    color: SolluColors.textMuted,
+                  ),
                 ],
               ),
             ),
-            if (m.templateId == null)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: m.saveAsTemplate,
-                onChanged: (v) => setState(() => m.saveAsTemplate = v ?? false),
-                controlAffinity: ListTileControlAffinity.leading,
-                title: const Text(
-                  'Simpan pasangan & rasio ini sebagai template konversi',
-                  style: TextStyle(fontSize: 12, color: SolluColors.textDark),
-                ),
+          ),
+          if (_isNotesExpanded) ...[
+            const Divider(height: 1, color: SolluColors.border),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Catatan Dokumen',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _notesCtrl,
+                    maxLines: 2,
+                    style: const TextStyle(fontSize: 12.5),
+                    decoration: InputDecoration(
+                      hintText:
+                          'Tambahkan catatan operasional konversi stok ini...',
+                      hintStyle: const TextStyle(
+                        fontSize: 12,
+                        color: SolluColors.textMuted,
+                      ),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: SolluColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: SolluColors.border),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildItemPickerBox({
-    required String label,
-    required String name,
-    String? code,
-    required String uom,
-    double? stock,
-    required String placeholder,
-    required VoidCallback onTap,
-  }) {
-    final hasValue = name.isNotEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: SolluColors.textDark,
-          ),
-        ),
-        const SizedBox(height: 4),
-        InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
+  Widget _buildItemsHeader() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final addBtn = ElevatedButton.icon(
+          onPressed: _canAddRow ? _addRow : null,
+          icon: const Icon(Icons.add, size: 15),
+          label: const Text('Tambah Baris'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: SolluColors.primary,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: SolluColors.border,
+            disabledForegroundColor: SolluColors.textMuted,
+            elevation: 0,
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: SolluColors.border),
-              color: SolluColors.surface,
             ),
-            child: Row(
+            textStyle: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        );
+
+        const titleBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Daftar Barang Konversi',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textDark,
+              ),
+            ),
+            SizedBox(height: 2),
+            Text(
+              'Pilih template rasio atau cari pasangan barang sumber dan barang tujuan berdasarkan nama, kode, atau barcode.',
+              style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+            ),
+          ],
+        );
+
+        if (constraints.maxWidth < 540) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleBlock,
+              const SizedBox(height: 8),
+              addBtn,
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const Expanded(child: titleBlock),
+            const SizedBox(width: 12),
+            addBtn,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildDashedEmptyBox({
+    required String message,
+    Widget? actionButton,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      decoration: BoxDecoration(
+        color: SolluColors.surfaceMuted.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SolluColors.borderHover),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: SolluColors.textMuted),
+          ),
+          if (actionButton != null) ...[
+            const SizedBox(height: 10),
+            actionButton,
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopItemsTable({
+    required double maxWidth,
+    required bool canViewHpp,
+  }) {
+    final minTableWidth = canViewHpp ? 1110.0 : 975.0;
+    final tableWidth = math.max(maxWidth, minTableWidth);
+
+    const headerStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: SolluColors.textMuted,
+    );
+
+    Widget requiredLabel(String label) {
+      return Text.rich(
+        TextSpan(
+          style: headerStyle,
+          children: [
+            TextSpan(text: '$label '),
+            const TextSpan(
+              text: '*',
+              style: TextStyle(color: SolluColors.danger),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: SolluColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SolluColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Scrollbar(
+        controller: _tableHorizontalScrollCtrl,
+        thumbVisibility: tableWidth > maxWidth,
+        child: SingleChildScrollView(
+          controller: _tableHorizontalScrollCtrl,
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: tableWidth,
+            child: Column(
               children: [
-                Expanded(
-                  child: hasValue
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
-                                color: SolluColors.textDark,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                // Table Header
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 9,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: SolluColors.surfaceMuted,
+                    border: Border(
+                      bottom: BorderSide(color: SolluColors.border),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 34,
+                        child: Text(
+                          '#',
+                          textAlign: TextAlign.center,
+                          style: headerStyle,
+                        ),
+                      ),
+                      const SizedBox(
+                        width: 196,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 6),
+                          child: Text('Template (Opsional)', style: headerStyle),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 22,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: requiredLabel('Barang Sumber'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 98,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: requiredLabel('Qty Sumber'),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 22,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: requiredLabel('Barang Tujuan'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 98,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: requiredLabel('Qty Hasil'),
+                        ),
+                      ),
+                      if (canViewHpp)
+                        const SizedBox(
+                          width: 138,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6),
+                            child: Text(
+                              'Estimasi HPP Hasil',
+                              textAlign: TextAlign.right,
+                              style: headerStyle,
                             ),
-                            Text(
-                              'Kode: ${code ?? '-'} • Stok: ${StockConversionPdfService.formatQty(stock)} $uom',
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                color: SolluColors.textMuted,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Text(
-                          placeholder,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: SolluColors.textMuted,
                           ),
                         ),
+                      const SizedBox(
+                        width: 88,
+                        child: Text(
+                          'Simpan Preset',
+                          textAlign: TextAlign.center,
+                          style: headerStyle,
+                        ),
+                      ),
+                      const SizedBox(
+                        width: 44,
+                        child: Text(
+                          'Aksi',
+                          textAlign: TextAlign.center,
+                          style: headerStyle,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const Icon(
-                  Icons.search,
-                  size: 16,
-                  color: SolluColors.textMuted,
-                ),
+
+                // Rows
+                for (int i = 0; i < _rows.length; i++) ...[
+                  if (i > 0)
+                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  _buildDesktopTableRow(i, canViewHpp: canViewHpp),
+                ],
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopTableRow(int index, {required bool canViewHpp}) {
+    final row = _rows[index];
+    final m = row.model;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // #
+          SizedBox(
+            width: 34,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Text(
+                '${index + 1}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: SolluColors.neutralMuted,
+                ),
+              ),
+            ),
+          ),
+
+          // Template (Opsional) + Flip button
+          SizedBox(
+            width: 196,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _CompactSelectorBox(
+                      text: m.templateDisplayLabel,
+                      placeholder: 'Pilih template...',
+                      clearable: m.hasTemplate,
+                      onTap: () => _pickTemplateForRow(index),
+                      onClear: () => _clearTemplate(index),
+                    ),
+                  ),
+                  if (m.canFlip) ...[
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Balik arah konversi (Bidirectional)',
+                      child: InkWell(
+                        onTap: () => _flipRow(index),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          width: 30,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: SolluColors.borderHover),
+                            color: SolluColors.surface,
+                          ),
+                          child: const Icon(
+                            Icons.swap_horiz,
+                            size: 16,
+                            color: SolluColors.textDark,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          // Barang Sumber *
+          Expanded(
+            flex: 22,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _CompactSelectorBox(
+                    text: m.sourceName,
+                    placeholder: 'Pilih barang sumber...',
+                    onTap: () => _pickSourceItem(index),
+                  ),
+                  if (m.hasSource)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text.rich(
+                        TextSpan(
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: SolluColors.textMuted,
+                          ),
+                          children: [
+                            const TextSpan(text: 'Stok: '),
+                            TextSpan(
+                              text:
+                                  '${StockConversionPdfService.formatQty(m.currentSourceStock)} ${m.sourceUom}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            if (canViewHpp)
+                              TextSpan(
+                                text:
+                                    ' • HPP: ${StockConversionPdfService.formatRupiah(m.sourceAverageCost ?? 0)}',
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          // Qty Sumber *
+          SizedBox(
+            width: 98,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: _buildQtyInput(
+                controller: row.sourceQtyCtrl,
+                hint: '1',
+                onChanged: (v) {
+                  final parsed = double.tryParse(v.replaceAll(',', '.')) ?? 0;
+                  setState(() {
+                    m.sourceQty = parsed;
+                    if (row.lockedRatio != null && parsed > 0) {
+                      m.targetQty = double.parse(
+                        (parsed * row.lockedRatio!).toStringAsFixed(4),
+                      );
+                      row.targetQtyCtrl.text =
+                          StockConversionPdfService.formatQty(m.targetQty);
+                    }
+                  });
+                },
+              ),
+            ),
+          ),
+
+          // Barang Tujuan *
+          Expanded(
+            flex: 22,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _CompactSelectorBox(
+                    text: m.targetName,
+                    placeholder: 'Pilih barang tujuan...',
+                    onTap: () => _pickTargetItem(index),
+                  ),
+                  if (m.hasTarget)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text.rich(
+                        TextSpan(
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: SolluColors.textMuted,
+                          ),
+                          children: [
+                            const TextSpan(text: 'Stok Tujuan: '),
+                            TextSpan(
+                              text:
+                                  '${StockConversionPdfService.formatQty(m.currentTargetStock)} ${m.targetUom}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          // Qty Hasil *
+          SizedBox(
+            width: 98,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: _buildQtyInput(
+                controller: row.targetQtyCtrl,
+                hint: '24',
+                onChanged: (v) {
+                  final parsed = double.tryParse(v.replaceAll(',', '.')) ?? 0;
+                  setState(() {
+                    m.targetQty = parsed;
+                    row.lockedRatio = null;
+                  });
+                },
+              ),
+            ),
+          ),
+
+          // Estimasi HPP Hasil
+          if (canViewHpp)
+            SizedBox(
+              width: 138,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      StockConversionPdfService.formatRupiah(
+                        m.estimatedTargetUnitCost ?? 0,
+                      ),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                    Text(
+                      'Total: ${StockConversionPdfService.formatRupiah(m.estimatedTotalCost ?? 0)}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: SolluColors.neutralMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Simpan Preset
+          SizedBox(
+            width: 88,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Center(
+                child: !m.hasTemplate
+                    ? SizedBox(
+                        width: 44,
+                        height: 26,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Switch.adaptive(
+                            value: m.saveAsTemplate,
+                            activeTrackColor: SolluColors.primary,
+                            onChanged: (v) =>
+                                setState(() => m.saveAsTemplate = v),
+                          ),
+                        ),
+                      )
+                    : const Text(
+                        '-',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: SolluColors.neutralMuted,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+
+          // Aksi
+          SizedBox(
+            width: 44,
+            child: Center(
+              child: IconButton(
+                tooltip: 'Hapus baris',
+                onPressed: () => _removeRow(index),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  size: 16,
+                  color: SolluColors.neutralMuted,
+                ),
+                hoverColor: const Color(0xFFFEF2F2),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileItemsCards({required bool canViewHpp}) {
+    return Column(
+      children: [
+        for (int index = 0; index < _rows.length; index++) ...[
+          _buildMobileRowCard(index, canViewHpp: canViewHpp),
+          if (index < _rows.length - 1) const SizedBox(height: 10),
+        ],
       ],
+    );
+  }
+
+  Widget _buildMobileRowCard(int index, {required bool canViewHpp}) {
+    final row = _rows[index];
+    final m = row.model;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: SolluColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: SolluColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                '#${index + 1}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: SolluColors.textMuted,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Hapus baris',
+                onPressed: () => _removeRow(index),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.delete_outline,
+                  size: 18,
+                  color: SolluColors.danger,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Template (Opsional)',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: SolluColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: _CompactSelectorBox(
+                  text: m.templateDisplayLabel,
+                  placeholder: 'Pilih template...',
+                  clearable: m.hasTemplate,
+                  onTap: () => _pickTemplateForRow(index),
+                  onClear: () => _clearTemplate(index),
+                ),
+              ),
+              if (m.canFlip) ...[
+                const SizedBox(width: 6),
+                IconButton(
+                  tooltip: 'Balik arah konversi (Bidirectional)',
+                  onPressed: () => _flipRow(index),
+                  icon: const Icon(Icons.swap_horiz, size: 18),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Barang Sumber *',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: SolluColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _CompactSelectorBox(
+            text: m.sourceName,
+            placeholder: 'Pilih barang sumber...',
+            onTap: () => _pickSourceItem(index),
+          ),
+          if (m.hasSource)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                'Stok: ${StockConversionPdfService.formatQty(m.currentSourceStock)} ${m.sourceUom}${canViewHpp ? ' • HPP: ${StockConversionPdfService.formatRupiah(m.sourceAverageCost ?? 0)}' : ''}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: SolluColors.textMuted,
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          const Text(
+            'Barang Tujuan *',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: SolluColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _CompactSelectorBox(
+            text: m.targetName,
+            placeholder: 'Pilih barang tujuan...',
+            onTap: () => _pickTargetItem(index),
+          ),
+          if (m.hasTarget)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                'Stok Tujuan: ${StockConversionPdfService.formatQty(m.currentTargetStock)} ${m.targetUom}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: SolluColors.textMuted,
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Qty Sumber *',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    _buildQtyInput(
+                      controller: row.sourceQtyCtrl,
+                      hint: '1',
+                      onChanged: (v) {
+                        final parsed =
+                            double.tryParse(v.replaceAll(',', '.')) ?? 0;
+                        setState(() {
+                          m.sourceQty = parsed;
+                          if (row.lockedRatio != null && parsed > 0) {
+                            m.targetQty = double.parse(
+                              (parsed * row.lockedRatio!).toStringAsFixed(4),
+                            );
+                            row.targetQtyCtrl.text =
+                                StockConversionPdfService.formatQty(
+                                  m.targetQty,
+                                );
+                          }
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Qty Hasil *',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    _buildQtyInput(
+                      controller: row.targetQtyCtrl,
+                      hint: '24',
+                      onChanged: (v) {
+                        final parsed =
+                            double.tryParse(v.replaceAll(',', '.')) ?? 0;
+                        setState(() {
+                          m.targetQty = parsed;
+                          row.lockedRatio = null;
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (canViewHpp) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: SolluColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Estimasi HPP Hasil:',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: SolluColors.textMuted,
+                    ),
+                  ),
+                  Text(
+                    '${StockConversionPdfService.formatRupiah(m.estimatedTargetUnitCost ?? 0)} (Total: ${StockConversionPdfService.formatRupiah(m.estimatedTotalCost ?? 0)})',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (!m.hasTemplate) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Simpan Preset',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+                SizedBox(
+                  width: 44,
+                  height: 26,
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: Switch.adaptive(
+                      value: m.saveAsTemplate,
+                      activeTrackColor: SolluColors.primary,
+                      onChanged: (v) => setState(() => m.saveAsTemplate = v),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQtyInput({
+    required TextEditingController controller,
+    required String hint,
+    required ValueChanged<String> onChanged,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+      ],
+      style: const TextStyle(fontSize: 12.5),
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        hintText: hint,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: const BorderSide(color: SolluColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: const BorderSide(color: SolluColors.border),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHppSummaryBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: SolluColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SolluColors.border),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          const Text(
+            'Total Nilai Persediaan Keluar = Total Nilai Persediaan Masuk (PSAK 14)',
+            style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+          ),
+          Text(
+            StockConversionPdfService.formatRupiah(_grandTotalCost),
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+              color: SolluColors.textDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactSelectorBox extends StatelessWidget {
+  final String text;
+  final String placeholder;
+  final bool clearable;
+  final VoidCallback onTap;
+  final VoidCallback? onClear;
+
+  const _CompactSelectorBox({
+    required this.text,
+    required this.placeholder,
+    this.clearable = false,
+    required this.onTap,
+    this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue = text.isNotEmpty;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          color: SolluColors.surface,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: SolluColors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                hasValue ? text : placeholder,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: hasValue ? SolluColors.textDark : SolluColors.textMuted,
+                  fontWeight: hasValue ? FontWeight.w500 : FontWeight.normal,
+                ),
+              ),
+            ),
+            if (clearable && hasValue && onClear != null)
+              InkWell(
+                onTap: onClear,
+                borderRadius: BorderRadius.circular(4),
+                child: const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Icon(
+                    Icons.close,
+                    size: 14,
+                    color: SolluColors.textMuted,
+                  ),
+                ),
+              )
+            else
+              const Icon(
+                Icons.keyboard_arrow_down,
+                size: 16,
+                color: SolluColors.textMuted,
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1177,63 +2253,126 @@ class _TemplatePickerModalState extends ConsumerState<_TemplatePickerModal> {
                       separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, idx) {
                         final tpl = _templates[idx];
-                        return Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: SolluColors.border),
+                        final arrow = tpl.isBidirectional ? '⇄' : '→';
+                        final ratioBadge = tpl.suggestedReversed
+                            ? '${StockConversionPdfService.formatQty(tpl.targetQty)} $arrow ${StockConversionPdfService.formatQty(tpl.sourceQty)}'
+                            : '${StockConversionPdfService.formatQty(tpl.sourceQty)} $arrow ${StockConversionPdfService.formatQty(tpl.targetQty)}';
+                        final srcCode = tpl.suggestedReversed
+                            ? (tpl.targetCode ?? '-')
+                            : (tpl.sourceCode ?? '-');
+                        final tgtCode = tpl.suggestedReversed
+                            ? (tpl.sourceCode ?? '-')
+                            : (tpl.targetCode ?? '-');
+                        final srcStock = tpl.suggestedReversed
+                            ? tpl.targetAtFromStock
+                            : tpl.sourceCurrentStock;
+
+                        return InkWell(
+                          onTap: () => Navigator.of(context).pop(
+                            _TemplatePickerSelection(
+                              template: tpl,
+                              useReversed: tpl.suggestedReversed,
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () => Navigator.of(context).pop(
-                                    _TemplatePickerSelection(
-                                      template: tpl,
-                                      useReversed: tpl.suggestedReversed,
-                                    ),
-                                  ),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: SolluColors.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        tpl.displayTitle,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: SolluColors.textDark,
-                                        ),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              tpl.formatLabel(),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: SolluColors.textDark,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF1F5F9),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              ratioBadge,
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: SolluColors.textDark,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        tpl.suggestedReversed
-                                            ? '${StockConversionPdfService.formatQty(tpl.targetQty)} ${tpl.targetUom} ${tpl.targetName} → ${StockConversionPdfService.formatQty(tpl.sourceQty)} ${tpl.sourceUom} ${tpl.sourceName} (Dibalik)'
-                                            : '${StockConversionPdfService.formatQty(tpl.sourceQty)} ${tpl.sourceUom} ${tpl.sourceName} → ${StockConversionPdfService.formatQty(tpl.targetQty)} ${tpl.targetUom} ${tpl.targetName}',
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          color: SolluColors.textMuted,
-                                        ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Kode: $srcCode → $tgtCode',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                color: SolluColors.textMuted,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'Stok asal: ${StockConversionPdfService.formatQty(srcStock)}',
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              color: SolluColors.textMuted,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                              if (tpl.isBidirectional)
-                                IconButton(
-                                  tooltip: 'Gunakan Arah Sebaliknya (⇄)',
-                                  onPressed: () => Navigator.of(context).pop(
-                                    _TemplatePickerSelection(
-                                      template: tpl,
-                                      useReversed: !tpl.suggestedReversed,
+                                if (tpl.isBidirectional) ...[
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    tooltip: 'Gunakan Arah Sebaliknya (⇄)',
+                                    onPressed: () => Navigator.of(context).pop(
+                                      _TemplatePickerSelection(
+                                        template: tpl,
+                                        useReversed: !tpl.suggestedReversed,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.swap_horiz,
+                                      size: 18,
+                                      color: SolluColors.info,
                                     ),
                                   ),
-                                  icon: const Icon(
-                                    Icons.swap_horiz,
-                                    color: SolluColors.info,
-                                  ),
-                                ),
-                            ],
+                                ],
+                              ],
+                            ),
                           ),
                         );
                       },

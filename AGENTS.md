@@ -27,6 +27,7 @@ Before designing or modifying code, ensure compliance with the standing rules:
 - `riverpod-development`: State management, caching, Riverpod best practices.
 - `drift-database`: SQLite, DAO, and schema migrations.
 - `domain-offline-sync`: Queueing, retry mechanisms, resolving conflicts.
+- `domain-stock-conversion`: 1:1 Stock Conversion (Drift v19, offline intra-outlet outbox vs online cross-outlet, Effective Local Stock, Dual-Gate HPP, file map).
 - `domain-pos-printing`: Thermal printing over Bluetooth/USB.
 - `api-contract-standards`: Shared guide for syncing backend and frontend data.
 - `domain-windows-release`: Windows ZIP self-update, failed update Discord error reporting, `APP_PUBLISHER` `.env` & `AppData` migration, and Developer Mode storage paths.

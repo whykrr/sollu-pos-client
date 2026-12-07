@@ -302,7 +302,7 @@ class _StockConversionsScreenState
                 ),
               ),
               Text(
-                'Pecah atau ubah satuan antar barang secara akurat (dalam outlet maupun lintas outlet)',
+                'Pecah atau gabung stok antar kemasan dan barang dengan perhitungan HPP otomatis di tokomu',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.normal,
@@ -450,28 +450,6 @@ class _StockConversionsScreenState
                         _fetchRemote(page: 1);
                       },
                     ),
-                    if (policy.conversionSettings.allowCrossOutlet)
-                      SolluFilterDropdown<StockConversionDirectionFilter>(
-                        label: 'Arah',
-                        value: filter.conversionType,
-                        allOptionLabel: 'Semua Arah',
-                        options: StockConversionDirectionFilter.values
-                            .map(
-                              (t) => SolluFilterOption(
-                                value: t,
-                                label: t.label,
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (val) {
-                          ref
-                              .read(stockConversionFilterProvider.notifier)
-                              .setConversionType(
-                                val ?? StockConversionDirectionFilter.all,
-                              );
-                          _fetchRemote(page: 1);
-                        },
-                      ),
                   ],
                   search: SolluFilterSearch(
                     controller: _searchController,
@@ -557,6 +535,11 @@ class _StockConversionsScreenState
                 ),
               ),
               const SizedBox(height: 10),
+
+              if (policy.conversionSettings.allowCrossOutlet) ...[
+                _buildDirectionTabs(filter.conversionType),
+                const SizedBox(height: 8),
+              ],
 
               Expanded(
                 child: Container(
@@ -843,25 +826,32 @@ class _StockConversionsScreenState
           child: Row(
             children: [
               Expanded(
-                flex: 22,
+                flex: 18,
                 child: sortHeader(
-                  'Nomor',
+                  'No. Konversi',
                   StockConversionSortField.conversionNumber,
                 ),
               ),
               Expanded(
-                flex: 16,
+                flex: 14,
                 child: sortHeader('Tanggal', StockConversionSortField.createdAt),
               ),
-              const Expanded(flex: 22, child: Text('Rute Outlet', style: _thStyle)),
-              const Expanded(flex: 10, child: Text('Barang', style: _thStyle)),
+              const Expanded(
+                flex: 20,
+                child: Text('Outlet / Rute', style: _thStyle),
+              ),
+              const Expanded(flex: 12, child: Text('Tipe', style: _thStyle)),
+              const Expanded(
+                flex: 11,
+                child: Text('Jumlah Baris', style: _thStyle),
+              ),
               Expanded(
-                flex: 16,
+                flex: 14,
                 child: sortHeader('Status', StockConversionSortField.status),
               ),
               const Expanded(
-                flex: 14,
-                child: Text('Dibuat Oleh', style: _thStyle),
+                flex: 11,
+                child: Text('Pembuat', style: _thStyle),
               ),
               const SizedBox(
                 width: 96,
@@ -897,7 +887,7 @@ class _StockConversionsScreenState
                   child: Row(
                     children: [
                       Expanded(
-                        flex: 22,
+                        flex: 18,
                         child: Row(
                           children: [
                             Flexible(
@@ -933,7 +923,7 @@ class _StockConversionsScreenState
                         ),
                       ),
                       Expanded(
-                        flex: 16,
+                        flex: 14,
                         child: Text(
                           dateFmt.format(row.createdAt),
                           style: const TextStyle(
@@ -943,7 +933,7 @@ class _StockConversionsScreenState
                         ),
                       ),
                       Expanded(
-                        flex: 22,
+                        flex: 20,
                         child: Text(
                           row.isCrossOutlet
                               ? '${row.fromOutletName ?? '-'} → ${row.toOutletName ?? '-'}'
@@ -961,9 +951,16 @@ class _StockConversionsScreenState
                         ),
                       ),
                       Expanded(
-                        flex: 10,
+                        flex: 12,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _scopeBadge(row.isCrossOutlet),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 11,
                         child: Text(
-                          '${row.itemsCount} Barang',
+                          '${row.itemsCount} Item',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -972,14 +969,14 @@ class _StockConversionsScreenState
                         ),
                       ),
                       Expanded(
-                        flex: 16,
+                        flex: 14,
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: _statusBadge(status),
                         ),
                       ),
                       Expanded(
-                        flex: 14,
+                        flex: 11,
                         child: Text(
                           row.creatorName ?? '-',
                           overflow: TextOverflow.ellipsis,
@@ -1188,6 +1185,126 @@ class _StockConversionsScreenState
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDirectionTabs(StockConversionDirectionFilter active) {
+    final tabs = [
+      (
+        type: StockConversionDirectionFilter.all,
+        label: 'Semua',
+        activeColor: SolluColors.primary,
+        dotColor: null,
+      ),
+      (
+        type: StockConversionDirectionFilter.intra,
+        label: 'Dalam Outlet',
+        activeColor: SolluColors.info,
+        dotColor: null,
+      ),
+      (
+        type: StockConversionDirectionFilter.incoming,
+        label: 'Konversi Masuk',
+        activeColor: SolluColors.success,
+        dotColor: SolluColors.success,
+      ),
+      (
+        type: StockConversionDirectionFilter.outgoing,
+        label: 'Konversi Keluar',
+        activeColor: SolluColors.warning,
+        dotColor: SolluColors.warning,
+      ),
+    ];
+
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: SolluColors.border)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final t in tabs)
+              InkWell(
+                onTap: () {
+                  ref
+                      .read(stockConversionFilterProvider.notifier)
+                      .setConversionType(t.type);
+                  _fetchRemote(page: 1);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        width: 2,
+                        color: active == t.type
+                            ? t.activeColor
+                            : Colors.transparent,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (t.dotColor != null) ...[
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: t.dotColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        t.label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: active == t.type
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: active == t.type
+                              ? t.activeColor
+                              : SolluColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _scopeBadge(bool isCrossOutlet) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: isCrossOutlet
+            ? const Color(0xFFF5F3FF)
+            : const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isCrossOutlet ? const Color(0xFFDDD6FE) : SolluColors.border,
+        ),
+      ),
+      child: Text(
+        isCrossOutlet ? 'Lintas Outlet' : 'Dalam Outlet',
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: isCrossOutlet
+              ? const Color(0xFF7C3AED)
+              : SolluColors.textMuted,
         ),
       ),
     );

@@ -271,11 +271,30 @@ class ConversionTemplateModel {
     if (name != null && name!.trim().isNotEmpty) return name!.trim();
     return '$sourceName → $targetName';
   }
+
+  String formatLabel({bool? reversedOverride}) {
+    if (name != null && name!.trim().isNotEmpty) return name!.trim();
+    final rev = reversedOverride ?? suggestedReversed;
+    final arrow = isBidirectional ? '⇄' : '→';
+    final sQty = _fmtQty(sourceQty);
+    final tQty = _fmtQty(targetQty);
+    if (rev) {
+      return '$targetName ($tQty) $arrow $sourceName ($sQty)';
+    }
+    return '$sourceName ($sQty) $arrow $targetName ($tQty)';
+  }
+
+  static String _fmtQty(double v) {
+    if (v == v.roundToDouble()) return v.toInt().toString();
+    return v.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
+  }
 }
 
 /// Editable line item inside `ConversionFormDialog`.
 class ConversionFormLineItem {
   String? templateId;
+  ConversionTemplateModel? templateMeta;
+  bool isReversed;
   String sourceInventoryItemId;
   String sourceName;
   String? sourceCode;
@@ -298,6 +317,8 @@ class ConversionFormLineItem {
 
   ConversionFormLineItem({
     this.templateId,
+    this.templateMeta,
+    this.isReversed = false,
     this.sourceInventoryItemId = '',
     this.sourceName = '',
     this.sourceCode,
@@ -316,6 +337,18 @@ class ConversionFormLineItem {
     this.saveAsTemplate = false,
     this.notes = '',
   });
+
+  bool get hasTemplate => templateId != null && templateId!.isNotEmpty;
+  bool get canFlip => hasTemplate && (templateMeta?.isBidirectional ?? false);
+  String get templateDisplayLabel {
+    if (templateMeta != null) {
+      return templateMeta!.formatLabel(reversedOverride: isReversed);
+    }
+    if (hasTemplate && hasSource && hasTarget) {
+      return '$sourceName → $targetName';
+    }
+    return '';
+  }
 
   bool get hasSource => sourceInventoryItemId.isNotEmpty;
   bool get hasTarget => targetInventoryItemId.isNotEmpty;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,11 +32,27 @@ class ConversionTemplateManagerDialog extends ConsumerStatefulWidget {
 class _ConversionTemplateManagerDialogState
     extends ConsumerState<ConversionTemplateManagerDialog> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final TextEditingController _srcQtyCtrl = TextEditingController(text: '1');
+  final TextEditingController _tgtQtyCtrl = TextEditingController(text: '1');
+  final ScrollController _tableHScrollCtrl = ScrollController();
+
   Timer? _debounce;
   String _search = '';
   bool _isLoading = true;
+  bool _isSaving = false;
   String? _errorMessage;
   List<ConversionTemplateModel> _templates = const [];
+
+  // Inline Create/Edit form state
+  ConversionTemplateModel? _editingTemplate;
+  String _sourceId = '';
+  String _sourceName = '';
+  String _sourceUom = 'Pcs';
+  String _targetId = '';
+  String _targetName = '';
+  String _targetUom = 'Pcs';
+  bool _isBidirectional = false;
+  bool _isActive = true;
 
   @override
   void initState() {
@@ -49,6 +66,9 @@ class _ConversionTemplateManagerDialogState
   void dispose() {
     _debounce?.cancel();
     _searchCtrl.dispose();
+    _srcQtyCtrl.dispose();
+    _tgtQtyCtrl.dispose();
+    _tableHScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -90,13 +110,137 @@ class _ConversionTemplateManagerDialogState
     _debounce = Timer(const Duration(milliseconds: 300), _loadTemplates);
   }
 
-  Future<void> _openEditor({ConversionTemplateModel? existing}) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _TemplateEditorModal(existing: existing),
+  void _resetForm() {
+    setState(() {
+      _editingTemplate = null;
+      _sourceId = '';
+      _sourceName = '';
+      _sourceUom = 'Pcs';
+      _targetId = '';
+      _targetName = '';
+      _targetUom = 'Pcs';
+      _srcQtyCtrl.text = '1';
+      _tgtQtyCtrl.text = '1';
+      _isBidirectional = false;
+      _isActive = true;
+    });
+  }
+
+  void _startEdit(ConversionTemplateModel tpl) {
+    setState(() {
+      _editingTemplate = tpl;
+      _sourceId = tpl.sourceInventoryItemId;
+      _sourceName = tpl.sourceName;
+      _sourceUom = tpl.sourceUom;
+      _targetId = tpl.targetInventoryItemId;
+      _targetName = tpl.targetName;
+      _targetUom = tpl.targetUom;
+      _srcQtyCtrl.text = StockConversionPdfService.formatQty(tpl.sourceQty);
+      _tgtQtyCtrl.text = StockConversionPdfService.formatQty(tpl.targetQty);
+      _isBidirectional = tpl.isBidirectional;
+      _isActive = tpl.isActive;
+    });
+  }
+
+  Future<void> _pickItem({required bool isSource}) async {
+    final picked = await ConversionItemPickerDialog.show(
+      context,
+      title: isSource ? 'Pilih Barang Sumber' : 'Pilih Barang Tujuan',
+      role: 'all',
+      excludeItemId: isSource ? null : _sourceId,
+      selectedItemId: isSource ? _sourceId : _targetId,
     );
-    if (saved == true && mounted) {
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isSource) {
+        _sourceId = picked.inventoryItemId;
+        _sourceName = picked.name;
+        _sourceUom = picked.uom;
+        if (_targetId == picked.inventoryItemId) {
+          _targetId = '';
+          _targetName = '';
+          _targetUom = 'Pcs';
+        }
+      } else {
+        _targetId = picked.inventoryItemId;
+        _targetName = picked.name;
+        _targetUom = picked.uom;
+      }
+    });
+  }
+
+  Future<void> _saveTemplate() async {
+    final srcQty = double.tryParse(_srcQtyCtrl.text.replaceAll(',', '.')) ?? 0;
+    final tgtQty = double.tryParse(_tgtQtyCtrl.text.replaceAll(',', '.')) ?? 0;
+
+    if (_sourceId.isEmpty || _targetId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Pilih barang sumber dan barang tujuan terlebih dahulu ya.',
+          ),
+          backgroundColor: SolluColors.danger,
+        ),
+      );
+      return;
+    }
+    if (_sourceId == _targetId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Barang sumber dan barang tujuan harus berbeda.'),
+          backgroundColor: SolluColors.danger,
+        ),
+      );
+      return;
+    }
+    if (srcQty <= 0 || tgtQty <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Kuantitas sumber dan hasil harus lebih dari 0.'),
+          backgroundColor: SolluColors.danger,
+        ),
+      );
+      return;
+    }
+
+    final actorId = ref.read(inventoryConversionPolicyProvider).activeEmployeeId;
+    if (actorId == null || actorId.isEmpty) return;
+
+    setState(() => _isSaving = true);
+    final repo = ref.read(stockConversionRepositoryProvider);
+    final res = _editingTemplate != null
+        ? await repo.updateTemplate(
+            templateId: _editingTemplate!.id,
+            actorId: actorId,
+            name: _editingTemplate!.name,
+            sourceInventoryItemId: _sourceId,
+            targetInventoryItemId: _targetId,
+            sourceQty: srcQty,
+            targetQty: tgtQty,
+            isBidirectional: _isBidirectional,
+            isActive: _isActive,
+          )
+        : await repo.createTemplate(
+            actorId: actorId,
+            sourceInventoryItemId: _sourceId,
+            targetInventoryItemId: _targetId,
+            sourceQty: srcQty,
+            targetQty: tgtQty,
+            isBidirectional: _isBidirectional,
+            isActive: _isActive,
+          );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message),
+        backgroundColor: res.success ? SolluColors.success : SolluColors.danger,
+      ),
+    );
+    if (res.success) {
+      _resetForm();
       _loadTemplates();
     }
   }
@@ -105,9 +249,9 @@ class _ConversionTemplateManagerDialogState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Template Rasio'),
-        content: Text(
-          'Hapus template "${tpl.displayTitle}"? Tindakan ini tidak dapat dibatalkan.',
+        title: const Text('Hapus Template Rasio Ini?'),
+        content: const Text(
+          'Dokumen konversi yang sudah dibuat sebelumnya tidak akan terpengaruh.',
         ),
         actions: [
           TextButton(
@@ -121,7 +265,7 @@ class _ConversionTemplateManagerDialogState
               foregroundColor: Colors.white,
               elevation: 0,
             ),
-            child: const Text('Ya, Hapus'),
+            child: const Text('Hapus'),
           ),
         ],
       ),
@@ -143,6 +287,9 @@ class _ConversionTemplateManagerDialogState
       ),
     );
     if (res.success) {
+      if (_editingTemplate?.id == tpl.id) {
+        _resetForm();
+      }
       _loadTemplates();
     }
   }
@@ -150,58 +297,31 @@ class _ConversionTemplateManagerDialogState
   @override
   Widget build(BuildContext context) {
     final policy = ref.watch(inventoryConversionPolicyProvider);
+    final canManage = policy.canCreate || policy.canUpdate;
 
     return Dialog(
       backgroundColor: SolluColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 650),
+        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 720),
         child: Column(
           children: [
+            // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 12),
               child: Row(
                 children: [
                   const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Kelola Template Rasio Konversi',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: SolluColors.textDark,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Simpan rasio baku (mis. 1 Dus = 24 Pcs) untuk mempercepat input konversi',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: SolluColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (policy.canCreate)
-                    ElevatedButton.icon(
-                      onPressed: () => _openEditor(),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Tambah Template'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: SolluColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        minimumSize: const Size(0, 34),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                    child: Text(
+                      'Template Rasio Konversi',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SolluColors.textDark,
                       ),
                     ),
-                  const SizedBox(width: 6),
+                  ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close, color: SolluColors.textMuted),
@@ -211,448 +331,619 @@ class _ConversionTemplateManagerDialogState
             ),
             const Divider(height: 1, color: SolluColors.border),
 
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: SolluFilterSearch(
-                controller: _searchCtrl,
-                value: _search,
-                placeholder: 'Cari nama template atau nama/kode/barcode barang...',
-                onChanged: _onSearchChanged,
-                onClear: () {
-                  _searchCtrl.clear();
-                  _onSearchChanged('');
-                },
-              ),
-            ),
-
+            // Body
             Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _errorMessage != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.cloud_off,
-                              size: 36,
-                              color: SolluColors.warning,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  // Inline Form Tambah / Edit Template
+                  if (canManage) ...[
+                    _buildInlineForm(),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Search Bar
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    child: SolluFilterSearch(
+                      controller: _searchCtrl,
+                      value: _search,
+                      placeholder:
+                          'Cari template, nama barang, kode, atau barcode...',
+                      onChanged: _onSearchChanged,
+                      onClear: () {
+                        _searchCtrl.clear();
+                        _onSearchChanged('');
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Table / List
+                  if (_isLoading)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_errorMessage != null)
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: SolluColors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: SolluColors.border),
+                      ),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.cloud_off,
+                            size: 32,
+                            color: SolluColors.warning,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: SolluColors.textMuted,
                             ),
-                            const SizedBox(height: 10),
-                            Text(
-                              _errorMessage!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: SolluColors.textMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              onPressed: _loadTemplates,
-                              icon: const Icon(Icons.refresh, size: 15),
-                              label: const Text('Coba Lagi'),
-                            ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: _loadTemplates,
+                            icon: const Icon(Icons.refresh, size: 15),
+                            label: const Text('Coba Lagi'),
+                          ),
+                        ],
                       ),
                     )
-                  : _templates.isEmpty
-                  ? const Center(
+                  else if (_templates.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: SolluColors.surfaceMuted.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: SolluColors.borderHover),
+                      ),
                       child: Text(
-                        'Belum ada template rasio konversi tersimpan.',
-                        style: TextStyle(
-                          fontSize: 13,
+                        _search.trim().isNotEmpty
+                            ? 'Template rasio yang kamu cari tidak ditemukan.'
+                            : 'Belum ada template rasio konversi. Tambahkan preset di atas agar staf gudang tidak perlu menghitung rasio manual.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
                           color: SolluColors.textMuted,
                         ),
                       ),
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                      itemCount: _templates.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, idx) {
-                        final tpl = _templates[idx];
-                        return Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: SolluColors.surface,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: SolluColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            tpl.displayTitle,
-                                            style: const TextStyle(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.bold,
-                                              color: SolluColors.textDark,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        if (tpl.isBidirectional) ...[
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFE0F2FE),
-                                              borderRadius:
-                                                  BorderRadius.circular(5),
-                                            ),
-                                            child: const Text(
-                                              '⇄ Bolak-Balik',
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: SolluColors.info,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${StockConversionPdfService.formatQty(tpl.sourceQty)} ${tpl.sourceUom} ${tpl.sourceName} → ${StockConversionPdfService.formatQty(tpl.targetQty)} ${tpl.targetUom} ${tpl.targetName}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: SolluColors.textMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (policy.canUpdate)
-                                IconButton(
-                                  tooltip: 'Ubah Template',
-                                  onPressed: () => _openEditor(existing: tpl),
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 18,
-                                    color: SolluColors.info,
-                                  ),
-                                ),
-                              if (policy.canDeleteDirectly)
-                                IconButton(
-                                  tooltip: 'Hapus Template',
-                                  onPressed: () => _deleteTemplate(tpl),
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    size: 18,
-                                    color: SolluColors.danger,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
+                  else
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (constraints.maxWidth >= 600) {
+                          return _buildDesktopTable(
+                            constraints.maxWidth,
+                            policy,
+                          );
+                        }
+                        return _buildMobileCards(policy);
                       },
                     ),
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
-}
 
-class _TemplateEditorModal extends ConsumerStatefulWidget {
-  final ConversionTemplateModel? existing;
-
-  const _TemplateEditorModal({this.existing});
-
-  @override
-  ConsumerState<_TemplateEditorModal> createState() =>
-      _TemplateEditorModalState();
-}
-
-class _TemplateEditorModalState extends ConsumerState<_TemplateEditorModal> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _srcQtyCtrl;
-  late final TextEditingController _tgtQtyCtrl;
-
-  String _sourceId = '';
-  String _sourceName = '';
-  String _sourceUom = 'Pcs';
-  String _targetId = '';
-  String _targetName = '';
-  String _targetUom = 'Pcs';
-  bool _isBidirectional = false;
-  bool _isSaving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final e = widget.existing;
-    _nameCtrl = TextEditingController(text: e?.name ?? '');
-    _srcQtyCtrl = TextEditingController(
-      text: e != null ? StockConversionPdfService.formatQty(e.sourceQty) : '1',
-    );
-    _tgtQtyCtrl = TextEditingController(
-      text: e != null ? StockConversionPdfService.formatQty(e.targetQty) : '1',
-    );
-    if (e != null) {
-      _sourceId = e.sourceInventoryItemId;
-      _sourceName = e.sourceName;
-      _sourceUom = e.sourceUom;
-      _targetId = e.targetInventoryItemId;
-      _targetName = e.targetName;
-      _targetUom = e.targetUom;
-      _isBidirectional = e.isBidirectional;
-    }
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _srcQtyCtrl.dispose();
-    _tgtQtyCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickItem({required bool isSource}) async {
-    final picked = await ConversionItemPickerDialog.show(
-      context,
-      title: isSource ? 'Pilih Barang Sumber' : 'Pilih Barang Tujuan',
-      role: 'all',
-      excludeItemId: isSource ? _targetId : _sourceId,
-      selectedItemId: isSource ? _sourceId : _targetId,
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      if (isSource) {
-        _sourceId = picked.inventoryItemId;
-        _sourceName = picked.name;
-        _sourceUom = picked.uom;
-      } else {
-        _targetId = picked.inventoryItemId;
-        _targetName = picked.name;
-        _targetUom = picked.uom;
-      }
-    });
-  }
-
-  Future<void> _save() async {
-    final srcQty = double.tryParse(_srcQtyCtrl.text.replaceAll(',', '.')) ?? 0;
-    final tgtQty = double.tryParse(_tgtQtyCtrl.text.replaceAll(',', '.')) ?? 0;
-    if (_sourceId.isEmpty || _targetId.isEmpty || _sourceId == _targetId) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pilih Barang Sumber dan Barang Tujuan yang berbeda.'),
-          backgroundColor: SolluColors.danger,
-        ),
-      );
-      return;
-    }
-    if (srcQty <= 0 || tgtQty <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Kuantitas sumber dan hasil harus lebih dari 0.'),
-          backgroundColor: SolluColors.danger,
-        ),
-      );
-      return;
-    }
-
-    final actorId = ref.read(inventoryConversionPolicyProvider).activeEmployeeId;
-    if (actorId == null || actorId.isEmpty) return;
-
-    setState(() => _isSaving = true);
-    final repo = ref.read(stockConversionRepositoryProvider);
-    final res = widget.existing != null
-        ? await repo.updateTemplate(
-            templateId: widget.existing!.id,
-            actorId: actorId,
-            name: _nameCtrl.text,
-            sourceInventoryItemId: _sourceId,
-            targetInventoryItemId: _targetId,
-            sourceQty: srcQty,
-            targetQty: tgtQty,
-            isBidirectional: _isBidirectional,
-          )
-        : await repo.createTemplate(
-            actorId: actorId,
-            name: _nameCtrl.text,
-            sourceInventoryItemId: _sourceId,
-            targetInventoryItemId: _targetId,
-            sourceQty: srcQty,
-            targetQty: tgtQty,
-            isBidirectional: _isBidirectional,
-          );
-
-    if (!mounted) return;
-    setState(() => _isSaving = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(res.message),
-        backgroundColor: res.success ? SolluColors.success : SolluColors.danger,
+  Widget _buildInlineForm() {
+    final isEditing = _editingTemplate != null;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: SolluColors.surfaceMuted.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SolluColors.border),
       ),
-    );
-    if (res.success) {
-      Navigator.of(context).pop(true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      title: Text(
-        widget.existing != null
-            ? 'Ubah Template Rasio'
-            : 'Tambah Template Rasio',
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-      ),
-      content: SizedBox(
-        width: 480,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _nameCtrl,
-              decoration: InputDecoration(
-                labelText: 'Nama Template (Opsional)',
-                hintText: 'Mis. Pecah Dus Aqua 600ml',
-                isDense: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isEditing
+                      ? 'Edit Template Rasio'
+                      : 'Tambah Template Rasio Baru',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    color: SolluColors.textDark,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            _ItemButtonField(
-              label: 'Barang Sumber *',
-              valueText: _sourceName.isEmpty
-                  ? 'Pilih barang sumber...'
-                  : '$_sourceName ($_sourceUom)',
-              hasValue: _sourceName.isNotEmpty,
-              onTap: () => _pickItem(isSource: true),
-            ),
-            const SizedBox(height: 10),
-            _ItemButtonField(
-              label: 'Barang Tujuan *',
-              valueText: _targetName.isEmpty
-                  ? 'Pilih barang tujuan...'
-                  : '$_targetName ($_targetUom)',
-              hasValue: _targetName.isNotEmpty,
-              onTap: () => _pickItem(isSource: false),
-            ),
-            const SizedBox(height: 12),
-            Row(
+              if (isEditing)
+                TextButton(
+                  onPressed: _resetForm,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: SolluColors.textMuted,
+                  ),
+                  child: const Text(
+                    'Batal Edit',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final twoCols = constraints.maxWidth >= 540;
+              final srcPicker = _ItemSelectorField(
+                label: 'Barang Sumber *',
+                valueText: _sourceName.isEmpty
+                    ? 'Pilih barang sumber (mis. Aqua Dus)...'
+                    : '$_sourceName ($_sourceUom)',
+                hasValue: _sourceName.isNotEmpty,
+                onTap: () => _pickItem(isSource: true),
+              );
+              final tgtPicker = _ItemSelectorField(
+                label: 'Barang Tujuan *',
+                valueText: _targetName.isEmpty
+                    ? 'Pilih barang tujuan (mis. Aqua 600ml Pcs)...'
+                    : '$_targetName ($_targetUom)',
+                hasValue: _targetName.isNotEmpty,
+                onTap: () => _pickItem(isSource: false),
+              );
+              final srcQtyField = _QtyInputField(
+                label: 'Qty Sumber *',
+                controller: _srcQtyCtrl,
+              );
+              final tgtQtyField = _QtyInputField(
+                label: 'Qty Hasil *',
+                controller: _tgtQtyCtrl,
+              );
+
+              if (twoCols) {
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: srcPicker),
+                        const SizedBox(width: 8),
+                        Expanded(child: tgtPicker),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: srcQtyField),
+                        const SizedBox(width: 8),
+                        Expanded(child: tgtQtyField),
+                      ],
+                    ),
+                  ],
+                );
+              }
+
+              return Column(
+                children: [
+                  srcPicker,
+                  const SizedBox(height: 8),
+                  tgtPicker,
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: srcQtyField),
+                      const SizedBox(width: 8),
+                      Expanded(child: tgtQtyField),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 44,
+                        height: 26,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Switch.adaptive(
+                            value: _isBidirectional,
+                            activeTrackColor: SolluColors.primary,
+                            onChanged: (v) =>
+                                setState(() => _isBidirectional = v),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'Bisa Dibalik (Bidirectional)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 44,
+                        height: 26,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Switch.adaptive(
+                            value: _isActive,
+                            activeTrackColor: SolluColors.primary,
+                            onChanged: (v) => setState(() => _isActive = v),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'Aktif',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              ElevatedButton.icon(
+                onPressed: _isSaving ? null : _saveTemplate,
+                icon: _isSaving
+                    ? const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.save_outlined, size: 15),
+                label: Text(isEditing ? 'Simpan Perubahan' : 'Simpan Template'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: SolluColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopTable(
+    double maxWidth,
+    InventoryConversionAccessPolicy policy,
+  ) {
+    final tableWidth = math.max(maxWidth, 680.0);
+    const thStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: SolluColors.textMuted,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: SolluColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SolluColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Scrollbar(
+        controller: _tableHScrollCtrl,
+        thumbVisibility: tableWidth > maxWidth,
+        child: SingleChildScrollView(
+          controller: _tableHScrollCtrl,
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: tableWidth,
+            child: Column(
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _srcQtyCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: 'Qty Sumber ($_sourceUom)',
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: SolluColors.surfaceMuted,
+                    border: Border(
+                      bottom: BorderSide(color: SolluColors.border),
                     ),
                   ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    '→',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  child: const Row(
+                    children: [
+                      Expanded(
+                        flex: 26,
+                        child: Text('Barang Sumber', style: thStyle),
+                      ),
+                      SizedBox(
+                        width: 110,
+                        child: Text(
+                          'Rasio',
+                          textAlign: TextAlign.center,
+                          style: thStyle,
+                        ),
+                      ),
+                      Expanded(
+                        flex: 26,
+                        child: Text('Barang Tujuan', style: thStyle),
+                      ),
+                      SizedBox(
+                        width: 90,
+                        child: Text(
+                          'Status',
+                          textAlign: TextAlign.center,
+                          style: thStyle,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 86,
+                        child: Text(
+                          'Aksi',
+                          textAlign: TextAlign.center,
+                          style: thStyle,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: TextField(
-                    controller: _tgtQtyCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: 'Qty Hasil ($_targetUom)',
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
+                for (int i = 0; i < _templates.length; i++) ...[
+                  if (i > 0)
+                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  _buildDesktopRow(_templates[i], policy),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopRow(
+    ConversionTemplateModel tpl,
+    InventoryConversionAccessPolicy policy,
+  ) {
+    final arrow = tpl.isBidirectional ? '⇄' : '→';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            flex: 26,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tpl.sourceName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+                Text(
+                  'Kode: ${tpl.sourceCode ?? '-'} • ${tpl.sourceUom}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: SolluColors.neutralMuted,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _isBidirectional,
-              onChanged: (v) => setState(() => _isBidirectional = v ?? false),
-              title: const Text(
-                'Bisa dibalik arahnya (Bidirectional)',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text(
-                'Misalnya bisa digunakan baik Dus → Pcs maupun Pcs → Dus',
-                style: TextStyle(fontSize: 11, color: SolluColors.textMuted),
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Batal'),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving ? null : _save,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: SolluColors.primary,
-            foregroundColor: Colors.white,
-            elevation: 0,
           ),
-          child: _isSaving
-              ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
+          SizedBox(
+            width: 110,
+            child: Text(
+              '${StockConversionPdfService.formatQty(tpl.sourceQty)} $arrow ${StockConversionPdfService.formatQty(tpl.targetQty)}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: SolluColors.textDark,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 26,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tpl.targetName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: SolluColors.textDark,
                   ),
-                )
-              : const Text('Simpan Template'),
-        ),
+                ),
+                Text(
+                  'Kode: ${tpl.targetCode ?? '-'} • ${tpl.targetUom}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: SolluColors.neutralMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 90,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: tpl.isActive
+                      ? const Color(0xFFECFDF5)
+                      : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: tpl.isActive
+                        ? const Color(0xFFA7F3D0)
+                        : SolluColors.border,
+                  ),
+                ),
+                child: Text(
+                  tpl.isActive ? 'Aktif' : 'Nonaktif',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: tpl.isActive
+                        ? SolluColors.success
+                        : SolluColors.textMuted,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 86,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (policy.canUpdate)
+                  IconButton(
+                    tooltip: 'Edit Template',
+                    onPressed: () => _startEdit(tpl),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 16,
+                      color: SolluColors.info,
+                    ),
+                  ),
+                if (policy.canDeleteDirectly)
+                  IconButton(
+                    tooltip: 'Hapus Template',
+                    onPressed: () => _deleteTemplate(tpl),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 16,
+                      color: SolluColors.danger,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileCards(InventoryConversionAccessPolicy policy) {
+    return Column(
+      children: [
+        for (final tpl in _templates)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: SolluColors.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: SolluColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tpl.displayTitle,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${StockConversionPdfService.formatQty(tpl.sourceQty)} ${tpl.sourceUom} ${tpl.isBidirectional ? '⇄' : '→'} ${StockConversionPdfService.formatQty(tpl.targetQty)} ${tpl.targetUom}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: SolluColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (policy.canUpdate)
+                  IconButton(
+                    tooltip: 'Edit Template',
+                    onPressed: () => _startEdit(tpl),
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 17,
+                      color: SolluColors.info,
+                    ),
+                  ),
+                if (policy.canDeleteDirectly)
+                  IconButton(
+                    tooltip: 'Hapus Template',
+                    onPressed: () => _deleteTemplate(tpl),
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 17,
+                      color: SolluColors.danger,
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }
 }
 
-class _ItemButtonField extends StatelessWidget {
+class _ItemSelectorField extends StatelessWidget {
   final String label;
   final String valueText;
   final bool hasValue;
   final VoidCallback onTap;
 
-  const _ItemButtonField({
+  const _ItemSelectorField({
     required this.label,
     required this.valueText,
     required this.hasValue,
@@ -667,7 +958,7 @@ class _ItemButtonField extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: 11.5,
             fontWeight: FontWeight.w600,
             color: SolluColors.textDark,
           ),
@@ -675,12 +966,12 @@ class _ItemButtonField extends StatelessWidget {
         const SizedBox(height: 4),
         InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
           child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(6),
               border: Border.all(color: SolluColors.border),
               color: SolluColors.surface,
             ),
@@ -689,21 +980,72 @@ class _ItemButtonField extends StatelessWidget {
                 Expanded(
                   child: Text(
                     valueText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       color: hasValue
                           ? SolluColors.textDark
                           : SolluColors.textMuted,
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const Icon(
-                  Icons.search,
+                  Icons.keyboard_arrow_down,
                   size: 16,
                   color: SolluColors.textMuted,
                 ),
               ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QtyInputField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+
+  const _QtyInputField({required this.label, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: SolluColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 4),
+        TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          ],
+          style: const TextStyle(fontSize: 12.5),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: SolluColors.surface,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: const BorderSide(color: SolluColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: const BorderSide(color: SolluColors.border),
             ),
           ),
         ),

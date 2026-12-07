@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,6 +73,7 @@ class ConversionReceiveDialog extends ConsumerStatefulWidget {
 
 class _ConversionReceiveDialogState
     extends ConsumerState<ConversionReceiveDialog> {
+  final ScrollController _tableHScrollCtrl = ScrollController();
   late final List<_ReceiveLineDraft> _lines;
   bool _isSubmitting = false;
 
@@ -95,6 +98,7 @@ class _ConversionReceiveDialogState
 
   @override
   void dispose() {
+    _tableHScrollCtrl.dispose();
     for (final line in _lines) {
       line.dispose();
     }
@@ -185,19 +189,19 @@ class _ConversionReceiveDialogState
     return Dialog(
       backgroundColor: SolluColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 740, maxHeight: 640),
+        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 680),
         child: Column(
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 12),
               child: Row(
                 children: [
                   const Expanded(
                     child: Text(
-                      'Konfirmasi Penerimaan Barang',
+                      'Konfirmasi Penerimaan Konversi',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -225,7 +229,7 @@ class _ConversionReceiveDialogState
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: SolluColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: SolluColors.border),
                     ),
                     child: Row(
@@ -266,7 +270,7 @@ class _ConversionReceiveDialogState
                               Text(
                                 h.isCrossOutlet
                                     ? '${h.fromOutletName ?? '-'} → ${h.toOutletName ?? '-'}'
-                                    : '${h.fromOutletName ?? '-'} (Dalam Outlet)',
+                                    : (h.fromOutletName ?? '-'),
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -280,133 +284,40 @@ class _ConversionReceiveDialogState
                     ),
                   ),
                   const SizedBox(height: 12),
-                  for (final line in _lines) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: SolluColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: SolluColors.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      line.targetName,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: SolluColors.textDark,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Dari: ${line.sourceName} (${StockConversionPdfService.formatQty(line.sourceQty)} ${line.sourceUom}) • Target: ${StockConversionPdfService.formatQty(line.targetQty)} ${line.targetUom}',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: SolluColors.textMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (line.difference > 0.0001)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFEF2F2),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: const Color(0xFFFECACA),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'Selisih -${StockConversionPdfService.formatQty(line.difference)}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: SolluColors.danger,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              SizedBox(
-                                width: 150,
-                                child: TextField(
-                                  controller: line.qtyCtrl,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.allow(
-                                      RegExp(r'[0-9.,]'),
-                                    ),
-                                  ],
-                                  onChanged: (_) => setState(() {}),
-                                  decoration: InputDecoration(
-                                    labelText: 'Qty Diterima (${line.targetUom})',
-                                    isDense: true,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: line.reasonCtrl,
-                                  enabled: line.difference > 0.0001,
-                                  decoration: InputDecoration(
-                                    labelText: line.difference > 0.0001
-                                        ? 'Alasan Selisih'
-                                        : 'Sesuai target',
-                                    hintText: 'Contoh: pecah/susut di jalan',
-                                    isDense: true,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth >= 600) {
+                        return _buildDesktopTable(constraints.maxWidth);
+                      }
+                      return _buildMobileCards();
+                    },
+                  ),
                 ],
               ),
             ),
 
-            // Footer
+            // Footer (Batal kiri, Konfirmasi Penerimaan kanan)
             const Divider(height: 1, color: SolluColors.border),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  TextButton(
+                  OutlinedButton(
                     onPressed: _isSubmitting
                         ? null
                         : () => Navigator.of(context).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SolluColors.textDark,
+                      side: const BorderSide(color: SolluColors.borderHover),
+                      minimumSize: const Size(0, 34),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
                     child: const Text('Batal'),
                   ),
-                  const SizedBox(width: 8),
                   ElevatedButton.icon(
                     onPressed: _isSubmitting ? null : _submit,
                     icon: _isSubmitting
@@ -418,13 +329,13 @@ class _ConversionReceiveDialogState
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.check_circle_outline, size: 16),
-                    label: const Text('Konfirmasi Terima Barang'),
+                        : const Icon(Icons.check_circle_outline, size: 15),
+                    label: const Text('Konfirmasi Penerimaan'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: SolluColors.success,
+                      backgroundColor: SolluColors.primary,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      minimumSize: const Size(0, 38),
+                      minimumSize: const Size(0, 34),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -436,6 +347,343 @@ class _ConversionReceiveDialogState
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildDesktopTable(double maxWidth) {
+    final tableWidth = math.max(maxWidth, 740.0);
+    const thStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: SolluColors.textMuted,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: SolluColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SolluColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Scrollbar(
+        controller: _tableHScrollCtrl,
+        thumbVisibility: tableWidth > maxWidth,
+        child: SingleChildScrollView(
+          controller: _tableHScrollCtrl,
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: tableWidth,
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: SolluColors.surfaceMuted,
+                    border: Border(
+                      bottom: BorderSide(color: SolluColors.border),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        flex: 24,
+                        child: Text('Barang Tujuan', style: thStyle),
+                      ),
+                      const SizedBox(
+                        width: 100,
+                        child: Text(
+                          'Qty Target',
+                          textAlign: TextAlign.right,
+                          style: thStyle,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 120,
+                        child: RichText(
+                          text: const TextSpan(
+                            style: thStyle,
+                            children: [
+                              TextSpan(text: 'Qty Diterima '),
+                              TextSpan(
+                                text: '*',
+                                style: TextStyle(color: SolluColors.danger),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(
+                        width: 90,
+                        child: Text(
+                          'Selisih',
+                          textAlign: TextAlign.right,
+                          style: thStyle,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        flex: 22,
+                        child: Text('Alasan Selisih', style: thStyle),
+                      ),
+                    ],
+                  ),
+                ),
+                for (int i = 0; i < _lines.length; i++) ...[
+                  if (i > 0)
+                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  _buildDesktopRow(_lines[i]),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopRow(_ReceiveLineDraft line) {
+    final hasDiff = line.difference > 0.0001;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            flex: 24,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  line.targetName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+                Text(
+                  'Dari: ${line.sourceName} (${StockConversionPdfService.formatQty(line.sourceQty)})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: SolluColors.neutralMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 100,
+            child: Text(
+              '${StockConversionPdfService.formatQty(line.targetQty)} ${line.targetUom}',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: SolluColors.textDark,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 120,
+            child: TextField(
+              controller: line.qtyCtrl,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              ],
+              style: const TextStyle(fontSize: 12.5),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 8,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 90,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: hasDiff
+                      ? const Color(0xFFFEF2F2)
+                      : const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: hasDiff
+                        ? const Color(0xFFFECACA)
+                        : const Color(0xFFA7F3D0),
+                  ),
+                ),
+                child: Text(
+                  hasDiff
+                      ? '-${StockConversionPdfService.formatQty(line.difference)}'
+                      : 'Pas',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: hasDiff ? SolluColors.danger : SolluColors.success,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 22,
+            child: TextField(
+              controller: line.reasonCtrl,
+              enabled: hasDiff,
+              style: const TextStyle(fontSize: 12),
+              decoration: InputDecoration(
+                hintText: 'Isi jika ada selisih...',
+                hintStyle: const TextStyle(
+                  fontSize: 11.5,
+                  color: SolluColors.textMuted,
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 8,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileCards() {
+    return Column(
+      children: [
+        for (final line in _lines)
+          Container(
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: SolluColors.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: SolluColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            line.targetName,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: SolluColors.textDark,
+                            ),
+                          ),
+                          Text(
+                            'Dari: ${line.sourceName} (${StockConversionPdfService.formatQty(line.sourceQty)} ${line.sourceUom}) • Target: ${StockConversionPdfService.formatQty(line.targetQty)} ${line.targetUom}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: SolluColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: line.difference > 0.0001
+                            ? const Color(0xFFFEF2F2)
+                            : const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        line.difference > 0.0001
+                            ? '-${StockConversionPdfService.formatQty(line.difference)}'
+                            : 'Pas',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: line.difference > 0.0001
+                              ? SolluColors.danger
+                              : SolluColors.success,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 140,
+                      child: TextField(
+                        controller: line.qtyCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          labelText: 'Qty Diterima (${line.targetUom})',
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: line.reasonCtrl,
+                        enabled: line.difference > 0.0001,
+                        decoration: InputDecoration(
+                          labelText: 'Alasan Selisih',
+                          hintText: 'Isi jika ada selisih...',
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
