@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
@@ -191,6 +192,50 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Penyesuaian Stok'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Silent Gating shows/hides Konversi Stok card based on feature and RBAC permission',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        buildDashboard(
+          activeFeatures: [
+            'pos',
+            'inventory_management',
+            'stock_conversions',
+          ],
+          employee: {
+            'id': 'emp-conv',
+            'name': 'Admin Gudang',
+            'role': 'Staf Gudang',
+            'is_root_user': false,
+            'permissions': [InventoryConversionPermissions.view],
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Konversi Stok'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        buildDashboard(
+          activeFeatures: ['pos', 'inventory_management', 'stock_conversions'],
+          employee: {
+            'id': 'emp-cashier',
+            'name': 'Kasir Biasa',
+            'role': 'Kasir',
+            'is_root_user': false,
+            'permissions': ['transaction.create'],
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Konversi Stok'), findsNothing);
     },
   );
 }

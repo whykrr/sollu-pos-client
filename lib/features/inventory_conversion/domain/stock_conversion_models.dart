@@ -1,0 +1,537 @@
+import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+
+enum StockConversionDatePreset {
+  thisMonth('this_month', 'Bulan Ini'),
+  today('today', 'Hari Ini'),
+  last7Days('last_7_days', '7 Hari Terakhir'),
+  all('all', 'Semua Tanggal'),
+  custom('custom', 'Rentang Kustom');
+
+  final String value;
+  final String label;
+  const StockConversionDatePreset(this.value, this.label);
+}
+
+enum StockConversionSortField {
+  conversionNumber('conversion_number'),
+  createdAt('created_at'),
+  status('status'),
+  conversionMode('conversion_mode');
+
+  final String apiField;
+  const StockConversionSortField(this.apiField);
+}
+
+enum StockConversionDirectionFilter {
+  all('all', 'Semua'),
+  intra('intra', 'Dalam Outlet'),
+  outgoing('outgoing', 'Keluar (Kirim)'),
+  incoming('incoming', 'Masuk (Terima)');
+
+  final String value;
+  final String label;
+  const StockConversionDirectionFilter(this.value, this.label);
+}
+
+class StockConversionFilterState {
+  final StockConversionDatePreset preset;
+  final DateTime? dateFrom;
+  final DateTime? dateTo;
+  final String? status;
+  final StockConversionDirectionFilter conversionType;
+  final String search;
+  final StockConversionSortField sortField;
+  final bool sortAscending;
+
+  const StockConversionFilterState({
+    this.preset = StockConversionDatePreset.thisMonth,
+    this.dateFrom,
+    this.dateTo,
+    this.status,
+    this.conversionType = StockConversionDirectionFilter.all,
+    this.search = '',
+    this.sortField = StockConversionSortField.createdAt,
+    this.sortAscending = false,
+  });
+
+  bool get hasActiveFilters =>
+      preset != StockConversionDatePreset.thisMonth ||
+      dateFrom != null ||
+      dateTo != null ||
+      (status != null && status!.isNotEmpty) ||
+      conversionType != StockConversionDirectionFilter.all ||
+      search.trim().isNotEmpty;
+
+  ({DateTime? from, DateTime? to}) resolveDateRange({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final todayStart = DateTime(ref.year, ref.month, ref.day);
+    final todayEnd = DateTime(ref.year, ref.month, ref.day, 23, 59, 59);
+    switch (preset) {
+      case StockConversionDatePreset.thisMonth:
+        return (from: DateTime(ref.year, ref.month, 1), to: todayEnd);
+      case StockConversionDatePreset.today:
+        return (from: todayStart, to: todayEnd);
+      case StockConversionDatePreset.last7Days:
+        return (
+          from: todayStart.subtract(const Duration(days: 6)),
+          to: todayEnd,
+        );
+      case StockConversionDatePreset.all:
+        return (from: null, to: null);
+      case StockConversionDatePreset.custom:
+        return (
+          from: dateFrom != null
+              ? DateTime(dateFrom!.year, dateFrom!.month, dateFrom!.day)
+              : null,
+          to: dateTo != null
+              ? DateTime(dateTo!.year, dateTo!.month, dateTo!.day, 23, 59, 59)
+              : null,
+        );
+    }
+  }
+
+  StockConversionFilterState copyWith({
+    StockConversionDatePreset? preset,
+    DateTime? dateFrom,
+    bool clearDateFrom = false,
+    DateTime? dateTo,
+    bool clearDateTo = false,
+    String? status,
+    bool clearStatus = false,
+    StockConversionDirectionFilter? conversionType,
+    String? search,
+    StockConversionSortField? sortField,
+    bool? sortAscending,
+  }) {
+    return StockConversionFilterState(
+      preset: preset ?? this.preset,
+      dateFrom: clearDateFrom ? null : (dateFrom ?? this.dateFrom),
+      dateTo: clearDateTo ? null : (dateTo ?? this.dateTo),
+      status: clearStatus ? null : (status ?? this.status),
+      conversionType: conversionType ?? this.conversionType,
+      search: search ?? this.search,
+      sortField: sortField ?? this.sortField,
+      sortAscending: sortAscending ?? this.sortAscending,
+    );
+  }
+}
+
+/// Inventory item selectable in Stock Conversion Item Picker (using "Barang" + "Kode:" wording).
+class ConvertibleInventoryItem {
+  final String inventoryItemId;
+  final String name;
+  final String? code;
+  final String? barcode;
+  final String uom;
+  final double effectiveStock;
+  final double? averageCost;
+
+  const ConvertibleInventoryItem({
+    required this.inventoryItemId,
+    required this.name,
+    this.code,
+    this.barcode,
+    required this.uom,
+    required this.effectiveStock,
+    this.averageCost,
+  });
+
+  factory ConvertibleInventoryItem.fromApiJson(Map<String, dynamic> json) {
+    final codeRaw = json['code'] ?? json['sku'];
+    return ConvertibleInventoryItem(
+      inventoryItemId: json['inventory_item_id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '-',
+      code: codeRaw?.toString(),
+      barcode: json['barcode']?.toString(),
+      uom: json['uom']?.toString() ?? 'Pcs',
+      effectiveStock: (json['current_stock'] as num?)?.toDouble() ?? 0.0,
+      averageCost: (json['average_cost'] as num?)?.toDouble(),
+    );
+  }
+}
+
+/// Active sibling outlet eligible as destination in cross-outlet conversions.
+class DestinationOutletModel {
+  final String id;
+  final String name;
+  final bool isStockFrozen;
+
+  const DestinationOutletModel({
+    required this.id,
+    required this.name,
+    this.isStockFrozen = false,
+  });
+
+  factory DestinationOutletModel.fromApiJson(Map<String, dynamic> json) {
+    return DestinationOutletModel(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Outlet',
+      isStockFrozen:
+          json['is_stock_frozen'] == true || json['is_stock_frozen'] == 1,
+    );
+  }
+}
+
+/// Template rasio konversi synced from `/v2/pos/stock-conversion-templates`.
+class ConversionTemplateModel {
+  final String id;
+  final String? name;
+  final String sourceInventoryItemId;
+  final String sourceName;
+  final String? sourceCode;
+  final String? sourceBarcode;
+  final String sourceUom;
+  final double sourceCurrentStock;
+  final double sourceAtToStock;
+  final double? sourceAverageCost;
+  final String targetInventoryItemId;
+  final String targetName;
+  final String? targetCode;
+  final String? targetBarcode;
+  final String targetUom;
+  final double targetCurrentStock;
+  final double targetAtFromStock;
+  final double? targetAverageCost;
+  final double sourceQty;
+  final double targetQty;
+  final bool isBidirectional;
+  final bool suggestedReversed;
+  final bool isActive;
+
+  const ConversionTemplateModel({
+    required this.id,
+    this.name,
+    required this.sourceInventoryItemId,
+    required this.sourceName,
+    this.sourceCode,
+    this.sourceBarcode,
+    required this.sourceUom,
+    this.sourceCurrentStock = 0,
+    this.sourceAtToStock = 0,
+    this.sourceAverageCost,
+    required this.targetInventoryItemId,
+    required this.targetName,
+    this.targetCode,
+    this.targetBarcode,
+    required this.targetUom,
+    this.targetCurrentStock = 0,
+    this.targetAtFromStock = 0,
+    this.targetAverageCost,
+    required this.sourceQty,
+    required this.targetQty,
+    this.isBidirectional = false,
+    this.suggestedReversed = false,
+    this.isActive = true,
+  });
+
+  factory ConversionTemplateModel.fromApiJson(Map<String, dynamic> json) {
+    double? parseNullableDouble(dynamic raw) {
+      if (raw == null) return null;
+      if (raw is num) return raw.toDouble();
+      return double.tryParse(raw.toString());
+    }
+
+    return ConversionTemplateModel(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString(),
+      sourceInventoryItemId: json['source_inventory_item_id']?.toString() ?? '',
+      sourceName: json['source_name']?.toString() ?? '-',
+      sourceCode: json['source_code']?.toString(),
+      sourceBarcode: json['source_barcode']?.toString(),
+      sourceUom: json['source_uom']?.toString() ?? 'Pcs',
+      sourceCurrentStock:
+          parseNullableDouble(json['source_current_stock']) ?? 0.0,
+      sourceAtToStock: parseNullableDouble(json['source_at_to_stock']) ?? 0.0,
+      sourceAverageCost: parseNullableDouble(json['source_average_cost']),
+      targetInventoryItemId: json['target_inventory_item_id']?.toString() ?? '',
+      targetName: json['target_name']?.toString() ?? '-',
+      targetCode: json['target_code']?.toString(),
+      targetBarcode: json['target_barcode']?.toString(),
+      targetUom: json['target_uom']?.toString() ?? 'Pcs',
+      targetCurrentStock:
+          parseNullableDouble(json['target_current_stock']) ?? 0.0,
+      targetAtFromStock:
+          parseNullableDouble(json['target_at_from_stock']) ?? 0.0,
+      targetAverageCost: parseNullableDouble(json['target_average_cost']),
+      sourceQty: parseNullableDouble(json['source_qty']) ?? 1.0,
+      targetQty: parseNullableDouble(json['target_qty']) ?? 1.0,
+      isBidirectional:
+          json['is_bidirectional'] == true || json['is_bidirectional'] == 1,
+      suggestedReversed:
+          json['suggested_reversed'] == true ||
+          json['suggested_reversed'] == 1,
+      isActive: json['is_active'] != false && json['is_active'] != 0,
+    );
+  }
+
+  String get displayTitle {
+    if (name != null && name!.trim().isNotEmpty) return name!.trim();
+    return '$sourceName → $targetName';
+  }
+}
+
+/// Editable line item inside `ConversionFormDialog`.
+class ConversionFormLineItem {
+  String? templateId;
+  String sourceInventoryItemId;
+  String sourceName;
+  String? sourceCode;
+  String? sourceBarcode;
+  String sourceUom;
+  double currentSourceStock;
+  double? sourceAverageCost;
+
+  String targetInventoryItemId;
+  String targetName;
+  String? targetCode;
+  String? targetBarcode;
+  String targetUom;
+  double currentTargetStock;
+
+  double sourceQty;
+  double targetQty;
+  bool saveAsTemplate;
+  String notes;
+
+  ConversionFormLineItem({
+    this.templateId,
+    this.sourceInventoryItemId = '',
+    this.sourceName = '',
+    this.sourceCode,
+    this.sourceBarcode,
+    this.sourceUom = 'Pcs',
+    this.currentSourceStock = 0.0,
+    this.sourceAverageCost,
+    this.targetInventoryItemId = '',
+    this.targetName = '',
+    this.targetCode,
+    this.targetBarcode,
+    this.targetUom = 'Pcs',
+    this.currentTargetStock = 0.0,
+    this.sourceQty = 1.0,
+    this.targetQty = 1.0,
+    this.saveAsTemplate = false,
+    this.notes = '',
+  });
+
+  bool get hasSource => sourceInventoryItemId.isNotEmpty;
+  bool get hasTarget => targetInventoryItemId.isNotEmpty;
+  bool get isComplete =>
+      hasSource &&
+      hasTarget &&
+      sourceInventoryItemId != targetInventoryItemId &&
+      sourceQty > 0 &&
+      targetQty > 0;
+
+  double get ratio => sourceQty > 0 ? (targetQty / sourceQty) : 0.0;
+  double get projectedSourceStock => currentSourceStock - sourceQty;
+  double get projectedTargetStock => currentTargetStock + targetQty;
+  double? get estimatedTotalCost =>
+      sourceAverageCost != null ? sourceQty * sourceAverageCost! : null;
+  double? get estimatedTargetUnitCost =>
+      (estimatedTotalCost != null && targetQty > 0)
+      ? estimatedTotalCost! / targetQty
+      : null;
+
+  Map<String, dynamic> toApiJson() => {
+    if (templateId != null && templateId!.isNotEmpty) 'template_id': templateId,
+    'source_inventory_item_id': sourceInventoryItemId,
+    'target_inventory_item_id': targetInventoryItemId,
+    'source_qty': sourceQty,
+    'target_qty': targetQty,
+    'save_as_template': saveAsTemplate,
+    if (notes.trim().isNotEmpty) 'notes': notes.trim(),
+  };
+}
+
+/// Header + line items bundle for Detail / Edit / Receive dialogs & PDF export.
+class StockConversionWithItems {
+  final StockConversionRow header;
+  final List<StockConversionItemRow> items;
+
+  const StockConversionWithItems({required this.header, required this.items});
+
+  StockConversionStatus get statusEnum =>
+      StockConversionStatus.fromValue(header.status);
+
+  StockConversionMode get modeEnum =>
+      StockConversionMode.fromValue(header.conversionMode);
+
+  bool get showProgressStepper =>
+      header.requiresApproval ||
+      modeEnum == StockConversionMode.withReceipt ||
+      statusEnum == StockConversionStatus.waitingReceipt ||
+      statusEnum == StockConversionStatus.rejected ||
+      statusEnum == StockConversionStatus.voided;
+}
+
+class RemoteConversionFetchResult {
+  final bool success;
+  final int fetchedCount;
+  final int totalRemote;
+  final int currentPage;
+  final bool hasMore;
+  final String? errorMessage;
+
+  const RemoteConversionFetchResult({
+    required this.success,
+    this.fetchedCount = 0,
+    this.totalRemote = 0,
+    this.currentPage = 1,
+    this.hasMore = false,
+    this.errorMessage,
+  });
+}
+
+class ConversionActionResult {
+  final bool success;
+  final bool queuedOffline;
+  final String message;
+  final StockConversionWithItems? detail;
+
+  const ConversionActionResult({
+    required this.success,
+    this.queuedOffline = false,
+    required this.message,
+    this.detail,
+  });
+}
+
+class ConversionTemplateActionResult {
+  final bool success;
+  final String message;
+  final ConversionTemplateModel? template;
+
+  const ConversionTemplateActionResult({
+    required this.success,
+    required this.message,
+    this.template,
+  });
+}
+
+/// Pure policy evaluator mirroring Laravel `PosStockConversionService` + `InventorySodService`
+/// + Dual-Gate HPP (`show_hpp && (is_root_user || inventory.view_cost)`).
+class InventoryConversionAccessPolicy {
+  final Map<String, dynamic>? activeEmployee;
+  final InventorySodSettings sodSettings;
+  final InventoryConversionSettings conversionSettings;
+  final bool enableSupervisorPin;
+  final bool isStockFrozen;
+
+  const InventoryConversionAccessPolicy({
+    required this.activeEmployee,
+    required this.sodSettings,
+    required this.conversionSettings,
+    required this.enableSupervisorPin,
+    required this.isStockFrozen,
+  });
+
+  String? get activeEmployeeId => activeEmployee?['id']?.toString();
+
+  bool get canView =>
+      activeEmployee?.hasPermission(InventoryConversionPermissions.view) ??
+      false;
+
+  bool get canCreate =>
+      activeEmployee?.hasPermission(InventoryConversionPermissions.create) ??
+      false;
+
+  bool get canUpdate =>
+      activeEmployee?.hasPermission(InventoryConversionPermissions.update) ??
+      false;
+
+  bool get canDeleteDirectly =>
+      activeEmployee?.hasPermission(InventoryConversionPermissions.delete) ??
+      false;
+
+  bool get canValidateDirectly =>
+      activeEmployee?.hasPermission(InventoryConversionPermissions.validate) ??
+      false;
+
+  bool get canReceiveDirectly =>
+      activeEmployee?.hasPermission(InventoryConversionPermissions.receive) ??
+      false;
+
+  /// Dual-Gate AND HPP visibility:
+  /// 1) Global Cloud switch `inventory_conversion.show_hpp` must be true (else hidden for ALL including Owner).
+  /// 2) Active user must hold `inventory.view_cost` (or be Root Owner).
+  bool get canViewHpp =>
+      conversionSettings.showHpp &&
+      (activeEmployee?.hasPermission(InventoryConversionPermissions.viewCost) ??
+          false);
+
+  bool get requiresSupervisionOnSubmit {
+    if (!sodSettings.isStockConversionSupervisionEnabled) return false;
+    final emp = activeEmployee;
+    if (emp == null) return true;
+    if (emp.canBypassInventorySod(
+      allowOwnerBypass: sodSettings.allowOwnerBypass,
+    )) {
+      return false;
+    }
+    return true;
+  }
+
+  bool isBlockedBySelfApprovalSod(StockConversionRow conversion) {
+    if (!sodSettings.isStockConversionSupervisionEnabled) return false;
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.canBypassInventorySod(
+      allowOwnerBypass: sodSettings.allowOwnerBypass,
+    )) {
+      return false;
+    }
+    return conversion.createdBy != null &&
+        conversion.createdBy == activeEmployeeId;
+  }
+
+  bool isBlockedBySelfReceiveSod(StockConversionRow conversion) {
+    if (!sodSettings.isStockConversionReceiveSodEnabled) return false;
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.canBypassInventorySod(
+      allowOwnerBypass: sodSettings.allowOwnerBypass,
+    )) {
+      return false;
+    }
+    return conversion.createdBy != null &&
+        conversion.createdBy == activeEmployeeId;
+  }
+
+  bool canReceiveAtCurrentOutlet(
+    StockConversionRow conversion,
+    String? currentOutletId,
+  ) {
+    if (currentOutletId == null || currentOutletId.isEmpty) return true;
+    return conversion.toOutletId == currentOutletId;
+  }
+
+  bool get canShowReviewActions =>
+      canValidateDirectly ||
+      enableSupervisorPin ||
+      sodSettings.isStockConversionSupervisionEnabled;
+
+  bool get canShowReceiveActions =>
+      canReceiveDirectly ||
+      enableSupervisorPin ||
+      sodSettings.isStockConversionReceiveSodEnabled;
+
+  bool get canShowVoidAction => canDeleteDirectly || enableSupervisorPin;
+
+  bool needsSupervisorPinForApprove(StockConversionRow conversion) {
+    if (!canValidateDirectly) return true;
+    if (isBlockedBySelfApprovalSod(conversion)) return true;
+    return false;
+  }
+
+  bool needsSupervisorPinForReceive(StockConversionRow conversion) {
+    if (!canReceiveDirectly) return true;
+    if (isBlockedBySelfReceiveSod(conversion)) return true;
+    return false;
+  }
+
+  bool get needsSupervisorPinForVoid => !canDeleteDirectly;
+}

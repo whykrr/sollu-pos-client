@@ -27,6 +27,27 @@ class ApiEndpoints {
   static const String stockFreezeV2 = '$posV2Prefix/stock/freeze';
   static const String stockUnfreezeV2 = '$posV2Prefix/stock/unfreeze';
 
+  // --- Stock Conversions & Templates (V2 Hybrid) ---
+  static const String stockConversionsV2 = '$posV2Prefix/stock-conversions';
+  static const String stockConversionOutletsV2 =
+      '$stockConversionsV2/outlets';
+  static const String stockConversionSearchItemsV2 =
+      '$stockConversionsV2/search-items';
+  static String stockConversionDetailV2(String id) =>
+      '$stockConversionsV2/$id';
+  static String stockConversionApproveV2(String id) =>
+      '$stockConversionsV2/$id/approve';
+  static String stockConversionRejectV2(String id) =>
+      '$stockConversionsV2/$id/reject';
+  static String stockConversionReceiveV2(String id) =>
+      '$stockConversionsV2/$id/receive';
+  static String stockConversionVoidV2(String id) =>
+      '$stockConversionsV2/$id/void';
+  static const String stockConversionTemplatesV2 =
+      '$posV2Prefix/stock-conversion-templates';
+  static String stockConversionTemplateDetailV2(String id) =>
+      '$stockConversionTemplatesV2/$id';
+
   // --- Device Management & Pairing ---
   static const String deviceConnect = '$posPrefix/device/connect';
   static const String deviceStatus = '$posPrefix/device/status';

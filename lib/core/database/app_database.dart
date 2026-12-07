@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'package:sollu_pos_client/core/database/tables/inventory_adjustment_tables.dart';
+import 'package:sollu_pos_client/core/database/tables/inventory_conversion_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/master_data_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/sync_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/transaction_tables.dart';
@@ -45,6 +46,8 @@ part 'app_database.g.dart';
     SyncActivityLogs,
     StockAdjustments,
     StockAdjustmentItems,
+    StockConversions,
+    StockConversionItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -52,7 +55,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration {
@@ -259,6 +262,19 @@ class AppDatabase extends _$AppDatabase {
           );
           await customStatement(
             'CREATE INDEX IF NOT EXISTS idx_stock_adj_items_adj_id ON stock_adjustment_items (stock_adjustment_id);',
+          );
+        }
+        if (from < 19) {
+          await m.createTable(stockConversions);
+          await m.createTable(stockConversionItems);
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_conv_status_created ON stock_conversions (status, created_at);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_conv_number ON stock_conversions (conversion_number);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_conv_items_conv_id ON stock_conversion_items (stock_conversion_id);',
           );
         }
       },

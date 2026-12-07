@@ -45,10 +45,14 @@ class PosPrintService {
 
     Uint8List? logoBytes;
     if (ReceiptPrintContext.shouldShowLogo(outletSetting, outletProfile)) {
-      final logoPath = outletSetting?['localLogoPath'] ??
-          outletSetting?['local_logo_path'] ??
-          outletProfile?['local_logo_path'] ??
-          outletProfile?['localLogoPath'];
+      final hasExplicitSettingPath =
+          outletSetting != null &&
+          (outletSetting.containsKey('localLogoPath') ||
+              outletSetting.containsKey('local_logo_path'));
+      final logoPath = hasExplicitSettingPath
+          ? (outletSetting['localLogoPath'] ?? outletSetting['local_logo_path'])
+          : (outletProfile?['local_logo_path'] ??
+              outletProfile?['localLogoPath']);
 
       if (logoPath != null && logoPath.toString().isNotEmpty) {
         try {

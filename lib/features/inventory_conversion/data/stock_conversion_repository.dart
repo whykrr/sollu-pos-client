@@ -1,0 +1,1455 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:drift/drift.dart';
+import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
+
+import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/network/api_endpoints.dart';
+import 'package:sollu_pos_client/core/network/dio_client.dart';
+import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
+import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
+import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
+import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
+
+class StockConversionRepository {
+  final AppDatabase _db;
+  final DioClient _dioClient;
+  final SyncOutboxDao _outboxDao;
+  final OutletSettingsService _settingsService;
+  final SyncEngine? _syncEngine;
+  final Uuid _uuid = const Uuid();
+
+  StockConversionRepository({
+    required AppDatabase db,
+    required DioClient dioClient,
+    required SyncOutboxDao outboxDao,
+    required OutletSettingsService settingsService,
+    SyncEngine? syncEngine,
+  }) : _db = db,
+       _dioClient = dioClient,
+       _outboxDao = outboxDao,
+       _settingsService = settingsService,
+       _syncEngine = syncEngine;
+
+  String? get currentOutletId =>
+      _settingsService.getOutletProfile()?['id']?.toString();
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // 1. HYBRID READS (Reactive Local SQLite + Remote V2 API)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  Stream<List<StockConversionRow>> watchLocalConversions() {
+    return (_db.select(_db.stockConversions)
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .watch();
+  }
+
+  Stream<StockConversionWithItems?> watchConversionDetail(String id) {
+    final headerStream = (_db.select(_db.stockConversions)
+          ..where((t) => t.id.equals(id))
+          ..limit(1))
+        .watchSingleOrNull();
+
+    return headerStream.asyncMap((header) async {
+      if (header == null) return null;
+      final items = await (_db.select(_db.stockConversionItems)
+            ..where((t) => t.stockConversionId.equals(id)))
+          .get();
+      return StockConversionWithItems(header: header, items: items);
+    });
+  }
+
+  Future<StockConversionWithItems?> getLocalConversionDetail(String id) async {
+    final header = await (_db.select(_db.stockConversions)
+          ..where((t) => t.id.equals(id))
+          ..limit(1))
+        .getSingleOrNull();
+    if (header == null) return null;
+    final items = await (_db.select(_db.stockConversionItems)
+          ..where((t) => t.stockConversionId.equals(id)))
+        .get();
+    return StockConversionWithItems(header: header, items: items);
+  }
+
+  /// Reactive stream of convertible items in the current POS outlet
+  /// using Effective Local Stock = `inventories.stock + SUM(local_stock_reservations.delta_qty)`.
+  Stream<List<ConvertibleInventoryItem>> watchLocalConvertibleItems({
+    bool includeCost = false,
+  }) {
+    return _db
+        .customSelect(
+          '''
+          SELECT
+            i.id AS inventory_item_id,
+            COALESCE(NULLIF(i.name, ''), pi.name, p.name) AS display_name,
+            COALESCE(NULLIF(pi.sku, ''), NULLIF(i.sku, ''), p.sku) AS code,
+            COALESCE(NULLIF(pi.barcode, ''), NULLIF(i.barcode, ''), p.barcode) AS barcode,
+            COALESCE(NULLIF(i.unit, ''), NULLIF(pi.unit, ''), p.unit, 'Pcs') AS uom,
+            COALESCE(i.stock, 0.0) + COALESCE(
+              (SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id),
+              0.0
+            ) AS effective_stock,
+            COALESCE(i.average_cost, 0.0) AS average_cost
+          FROM inventories i
+          INNER JOIN product_items pi ON pi.id = i.product_item_id
+          INNER JOIN products p ON p.id = i.product_id
+          WHERE i.is_active = 1
+            AND pi.is_active = 1
+            AND p.product_type != 'service'
+          ORDER BY display_name ASC
+          ''',
+          readsFrom: {
+            _db.inventories,
+            _db.productItems,
+            _db.products,
+            _db.localStockReservations,
+          },
+        )
+        .watch()
+        .map(
+          (rows) => rows
+              .map(
+                (r) => ConvertibleInventoryItem(
+                  inventoryItemId: r.read<String>('inventory_item_id'),
+                  name: r.read<String>('display_name'),
+                  code: r.readNullable<String>('code'),
+                  barcode: r.readNullable<String>('barcode'),
+                  uom: r.read<String>('uom'),
+                  effectiveStock: r.read<double>('effective_stock'),
+                  averageCost: includeCost ? r.read<double>('average_cost') : null,
+                ),
+              )
+              .toList(),
+        );
+  }
+
+  Future<RemoteConversionFetchResult> fetchRemoteConversions({
+    required StockConversionFilterState filter,
+    String? actorId,
+    int page = 1,
+    int perPage = 25,
+  }) async {
+    try {
+      final range = filter.resolveDateRange();
+      final queryParams = <String, dynamic>{
+        'page': page,
+        'per_page': perPage,
+        'sort': filter.sortField.apiField,
+        'direction': filter.sortAscending ? 'asc' : 'desc',
+        'conversion_type': filter.conversionType.value,
+      };
+      if (actorId != null && actorId.isNotEmpty) {
+        queryParams['actor_id'] = actorId;
+      }
+      if (filter.search.trim().isNotEmpty) {
+        queryParams['search'] = filter.search.trim();
+      }
+      if (filter.status != null && filter.status!.isNotEmpty) {
+        queryParams['status'] = filter.status;
+      }
+      if (range.from != null) {
+        queryParams['date_from'] = DateFormat('yyyy-MM-dd').format(range.from!);
+      }
+      if (range.to != null) {
+        queryParams['date_to'] = DateFormat('yyyy-MM-dd').format(range.to!);
+      }
+
+      final response = await _dioClient.dio.get(
+        ApiEndpoints.stockConversionsV2,
+        queryParameters: queryParams,
+      );
+
+      final data = _extractDataMap(response.data);
+      if (data == null) {
+        return const RemoteConversionFetchResult(
+          success: false,
+          errorMessage: 'Format respons server tidak valid.',
+        );
+      }
+
+      if (data['policy'] is Map) {
+        await _settingsService.applyInventoryPolicySnapshot(
+          Map<String, dynamic>.from(data['policy'] as Map),
+        );
+      }
+
+      final rawList = data['conversions'];
+      final convMaps = rawList is List
+          ? rawList
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+          : const <Map<String, dynamic>>[];
+
+      if (convMaps.isNotEmpty) {
+        await _upsertSyncedConversions(convMaps);
+      }
+
+      final meta = data['meta'] is Map
+          ? Map<String, dynamic>.from(data['meta'] as Map)
+          : const <String, dynamic>{};
+
+      return RemoteConversionFetchResult(
+        success: true,
+        fetchedCount: convMaps.length,
+        totalRemote: _parseInt(meta['total'], fallback: convMaps.length),
+        currentPage: _parseInt(meta['current_page'], fallback: page),
+        hasMore: meta['has_more'] == true,
+      );
+    } on DioException catch (e) {
+      return RemoteConversionFetchResult(
+        success: false,
+        errorMessage: _formatDioError(e),
+      );
+    } catch (e) {
+      return RemoteConversionFetchResult(
+        success: false,
+        errorMessage: 'Gagal memuat data konversi stok: $e',
+      );
+    }
+  }
+
+  Future<StockConversionWithItems?> fetchRemoteConversionDetail(
+    String id, {
+    String? actorId,
+  }) async {
+    try {
+      final response = await _dioClient.dio.get(
+        ApiEndpoints.stockConversionDetailV2(id),
+        queryParameters: actorId != null ? {'actor_id': actorId} : null,
+      );
+      final data = _extractDataMap(response.data);
+      if (data == null) return getLocalConversionDetail(id);
+
+      if (data['policy'] is Map) {
+        await _settingsService.applyInventoryPolicySnapshot(
+          Map<String, dynamic>.from(data['policy'] as Map),
+        );
+      }
+
+      if (data['conversion'] is Map) {
+        await _upsertSyncedConversions(
+          [Map<String, dynamic>.from(data['conversion'] as Map)],
+          forceOverwrite: true,
+        );
+      }
+      return getLocalConversionDetail(id);
+    } catch (_) {
+      return getLocalConversionDetail(id);
+    }
+  }
+
+  /// Remote search for items (essential when choosing target items in a destination cross-outlet,
+  /// or live database search for large catalogs).
+  Future<List<ConvertibleInventoryItem>> searchRemoteItems({
+    String? actorId,
+    String? outletId,
+    String role = 'source',
+    String query = '',
+    String? excludeId,
+    int limit = 25,
+  }) async {
+    final response = await _dioClient.dio.get(
+      ApiEndpoints.stockConversionSearchItemsV2,
+      queryParameters: {
+        'actor_id': ?actorId,
+        'outlet_id': ?outletId,
+        'role': role,
+        if (query.trim().isNotEmpty) 'query': query.trim(),
+        if (excludeId != null && excludeId.isNotEmpty) 'exclude_id': excludeId,
+        'limit': limit,
+      },
+    );
+    final data = _extractDataMap(response.data);
+    final list = data?['items'];
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map((e) => ConvertibleInventoryItem.fromApiJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<({bool allowCrossOutlet, List<DestinationOutletModel> outlets})>
+  fetchDestinationOutlets({String? actorId}) async {
+    try {
+      final response = await _dioClient.dio.get(
+        ApiEndpoints.stockConversionOutletsV2,
+        queryParameters: actorId != null ? {'actor_id': actorId} : null,
+      );
+      final data = _extractDataMap(response.data);
+      final allow = data?['allow_cross_outlet'] == true;
+      final rawOutlets = data?['outlets'];
+      final outlets = rawOutlets is List
+          ? rawOutlets
+                .whereType<Map>()
+                .map(
+                  (e) => DestinationOutletModel.fromApiJson(
+                    Map<String, dynamic>.from(e),
+                  ),
+                )
+                .toList()
+          : const <DestinationOutletModel>[];
+      return (allowCrossOutlet: allow, outlets: outlets);
+    } catch (_) {
+      return (
+        allowCrossOutlet: false,
+        outlets: const <DestinationOutletModel>[],
+      );
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // 2. HYBRID CERDAS MUTATIONS (Intra-Outlet Offline Fallback; Cross-Outlet Online)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  Future<ConversionActionResult> createConversion({
+    required String actorId,
+    required String actorName,
+    String? toOutletId,
+    String? toOutletName,
+    required bool isDraft,
+    required bool requiresSupervision,
+    required StockConversionMode conversionMode,
+    required bool canViewHpp,
+    required List<ConversionFormLineItem> items,
+    String? notes,
+  }) async {
+    if (items.isEmpty || items.any((i) => !i.isComplete)) {
+      return const ConversionActionResult(
+        success: false,
+        message:
+            'Lengkapi barang sumber, barang tujuan, dan kuantitas konversi yang valid.',
+      );
+    }
+
+    final profile = _settingsService.getOutletProfile();
+    final fromOutletId = profile?['id']?.toString() ?? 'default-outlet';
+    final fromOutletName = profile?['name']?.toString() ?? 'Outlet';
+    final resolvedToOutletId =
+        (toOutletId != null && toOutletId.isNotEmpty) ? toOutletId : fromOutletId;
+    final resolvedToOutletName =
+        (toOutletName != null && toOutletName.isNotEmpty)
+            ? toOutletName
+            : fromOutletName;
+    final isCrossOutlet = resolvedToOutletId != fromOutletId;
+
+    final conversionId = _uuid.v4();
+    final now = DateTime.now();
+    final apiPayload = {
+      'id': conversionId,
+      'actor_id': actorId,
+      if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
+      'occurred_at': now.toIso8601String(),
+      'notes': notes?.trim().isNotEmpty == true ? notes!.trim() : null,
+      'is_draft': isDraft,
+      'items': items.map((e) => e.toApiJson()).toList(),
+    };
+
+    // 1. Try Online Direct first
+    try {
+      final response = await _dioClient.dio.post(
+        ApiEndpoints.stockConversionsV2,
+        data: apiPayload,
+      );
+      final data = _extractDataMap(response.data);
+      if (data != null) {
+        await _applyRemoteMutationResponse(data);
+        final detail = await getLocalConversionDetail(conversionId);
+        return ConversionActionResult(
+          success: true,
+          message:
+              response.data?['message']?.toString() ??
+              'Konversi stok berhasil disimpan.',
+          detail: detail,
+        );
+      }
+    } on DioException catch (e) {
+      if (!_isTransientNetworkError(e)) {
+        return ConversionActionResult(
+          success: false,
+          message: _formatDioError(e),
+        );
+      }
+      if (isCrossOutlet) {
+        return const ConversionActionResult(
+          success: false,
+          message:
+              'Konversi stok lintas outlet membutuhkan koneksi internet aktif ke server.',
+        );
+      }
+      // Fall through to Offline Outbox for intra-outlet conversions
+    }
+
+    // 2. Offline Fallback (Intra-Outlet Only)
+    final targetStatus = isDraft
+        ? StockConversionStatus.draft
+        : (requiresSupervision
+              ? StockConversionStatus.pendingApproval
+              : (conversionMode == StockConversionMode.withReceipt
+                    ? StockConversionStatus.waitingReceipt
+                    : StockConversionStatus.completed));
+
+    final stockErr = _validateCumulativeLocalStock(targetStatus, items);
+    if (stockErr != null) {
+      return ConversionActionResult(success: false, message: stockErr);
+    }
+
+    final localNumber = 'CNV-LOCAL-${DateFormat('HHmmss').format(now)}';
+    final reservations = _buildOfflineReservations(targetStatus, items);
+
+    await _db.transaction(() async {
+      await _db.into(_db.stockConversions).insert(
+            StockConversionsCompanion.insert(
+              id: conversionId,
+              conversionNumber: localNumber,
+              fromOutletId: fromOutletId,
+              fromOutletName: Value(fromOutletName),
+              toOutletId: resolvedToOutletId,
+              toOutletName: Value(resolvedToOutletName),
+              isCrossOutlet: const Value(false),
+              conversionMode: Value(conversionMode.value),
+              status: Value(targetStatus.value),
+              requiresApproval: Value(requiresSupervision),
+              notes: Value(
+                notes?.trim().isNotEmpty == true ? notes!.trim() : null,
+              ),
+              createdBy: Value(actorId),
+              creatorName: Value(actorName),
+              approvedBy: Value(
+                (targetStatus == StockConversionStatus.completed ||
+                        targetStatus == StockConversionStatus.waitingReceipt)
+                    ? actorId
+                    : null,
+              ),
+              approverName: Value(
+                (targetStatus == StockConversionStatus.completed ||
+                        targetStatus == StockConversionStatus.waitingReceipt)
+                    ? actorName
+                    : null,
+              ),
+              approvedAt: Value(
+                (targetStatus == StockConversionStatus.completed ||
+                        targetStatus == StockConversionStatus.waitingReceipt)
+                    ? now
+                    : null,
+              ),
+              receivedBy: Value(
+                targetStatus == StockConversionStatus.completed ? actorId : null,
+              ),
+              receiverName: Value(
+                targetStatus == StockConversionStatus.completed
+                    ? actorName
+                    : null,
+              ),
+              receivedAt: Value(
+                targetStatus == StockConversionStatus.completed ? now : null,
+              ),
+              itemsCount: Value(items.length),
+              canViewHpp: Value(canViewHpp),
+              createdAt: now,
+              updatedAt: Value(now),
+              isOffline: const Value(true),
+              syncStatus: const Value('pending'),
+            ),
+          );
+
+      await _insertOfflineLineItems(
+        conversionId: conversionId,
+        targetStatus: targetStatus,
+        canViewHpp: canViewHpp,
+        items: items,
+      );
+
+      await _outboxDao.enqueueOperation(
+        operationType: 'stock_conversion.create',
+        entityId: conversionId,
+        occurredAt: now,
+        payload: apiPayload,
+        stockReservations: reservations,
+      );
+    });
+
+    _syncEngine?.schedulePush(trigger: SyncTrigger.manual);
+    final detail = await getLocalConversionDetail(conversionId);
+
+    return ConversionActionResult(
+      success: true,
+      queuedOffline: true,
+      message: isDraft
+          ? 'Draf konversi disimpan secara offline dan akan disinkronkan otomatis.'
+          : 'Konversi stok disimpan offline & masuk antrean sinkronisasi.',
+      detail: detail,
+    );
+  }
+
+  Future<ConversionActionResult> updateDraftConversion({
+    required String conversionId,
+    required String actorId,
+    required String actorName,
+    String? toOutletId,
+    String? toOutletName,
+    required bool isDraft,
+    required bool requiresSupervision,
+    required StockConversionMode conversionMode,
+    required bool canViewHpp,
+    required List<ConversionFormLineItem> items,
+    String? notes,
+  }) async {
+    if (items.isEmpty || items.any((i) => !i.isComplete)) {
+      return const ConversionActionResult(
+        success: false,
+        message:
+            'Lengkapi barang sumber, barang tujuan, dan kuantitas konversi yang valid.',
+      );
+    }
+
+    final existing = await getLocalConversionDetail(conversionId);
+    final isLocalOnlyUnpushed =
+        existing != null &&
+        existing.header.isOffline &&
+        existing.header.conversionNumber.startsWith('CNV-LOCAL-');
+
+    final profile = _settingsService.getOutletProfile();
+    final fromOutletId = profile?['id']?.toString() ?? 'default-outlet';
+    final resolvedToOutletId =
+        (toOutletId != null && toOutletId.isNotEmpty) ? toOutletId : fromOutletId;
+    final resolvedToOutletName =
+        (toOutletName != null && toOutletName.isNotEmpty)
+            ? toOutletName
+            : (profile?['name']?.toString() ?? 'Outlet');
+    final isCrossOutlet = resolvedToOutletId != fromOutletId;
+
+    final apiPayload = {
+      'id': conversionId,
+      'actor_id': actorId,
+      if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
+      'notes': notes?.trim().isNotEmpty == true ? notes!.trim() : null,
+      'is_draft': isDraft,
+      'items': items.map((e) => e.toApiJson()).toList(),
+    };
+
+    if (!isLocalOnlyUnpushed) {
+      try {
+        final response = await _dioClient.dio.put(
+          ApiEndpoints.stockConversionDetailV2(conversionId),
+          data: apiPayload,
+        );
+        final data = _extractDataMap(response.data);
+        if (data != null) {
+          await _applyRemoteMutationResponse(data);
+          final detail = await getLocalConversionDetail(conversionId);
+          return ConversionActionResult(
+            success: true,
+            message:
+                response.data?['message']?.toString() ??
+                'Draf konversi stok berhasil diperbarui.',
+            detail: detail,
+          );
+        }
+      } on DioException catch (e) {
+        if (!_isTransientNetworkError(e)) {
+          return ConversionActionResult(
+            success: false,
+            message: _formatDioError(e),
+          );
+        }
+        if (isCrossOutlet) {
+          return const ConversionActionResult(
+            success: false,
+            message:
+                'Konversi stok lintas outlet membutuhkan koneksi internet aktif ke server.',
+          );
+        }
+      }
+    }
+
+    if (isCrossOutlet) {
+      return const ConversionActionResult(
+        success: false,
+        message:
+            'Konversi stok lintas outlet membutuhkan koneksi internet aktif ke server.',
+      );
+    }
+
+    final targetStatus = isDraft
+        ? StockConversionStatus.draft
+        : (requiresSupervision
+              ? StockConversionStatus.pendingApproval
+              : (conversionMode == StockConversionMode.withReceipt
+                    ? StockConversionStatus.waitingReceipt
+                    : StockConversionStatus.completed));
+
+    final stockErr = _validateCumulativeLocalStock(targetStatus, items);
+    if (stockErr != null) {
+      return ConversionActionResult(success: false, message: stockErr);
+    }
+
+    final now = DateTime.now();
+    final reservations = _buildOfflineReservations(targetStatus, items);
+
+    await _db.transaction(() async {
+      await (_db.update(
+        _db.stockConversions,
+      )..where((t) => t.id.equals(conversionId))).write(
+        StockConversionsCompanion(
+          toOutletId: Value(resolvedToOutletId),
+          toOutletName: Value(resolvedToOutletName),
+          isCrossOutlet: const Value(false),
+          conversionMode: Value(conversionMode.value),
+          status: Value(targetStatus.value),
+          requiresApproval: Value(requiresSupervision),
+          notes: Value(
+            notes?.trim().isNotEmpty == true ? notes!.trim() : null,
+          ),
+          approvedBy: Value(
+            (targetStatus == StockConversionStatus.completed ||
+                    targetStatus == StockConversionStatus.waitingReceipt)
+                ? actorId
+                : null,
+          ),
+          approverName: Value(
+            (targetStatus == StockConversionStatus.completed ||
+                    targetStatus == StockConversionStatus.waitingReceipt)
+                ? actorName
+                : null,
+          ),
+          approvedAt: Value(
+            (targetStatus == StockConversionStatus.completed ||
+                    targetStatus == StockConversionStatus.waitingReceipt)
+                ? now
+                : null,
+          ),
+          receivedBy: Value(
+            targetStatus == StockConversionStatus.completed ? actorId : null,
+          ),
+          receiverName: Value(
+            targetStatus == StockConversionStatus.completed ? actorName : null,
+          ),
+          receivedAt: Value(
+            targetStatus == StockConversionStatus.completed ? now : null,
+          ),
+          itemsCount: Value(items.length),
+          canViewHpp: Value(canViewHpp),
+          updatedAt: Value(now),
+          isOffline: const Value(true),
+          syncStatus: const Value('pending'),
+        ),
+      );
+
+      await (_db.delete(
+        _db.stockConversionItems,
+      )..where((t) => t.stockConversionId.equals(conversionId))).go();
+
+      await _insertOfflineLineItems(
+        conversionId: conversionId,
+        targetStatus: targetStatus,
+        canViewHpp: canViewHpp,
+        items: items,
+      );
+
+      await _outboxDao.enqueueOperation(
+        operationType: 'stock_conversion.update',
+        entityId: conversionId,
+        occurredAt: now,
+        payload: apiPayload,
+        stockReservations: reservations,
+      );
+    });
+
+    _syncEngine?.schedulePush(trigger: SyncTrigger.manual);
+    final detail = await getLocalConversionDetail(conversionId);
+
+    return ConversionActionResult(
+      success: true,
+      queuedOffline: true,
+      message: 'Perubahan draf disimpan offline & masuk antrean sinkronisasi.',
+      detail: detail,
+    );
+  }
+
+  Future<ConversionActionResult> deleteDraftConversion({
+    required String conversionId,
+    required String actorId,
+  }) async {
+    final existing = await getLocalConversionDetail(conversionId);
+    final isLocalOnlyUnpushed =
+        existing != null &&
+        existing.header.isOffline &&
+        existing.header.conversionNumber.startsWith('CNV-LOCAL-');
+
+    if (isLocalOnlyUnpushed) {
+      await _db.transaction(() async {
+        final outboxRows = await (_db.select(_db.syncOutbox)
+              ..where((t) => t.entityId.equals(conversionId)))
+            .get();
+        final keys = outboxRows.map((e) => e.idempotencyKey).toList();
+        if (keys.isNotEmpty) {
+          await (_db.delete(_db.localStockReservations)
+                ..where((t) => t.outboxKey.isIn(keys)))
+              .go();
+          await (_db.delete(_db.syncOutbox)
+                ..where((t) => t.entityId.equals(conversionId)))
+              .go();
+        }
+        await (_db.delete(_db.stockConversions)
+              ..where((t) => t.id.equals(conversionId)))
+            .go();
+      });
+      return const ConversionActionResult(
+        success: true,
+        message: 'Draf konversi lokal berhasil dihapus.',
+      );
+    }
+
+    try {
+      final response = await _dioClient.dio.delete(
+        ApiEndpoints.stockConversionDetailV2(conversionId),
+        data: {'actor_id': actorId},
+      );
+      final data = _extractDataMap(response.data);
+      if (data?['policy'] is Map) {
+        await _settingsService.applyInventoryPolicySnapshot(
+          Map<String, dynamic>.from(data!['policy'] as Map),
+        );
+      }
+      await (_db.delete(_db.stockConversions)
+            ..where((t) => t.id.equals(conversionId)))
+          .go();
+      return ConversionActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Draf konversi stok berhasil dihapus.',
+      );
+    } on DioException catch (e) {
+      if (!_isTransientNetworkError(e)) {
+        return ConversionActionResult(
+          success: false,
+          message: _formatDioError(e),
+        );
+      }
+    }
+
+    await _db.transaction(() async {
+      await (_db.delete(_db.stockConversions)
+            ..where((t) => t.id.equals(conversionId)))
+          .go();
+      await _outboxDao.enqueueOperation(
+        operationType: 'stock_conversion.delete',
+        entityId: conversionId,
+        occurredAt: DateTime.now(),
+        payload: {'id': conversionId, 'actor_id': actorId},
+      );
+    });
+    _syncEngine?.schedulePush(trigger: SyncTrigger.manual);
+
+    return const ConversionActionResult(
+      success: true,
+      queuedOffline: true,
+      message: 'Penghapusan draf masuk antrean sinkronisasi.',
+    );
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // 3. ONLINE-AUTHORITATIVE WORKFLOW ACTIONS (Approve, Reject, Receive, Void)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  Future<ConversionActionResult> approveConversion({
+    required String conversionId,
+    required String actorId,
+    String? supervisorId,
+    String? supervisorPin,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        ApiEndpoints.stockConversionApproveV2(conversionId),
+        data: {
+          'actor_id': actorId,
+          'supervisor_id': ?supervisorId,
+          'supervisor_pin': ?supervisorPin,
+        },
+      );
+      final data = _extractDataMap(response.data);
+      if (data != null) {
+        await _applyRemoteMutationResponse(data);
+      }
+      final detail = await getLocalConversionDetail(conversionId);
+      return ConversionActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Konversi stok berhasil disetujui.',
+        detail: detail,
+      );
+    } on DioException catch (e) {
+      return ConversionActionResult(
+        success: false,
+        message: _isTransientNetworkError(e)
+            ? 'Persetujuan konversi membutuhkan koneksi internet aktif ke server.'
+            : _formatDioError(e),
+      );
+    }
+  }
+
+  Future<ConversionActionResult> rejectConversion({
+    required String conversionId,
+    required String actorId,
+    required String notes,
+    String? supervisorId,
+    String? supervisorPin,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        ApiEndpoints.stockConversionRejectV2(conversionId),
+        data: {
+          'actor_id': actorId,
+          'notes': notes.trim(),
+          'supervisor_id': ?supervisorId,
+          'supervisor_pin': ?supervisorPin,
+        },
+      );
+      final data = _extractDataMap(response.data);
+      if (data != null) {
+        await _applyRemoteMutationResponse(data);
+      }
+      final detail = await getLocalConversionDetail(conversionId);
+      return ConversionActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Konversi stok berhasil ditolak.',
+        detail: detail,
+      );
+    } on DioException catch (e) {
+      return ConversionActionResult(
+        success: false,
+        message: _isTransientNetworkError(e)
+            ? 'Penolakan konversi membutuhkan koneksi internet aktif ke server.'
+            : _formatDioError(e),
+      );
+    }
+  }
+
+  Future<ConversionActionResult> receiveConversion({
+    required String conversionId,
+    required String actorId,
+    required List<Map<String, dynamic>> receivedItems,
+    String? supervisorId,
+    String? supervisorPin,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        ApiEndpoints.stockConversionReceiveV2(conversionId),
+        data: {
+          'actor_id': actorId,
+          'supervisor_id': ?supervisorId,
+          'supervisor_pin': ?supervisorPin,
+          'items': receivedItems,
+        },
+      );
+      final data = _extractDataMap(response.data);
+      if (data != null) {
+        await _applyRemoteMutationResponse(data);
+      }
+      final detail = await getLocalConversionDetail(conversionId);
+      return ConversionActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Penerimaan barang hasil konversi berhasil dikonfirmasi.',
+        detail: detail,
+      );
+    } on DioException catch (e) {
+      return ConversionActionResult(
+        success: false,
+        message: _isTransientNetworkError(e)
+            ? 'Konfirmasi penerimaan membutuhkan koneksi internet aktif ke server.'
+            : _formatDioError(e),
+      );
+    }
+  }
+
+  Future<ConversionActionResult> voidConversion({
+    required String conversionId,
+    required String actorId,
+    required String reason,
+    String? supervisorId,
+    String? supervisorPin,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        ApiEndpoints.stockConversionVoidV2(conversionId),
+        data: {
+          'actor_id': actorId,
+          'reason': reason.trim(),
+          'supervisor_id': ?supervisorId,
+          'supervisor_pin': ?supervisorPin,
+        },
+      );
+      final data = _extractDataMap(response.data);
+      if (data != null) {
+        await _applyRemoteMutationResponse(data);
+      }
+      final detail = await getLocalConversionDetail(conversionId);
+      return ConversionActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Konversi stok berhasil dibatalkan.',
+        detail: detail,
+      );
+    } on DioException catch (e) {
+      return ConversionActionResult(
+        success: false,
+        message: _isTransientNetworkError(e)
+            ? 'Pembatalan (Void) membutuhkan koneksi internet aktif ke server.'
+            : _formatDioError(e),
+      );
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // 4. TEMPLATE RASIO KONVERSI CRUD (Online-Authoritative)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  Future<List<ConversionTemplateModel>> fetchTemplates({
+    String? actorId,
+    String search = '',
+    bool filterByOutlet = true,
+    String? toOutletId,
+    bool? isActive,
+    int limit = 30,
+  }) async {
+    final response = await _dioClient.dio.get(
+      ApiEndpoints.stockConversionTemplatesV2,
+      queryParameters: {
+        'actor_id': ?actorId,
+        if (search.trim().isNotEmpty) 'search': search.trim(),
+        'filter_by_outlet': filterByOutlet ? '1' : '0',
+        if (toOutletId != null && toOutletId.isNotEmpty)
+          'to_outlet_id': toOutletId,
+        if (isActive != null) 'is_active': isActive ? '1' : '0',
+        'limit': limit,
+      },
+    );
+    final data = _extractDataMap(response.data);
+    final rawList = data?['templates'];
+    if (rawList is! List) return const [];
+    return rawList
+        .whereType<Map>()
+        .map(
+          (e) =>
+              ConversionTemplateModel.fromApiJson(Map<String, dynamic>.from(e)),
+        )
+        .toList();
+  }
+
+  Future<ConversionTemplateActionResult> createTemplate({
+    required String actorId,
+    String? name,
+    required String sourceInventoryItemId,
+    required String targetInventoryItemId,
+    required double sourceQty,
+    required double targetQty,
+    bool isBidirectional = false,
+    bool isActive = true,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        ApiEndpoints.stockConversionTemplatesV2,
+        data: {
+          'actor_id': actorId,
+          if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+          'source_inventory_item_id': sourceInventoryItemId,
+          'target_inventory_item_id': targetInventoryItemId,
+          'source_qty': sourceQty,
+          'target_qty': targetQty,
+          'is_bidirectional': isBidirectional,
+          'is_active': isActive,
+        },
+      );
+      final data = _extractDataMap(response.data);
+      final tplMap = data?['template'] is Map
+          ? Map<String, dynamic>.from(data!['template'] as Map)
+          : null;
+      return ConversionTemplateActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Template rasio konversi berhasil ditambahkan.',
+        template:
+            tplMap != null ? ConversionTemplateModel.fromApiJson(tplMap) : null,
+      );
+    } on DioException catch (e) {
+      return ConversionTemplateActionResult(
+        success: false,
+        message: _isTransientNetworkError(e)
+            ? 'Menambah template membutuhkan koneksi internet aktif ke server.'
+            : _formatDioError(e),
+      );
+    }
+  }
+
+  Future<ConversionTemplateActionResult> updateTemplate({
+    required String templateId,
+    required String actorId,
+    String? name,
+    required String sourceInventoryItemId,
+    required String targetInventoryItemId,
+    required double sourceQty,
+    required double targetQty,
+    bool isBidirectional = false,
+    bool isActive = true,
+  }) async {
+    try {
+      final response = await _dioClient.dio.put(
+        ApiEndpoints.stockConversionTemplateDetailV2(templateId),
+        data: {
+          'actor_id': actorId,
+          'name': name?.trim().isNotEmpty == true ? name!.trim() : null,
+          'source_inventory_item_id': sourceInventoryItemId,
+          'target_inventory_item_id': targetInventoryItemId,
+          'source_qty': sourceQty,
+          'target_qty': targetQty,
+          'is_bidirectional': isBidirectional,
+          'is_active': isActive,
+        },
+      );
+      final data = _extractDataMap(response.data);
+      final tplMap = data?['template'] is Map
+          ? Map<String, dynamic>.from(data!['template'] as Map)
+          : null;
+      return ConversionTemplateActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Template rasio konversi berhasil diperbarui.',
+        template:
+            tplMap != null ? ConversionTemplateModel.fromApiJson(tplMap) : null,
+      );
+    } on DioException catch (e) {
+      return ConversionTemplateActionResult(
+        success: false,
+        message: _isTransientNetworkError(e)
+            ? 'Memperbarui template membutuhkan koneksi internet aktif ke server.'
+            : _formatDioError(e),
+      );
+    }
+  }
+
+  Future<ConversionTemplateActionResult> deleteTemplate({
+    required String templateId,
+    required String actorId,
+  }) async {
+    try {
+      final response = await _dioClient.dio.delete(
+        ApiEndpoints.stockConversionTemplateDetailV2(templateId),
+        data: {'actor_id': actorId},
+      );
+      return ConversionTemplateActionResult(
+        success: true,
+        message:
+            response.data?['message']?.toString() ??
+            'Template rasio konversi berhasil dihapus.',
+      );
+    } on DioException catch (e) {
+      return ConversionTemplateActionResult(
+        success: false,
+        message: _isTransientNetworkError(e)
+            ? 'Menghapus template membutuhkan koneksi internet aktif ke server.'
+            : _formatDioError(e),
+      );
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // INTERNAL HELPERS
+  // ──────────────────────────────────────────────────────────────────────────
+
+  String? _validateCumulativeLocalStock(
+    StockConversionStatus targetStatus,
+    List<ConversionFormLineItem> items,
+  ) {
+    if (targetStatus != StockConversionStatus.completed &&
+        targetStatus != StockConversionStatus.waitingReceipt) {
+      return null;
+    }
+
+    final cumulativeBySource = <String, double>{};
+    final itemBySource = <String, ConversionFormLineItem>{};
+
+    for (final item in items) {
+      cumulativeBySource[item.sourceInventoryItemId] =
+          (cumulativeBySource[item.sourceInventoryItemId] ?? 0.0) +
+          item.sourceQty;
+      itemBySource.putIfAbsent(item.sourceInventoryItemId, () => item);
+    }
+
+    for (final entry in cumulativeBySource.entries) {
+      final src = itemBySource[entry.key]!;
+      if (src.currentSourceStock < entry.value - 0.0001) {
+        return 'Stok ${src.sourceName} tidak mencukupi (tersedia: ${src.currentSourceStock}, dibutuhkan: ${entry.value}).';
+      }
+    }
+
+    return null;
+  }
+
+  List<StockReservationInput> _buildOfflineReservations(
+    StockConversionStatus targetStatus,
+    List<ConversionFormLineItem> items,
+  ) {
+    if (targetStatus == StockConversionStatus.completed) {
+      final list = <StockReservationInput>[];
+      for (final item in items) {
+        list.add(
+          StockReservationInput(
+            inventoryItemId: item.sourceInventoryItemId,
+            deltaQty: -item.sourceQty,
+          ),
+        );
+        list.add(
+          StockReservationInput(
+            inventoryItemId: item.targetInventoryItemId,
+            deltaQty: item.targetQty,
+          ),
+        );
+      }
+      return list;
+    }
+
+    if (targetStatus == StockConversionStatus.waitingReceipt) {
+      return items
+          .map(
+            (i) => StockReservationInput(
+              inventoryItemId: i.sourceInventoryItemId,
+              deltaQty: -i.sourceQty,
+            ),
+          )
+          .toList();
+    }
+
+    return const [];
+  }
+
+  Future<void> _insertOfflineLineItems({
+    required String conversionId,
+    required StockConversionStatus targetStatus,
+    required bool canViewHpp,
+    required List<ConversionFormLineItem> items,
+  }) async {
+    final appliesSource =
+        targetStatus == StockConversionStatus.completed ||
+        targetStatus == StockConversionStatus.waitingReceipt;
+    final appliesTarget = targetStatus == StockConversionStatus.completed;
+
+    final runningDelta = <String, double>{};
+
+    for (final item in items) {
+      final srcBefore =
+          item.currentSourceStock +
+          (runningDelta[item.sourceInventoryItemId] ?? 0.0);
+      final srcAfter = srcBefore - item.sourceQty;
+      if (appliesSource) {
+        runningDelta[item.sourceInventoryItemId] =
+            (runningDelta[item.sourceInventoryItemId] ?? 0.0) - item.sourceQty;
+      }
+
+      final tgtBefore =
+          item.currentTargetStock +
+          (runningDelta[item.targetInventoryItemId] ?? 0.0);
+      final tgtAfter = tgtBefore + item.targetQty;
+      if (appliesTarget) {
+        runningDelta[item.targetInventoryItemId] =
+            (runningDelta[item.targetInventoryItemId] ?? 0.0) + item.targetQty;
+      }
+
+      final double? srcCost = canViewHpp ? item.sourceAverageCost : null;
+      final double? totCost = srcCost != null ? srcCost * item.sourceQty : null;
+      final double? tgtCost =
+          (totCost != null && item.targetQty > 0)
+              ? totCost / item.targetQty
+              : null;
+
+      await _db.into(_db.stockConversionItems).insert(
+            StockConversionItemsCompanion.insert(
+              id: _uuid.v4(),
+              stockConversionId: conversionId,
+              templateId: Value(item.templateId),
+              sourceInventoryItemId: item.sourceInventoryItemId,
+              sourceName: item.sourceName,
+              sourceCode: Value(item.sourceCode),
+              sourceBarcode: Value(item.sourceBarcode),
+              sourceUom: Value(item.sourceUom),
+              sourceQty: item.sourceQty,
+              currentSourceStock: Value(item.currentSourceStock),
+              currentSourceCost: Value(srcCost),
+              sourceUnitCost: Value(appliesSource ? srcCost : null),
+              totalSourceCost: Value(appliesSource ? totCost : null),
+              sourceStockBefore: Value(appliesSource ? srcBefore : null),
+              sourceStockAfter: Value(appliesSource ? srcAfter : null),
+              targetInventoryItemId: item.targetInventoryItemId,
+              targetName: item.targetName,
+              targetCode: Value(item.targetCode),
+              targetBarcode: Value(item.targetBarcode),
+              targetUom: Value(item.targetUom),
+              targetQty: item.targetQty,
+              currentTargetStock: Value(item.currentTargetStock),
+              targetUnitCost: Value(appliesSource ? tgtCost : null),
+              targetStockBefore: Value(appliesTarget ? tgtBefore : null),
+              targetStockAfter: Value(appliesTarget ? tgtAfter : null),
+              qtyReceived: Value(appliesTarget ? item.targetQty : 0.0),
+              qtyDifference: const Value(0.0),
+              notes: Value(
+                item.notes.trim().isNotEmpty ? item.notes.trim() : null,
+              ),
+            ),
+          );
+    }
+  }
+
+  Future<void> _applyRemoteMutationResponse(Map<String, dynamic> data) async {
+    if (data['policy'] is Map) {
+      await _settingsService.applyInventoryPolicySnapshot(
+        Map<String, dynamic>.from(data['policy'] as Map),
+      );
+    }
+    if (data['conversion'] is Map) {
+      await _upsertSyncedConversions(
+        [Map<String, dynamic>.from(data['conversion'] as Map)],
+        forceOverwrite: true,
+      );
+    }
+    if (data['updated_inventory_balances'] is List) {
+      final balances = (data['updated_inventory_balances'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      if (balances.isNotEmpty) {
+        await _outboxDao.applyAuthoritativeBalances(balances);
+      }
+    }
+  }
+
+  Future<void> _upsertSyncedConversions(
+    List<Map<String, dynamic>> convMaps, {
+    bool forceOverwrite = false,
+  }) async {
+    final ids = convMaps
+        .map((m) => m['id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (ids.isEmpty) return;
+
+    await _db.transaction(() async {
+      final existingById = {
+        for (final row in await (_db.select(
+          _db.stockConversions,
+        )..where((t) => t.id.isIn(ids))).get())
+          row.id: row,
+      };
+
+      for (final m in convMaps) {
+        final id = m['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+
+        final existing = existingById[id];
+        if (!forceOverwrite &&
+            existing != null &&
+            (existing.isOffline || existing.syncStatus != 'synced')) {
+          continue;
+        }
+
+        final rawItems = m['items'] is List
+            ? (m['items'] as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+            : const <Map<String, dynamic>>[];
+
+        await _db.into(_db.stockConversions).insertOnConflictUpdate(
+              StockConversionsCompanion(
+                id: Value(id),
+                conversionNumber: Value(
+                  m['conversion_number']?.toString() ?? '-',
+                ),
+                fromOutletId: Value(m['from_outlet_id']?.toString() ?? ''),
+                fromOutletName: Value(m['from_outlet_name']?.toString()),
+                toOutletId: Value(m['to_outlet_id']?.toString() ?? ''),
+                toOutletName: Value(m['to_outlet_name']?.toString()),
+                isCrossOutlet: Value(
+                  m['is_cross_outlet'] == true || m['is_cross_outlet'] == 1,
+                ),
+                conversionMode: Value(
+                  m['conversion_mode']?.toString() ?? 'direct',
+                ),
+                status: Value(m['status']?.toString() ?? 'draft'),
+                requiresApproval: Value(
+                  m['requires_approval'] == true ||
+                      m['requires_approval'] == 1,
+                ),
+                notes: Value(m['notes']?.toString()),
+                createdBy: Value(m['created_by']?.toString()),
+                creatorName: Value(m['creator_name']?.toString()),
+                approvedBy: Value(m['approved_by']?.toString()),
+                approverName: Value(m['approver_name']?.toString()),
+                approvedAt: Value(_parseDateTime(m['approved_at'])),
+                receivedBy: Value(m['received_by']?.toString()),
+                receiverName: Value(m['receiver_name']?.toString()),
+                receivedAt: Value(_parseDateTime(m['received_at'])),
+                voidedBy: Value(m['voided_by']?.toString()),
+                voidedByName: Value(m['voided_by_name']?.toString()),
+                voidedAt: Value(_parseDateTime(m['voided_at'])),
+                voidReason: Value(m['void_reason']?.toString()),
+                itemsCount: Value(
+                  _parseInt(m['items_count'], fallback: rawItems.length),
+                ),
+                canViewHpp: Value(
+                  m['can_view_hpp'] == true || m['can_view_hpp'] == 1,
+                ),
+                createdAt: Value(
+                  _parseDateTime(m['created_at']) ?? DateTime.now(),
+                ),
+                updatedAt: Value(_parseDateTime(m['updated_at'])),
+                isOffline: const Value(false),
+                syncStatus: const Value('synced'),
+                lastSyncError: const Value(null),
+              ),
+            );
+
+        if (rawItems.isNotEmpty) {
+          await (_db.delete(
+            _db.stockConversionItems,
+          )..where((t) => t.stockConversionId.equals(id))).go();
+
+          for (final item in rawItems) {
+            await _db.into(_db.stockConversionItems).insert(
+                  StockConversionItemsCompanion.insert(
+                    id: item['id']?.toString() ?? _uuid.v4(),
+                    stockConversionId: id,
+                    templateId: Value(item['template_id']?.toString()),
+                    sourceInventoryItemId:
+                        item['source_inventory_item_id']?.toString() ?? '',
+                    sourceName: item['source_name']?.toString() ?? '-',
+                    sourceCode: Value(
+                      (item['source_code'] ?? item['source_sku'])?.toString(),
+                    ),
+                    sourceBarcode: Value(item['source_barcode']?.toString()),
+                    sourceUom: Value(
+                      item['source_uom']?.toString() ?? 'Pcs',
+                    ),
+                    sourceQty: _parseDouble(item['source_qty']) ?? 0.0,
+                    currentSourceStock: Value(
+                      _parseDouble(item['current_source_stock']),
+                    ),
+                    currentSourceCost: Value(
+                      _parseDouble(item['current_source_cost']),
+                    ),
+                    sourceUnitCost: Value(
+                      _parseDouble(item['source_unit_cost']),
+                    ),
+                    totalSourceCost: Value(
+                      _parseDouble(item['total_source_cost']),
+                    ),
+                    sourceStockBefore: Value(
+                      _parseDouble(item['source_stock_before']),
+                    ),
+                    sourceStockAfter: Value(
+                      _parseDouble(item['source_stock_after']),
+                    ),
+                    targetInventoryItemId:
+                        item['target_inventory_item_id']?.toString() ?? '',
+                    targetName: item['target_name']?.toString() ?? '-',
+                    targetCode: Value(
+                      (item['target_code'] ?? item['target_sku'])?.toString(),
+                    ),
+                    targetBarcode: Value(item['target_barcode']?.toString()),
+                    targetUom: Value(
+                      item['target_uom']?.toString() ?? 'Pcs',
+                    ),
+                    targetQty: _parseDouble(item['target_qty']) ?? 0.0,
+                    currentTargetStock: Value(
+                      _parseDouble(item['current_target_stock']),
+                    ),
+                    targetUnitCost: Value(
+                      _parseDouble(item['target_unit_cost']),
+                    ),
+                    targetStockBefore: Value(
+                      _parseDouble(item['target_stock_before']),
+                    ),
+                    targetStockAfter: Value(
+                      _parseDouble(item['target_stock_after']),
+                    ),
+                    qtyReceived: Value(
+                      _parseDouble(item['qty_received']) ?? 0.0,
+                    ),
+                    qtyDifference: Value(
+                      _parseDouble(item['qty_difference']) ?? 0.0,
+                    ),
+                    differenceReason: Value(
+                      item['difference_reason']?.toString(),
+                    ),
+                    notes: Value(item['notes']?.toString()),
+                  ),
+                );
+          }
+        }
+      }
+    });
+  }
+
+  Map<String, dynamic>? _extractDataMap(dynamic body) {
+    if (body is! Map) return null;
+    final data = body['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return null;
+  }
+
+  bool _isTransientNetworkError(DioException e) {
+    return e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.connectionError ||
+        e.error is SocketException;
+  }
+
+  String _formatDioError(DioException e) {
+    final data = e.response?.data;
+    if (data is Map) {
+      if (data['errors'] is Map) {
+        final errs = (data['errors'] as Map).values;
+        for (final v in errs) {
+          if (v is List && v.isNotEmpty) return v.first.toString();
+          if (v is String && v.isNotEmpty) return v;
+        }
+      }
+      if (data['message'] != null && data['message'].toString().isNotEmpty) {
+        return data['message'].toString();
+      }
+    }
+    return e.message ?? 'Terjadi kesalahan saat menghubungi server.';
+  }
+
+  DateTime? _parseDateTime(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is DateTime) return raw;
+    return DateTime.tryParse(raw.toString())?.toLocal();
+  }
+
+  int _parseInt(dynamic raw, {int fallback = 0}) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '') ?? fallback;
+  }
+
+  double? _parseDouble(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is double) return raw;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString());
+  }
+}

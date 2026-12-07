@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_center_dialog.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
@@ -73,6 +74,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   List<_DashboardModuleItem> _buildVisibleModules({
     required bool canShowStockAdjustments,
+    required bool canShowStockConversions,
   }) {
     return [
       const _DashboardModuleItem(
@@ -97,6 +99,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           route: '/stock-adjustments',
           icon: Icons.tune_rounded,
           accentColor: SolluColors.info,
+        ),
+      if (canShowStockConversions)
+        const _DashboardModuleItem(
+          title: 'Konversi Stok',
+          subtitle: 'Pecah atau ubah satuan antar barang secara akurat',
+          route: '/stock-conversions',
+          icon: Icons.compare_arrows_rounded,
+          accentColor: SolluColors.warning,
         ),
       const _DashboardModuleItem(
         title: 'Riwayat Transaksi',
@@ -180,8 +190,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         (activeEmployee == null ||
             activeEmployee.hasPermission(InventoryAdjustmentPermissions.view));
 
+    final canShowStockConversions =
+        featureGating.canUseStockConversions() &&
+        (activeEmployee == null ||
+            activeEmployee.hasPermission(InventoryConversionPermissions.view));
+
     final modules = _buildVisibleModules(
       canShowStockAdjustments: canShowStockAdjustments,
+      canShowStockConversions: canShowStockConversions,
     );
     final safeFocusedIndex = _focusedIndex.clamp(0, modules.length - 1);
 

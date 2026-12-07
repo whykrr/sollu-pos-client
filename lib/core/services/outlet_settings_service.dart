@@ -114,10 +114,36 @@ class OutletSettingsService {
         'stock_opname': parseBool(rawRules['stock_opname'], fallback: true),
         'stock_transfer_approval': parseBool(rawRules['stock_transfer_approval'], fallback: true),
         'stock_transfer_receive': parseBool(rawRules['stock_transfer_receive'], fallback: true),
+        'stock_conversion_approval': parseBool(rawRules['stock_conversion_approval'], fallback: true),
+        'stock_conversion_receive': parseBool(rawRules['stock_conversion_receive'], fallback: true),
         'purchase_order_approval': parseBool(rawRules['purchase_order_approval'], fallback: true),
         'purchase_order_receive': parseBool(rawRules['purchase_order_receive'], fallback: true),
         'direct_purchase_allowed': parseBool(rawRules['direct_purchase_allowed'], fallback: true),
       },
+    };
+  }
+
+  /// Konfigurasi modul Konversi Stok dari Cloud (`inventory_conversion`).
+  Map<String, dynamic> getInventoryConversionSettings() {
+    final settings = getOutletSettings();
+    final raw =
+        settings?['inventoryConversion'] ?? settings?['inventory_conversion'];
+    final map = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : const <String, dynamic>{};
+
+    final rawMode = map['workflow_mode']?.toString().trim().toLowerCase();
+    final workflowMode = rawMode == 'with_receipt' ? 'with_receipt' : 'direct';
+
+    bool parseBool(dynamic val, {bool fallback = false}) {
+      if (val == null) return fallback;
+      return val == true || val == 1 || val == '1' || val == 'true';
+    }
+
+    return {
+      'workflow_mode': workflowMode,
+      'allow_cross_outlet': parseBool(map['allow_cross_outlet'], fallback: false),
+      'show_hpp': parseBool(map['show_hpp'], fallback: true),
     };
   }
 
@@ -142,6 +168,11 @@ class OutletSettingsService {
     if (policy['inventory_sod'] is Map) {
       existingSettings['inventorySod'] =
           Map<String, dynamic>.from(policy['inventory_sod'] as Map);
+      changed = true;
+    }
+    if (policy['inventory_conversion'] is Map) {
+      existingSettings['inventoryConversion'] =
+          Map<String, dynamic>.from(policy['inventory_conversion'] as Map);
       changed = true;
     }
     if (changed) {
@@ -196,6 +227,7 @@ class OutletSettingsService {
   Future<void> syncSettingsPayload({
     required Map<String, dynamic> data,
     DioClient? dioClient,
+    Future<Directory> Function()? getDocumentsDir,
   }) async {
     final Map<String, dynamic> structuredSettings =
         data['settings'] is Map<String, dynamic>
@@ -317,6 +349,13 @@ class OutletSettingsService {
         ? Map<String, dynamic>.from(rawInventorySod)
         : null;
 
+    final dynamic rawInventoryConversion = structuredSettings['inventory_conversion'] ??
+        existingSettings?['inventoryConversion'] ??
+        existingSettings?['inventory_conversion'];
+    final Map<String, dynamic>? parsedInventoryConversion = rawInventoryConversion is Map
+        ? Map<String, dynamic>.from(rawInventoryConversion)
+        : null;
+
     final rawActiveFeatures =
         structuredSettings['active_features'] ?? data['active_features'];
     final List<String> parsedActiveFeatures = (rawActiveFeatures is List)
@@ -430,40 +469,87 @@ class OutletSettingsService {
         existingSettings?['qrType']?.toString() ??
         'invoice';
 
-    final String? logoUrl = parsedReceipt['logo_url']?.toString() ??
-        outletDataRaw['logo_url']?.toString() ??
-        existingSettings?['logoUrl']?.toString();
+    String? normalizeNullableString(dynamic raw) {
+      final str = raw?.toString().trim();
+      if (str == null || str.isEmpty || str.toLowerCase() == 'null') {
+        return null;
+      }
+      return str;
+    }
 
+    final bool hasReceiptLogoKey = parsedReceipt.containsKey('logo_url');
+    final String? logoUrl = hasReceiptLogoKey
+        ? normalizeNullableString(parsedReceipt['logo_url'])
+        : (normalizeNullableString(outletDataRaw['logo_url']) ??
+            normalizeNullableString(existingSettings?['logoUrl']));
+
+    final String logoSource =
+        normalizeNullableString(parsedReceipt['logo_source']) ??
+        normalizeNullableString(existingSettings?['logoSource']) ??
+        'outlet';
+
+    final String? resolvedLogoSource =
+        parsedReceipt.containsKey('resolved_logo_source')
+            ? normalizeNullableString(parsedReceipt['resolved_logo_source'])
+            : (logoUrl != null
+                ? normalizeNullableString(existingSettings?['resolvedLogoSource'])
+                : null);
+
+    final String? existingLogoUrl =
+        normalizeNullableString(existingSettings?['logoUrl']);
     String? localLogoPath = existingLocalLogoPath;
 
-    if (dioClient != null && logoUrl != null && logoUrl.isNotEmpty) {
-      try {
-        String fullLogoUrl = logoUrl;
-        if (!fullLogoUrl.startsWith('http://') && !fullLogoUrl.startsWith('https://')) {
-          final baseUrl = dioClient.dio.options.baseUrl;
-          if (baseUrl.isNotEmpty) {
-            final baseUri = Uri.parse(baseUrl);
-            final origin =
-                '${baseUri.scheme}://${baseUri.host}${baseUri.hasPort ? ':${baseUri.port}' : ''}';
-            fullLogoUrl = fullLogoUrl.startsWith('/')
-                ? '$origin$fullLogoUrl'
-                : '$origin/$fullLogoUrl';
+    if (logoUrl == null) {
+      localLogoPath = null;
+      if (existingLocalLogoPath != null && existingLocalLogoPath.isNotEmpty) {
+        try {
+          final oldFile = File(existingLocalLogoPath);
+          if (await oldFile.exists()) {
+            await oldFile.delete();
           }
+        } catch (e) {
+          debugPrint('Error deleting stale local logo: $e');
         }
+      }
+    } else if (dioClient != null) {
+      final bool needsDownload = logoUrl != existingLogoUrl ||
+          existingLocalLogoPath == null ||
+          existingLocalLogoPath.isEmpty ||
+          !(await File(existingLocalLogoPath).exists());
 
-        final appDir = await getApplicationDocumentsDirectory();
-        final logoFile = File(p.join(appDir.path, 'outlet_logo.png'));
+      if (needsDownload) {
+        try {
+          String fullLogoUrl = logoUrl;
+          if (!fullLogoUrl.startsWith('http://') &&
+              !fullLogoUrl.startsWith('https://')) {
+            final baseUrl = dioClient.dio.options.baseUrl;
+            if (baseUrl.isNotEmpty) {
+              final baseUri = Uri.parse(baseUrl);
+              final origin =
+                  '${baseUri.scheme}://${baseUri.host}${baseUri.hasPort ? ':${baseUri.port}' : ''}';
+              fullLogoUrl = fullLogoUrl.startsWith('/')
+                  ? '$origin$fullLogoUrl'
+                  : '$origin/$fullLogoUrl';
+            }
+          }
 
-        final imgRes = await dioClient.dio.get<List<int>>(
-          fullLogoUrl,
-          options: Options(responseType: ResponseType.bytes),
-        );
-        if (imgRes.statusCode == 200 && imgRes.data != null) {
-          await logoFile.writeAsBytes(imgRes.data!);
-          localLogoPath = logoFile.path;
+          final appDir =
+              await (getDocumentsDir ?? getApplicationDocumentsDirectory)();
+          final logoFile = File(p.join(appDir.path, 'outlet_logo.png'));
+
+          final imgRes = await dioClient.dio.get<List<int>>(
+            fullLogoUrl,
+            options: Options(responseType: ResponseType.bytes),
+          );
+          if (imgRes.statusCode == 200 &&
+              imgRes.data != null &&
+              imgRes.data!.isNotEmpty) {
+            await logoFile.writeAsBytes(imgRes.data!);
+            localLogoPath = logoFile.path;
+          }
+        } catch (e) {
+          debugPrint('Error downloading logo: $e');
         }
-      } catch (e) {
-        debugPrint('Error downloading logo: $e');
       }
     }
 
@@ -472,8 +558,16 @@ class OutletSettingsService {
       outletData.addAll(outletDataRaw);
       if (localLogoPath != null) {
         outletData['local_logo_path'] = localLogoPath;
+      } else {
+        outletData.remove('local_logo_path');
       }
       await saveOutletProfile(outletData);
+    } else if (localLogoPath == null &&
+        existingProfile != null &&
+        existingProfile.containsKey('local_logo_path')) {
+      final updatedProfile = Map<String, dynamic>.from(existingProfile)
+        ..remove('local_logo_path');
+      await saveOutletProfile(updatedProfile);
     }
 
     final settingsToSave = {
@@ -487,6 +581,7 @@ class OutletSettingsService {
       'allowNegativeStock': allowNegativeStock,
       'enableSupervisorPin': enableSupervisorPin,
       'inventorySod': ?parsedInventorySod,
+      'inventoryConversion': ?parsedInventoryConversion,
       'posOrderTypes': posOrderTypes,
       'retainedCashPolicy': retainedCashPolicy,
       'defaultRetainedCashAmount': defaultRetainedCashAmount,
@@ -511,6 +606,8 @@ class OutletSettingsService {
       'wifiInfo': wifiInfo,
       'showQrCode': showQrCode,
       'qrType': qrType,
+      'logoSource': logoSource,
+      'resolvedLogoSource': resolvedLogoSource,
       'logoUrl': logoUrl,
       'localLogoPath': localLogoPath,
     };

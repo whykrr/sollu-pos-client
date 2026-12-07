@@ -1,0 +1,364 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/network/dio_client.dart';
+import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
+import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
+import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
+import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conversion_pdf_service.dart';
+import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conversion_repository.dart';
+import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+
+class _OfflineInterceptor extends Interceptor {
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    handler.reject(
+      DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        error: const SocketException('Simulated offline mode'),
+      ),
+    );
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    dotenv.testLoad(fileInput: 'API_BASE_URL=http://api.sollu.test\n');
+  });
+
+  group('Stock Conversion Cloud Sync, Policy, Drift v19 & Offline Fallback', () {
+    late SharedPreferences prefs;
+    late OutletSettingsService settingsService;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      settingsService = OutletSettingsService(prefs);
+    });
+
+    test(
+      'OutletSettingsService syncs inventory_conversion and stock_conversion SoD rules from Cloud payload',
+      () async {
+        await settingsService.syncSettingsPayload(
+          data: {
+            'outlet': {
+              'id': 'outlet-a',
+              'name': 'Outlet Pusat',
+              'is_stock_frozen': false,
+            },
+            'settings': {
+              'active_features': [
+                'pos',
+                'double_authorization',
+                'inventory_management',
+                'stock_conversions',
+              ],
+              'enable_supervisor_pin': true,
+              'inventory_sod': {
+                'enabled': true,
+                'allow_owner_bypass': true,
+                'rules': {
+                  'stock_conversion_approval': true,
+                  'stock_conversion_receive': true,
+                },
+              },
+              'inventory_conversion': {
+                'workflow_mode': 'with_receipt',
+                'allow_cross_outlet': true,
+                'show_hpp': false,
+              },
+            },
+          },
+        );
+
+        final conv = settingsService.getInventoryConversionSettings();
+        expect(conv['workflow_mode'], 'with_receipt');
+        expect(conv['allow_cross_outlet'], isTrue);
+        expect(conv['show_hpp'], isFalse);
+
+        final sod = settingsService.getInventorySodSettings();
+        expect(sod['enabled'], isTrue);
+        expect((sod['rules'] as Map)['stock_conversion_approval'], isTrue);
+        expect((sod['rules'] as Map)['stock_conversion_receive'], isTrue);
+      },
+    );
+
+    test(
+      'AccessPolicy enforces Dual-Gate AND HPP visibility, SoD self-approval/receive, and destination outlet guard',
+      () {
+        final staffWithoutViewCost = {
+          'id': 'u-staff',
+          'name': 'Staf Gudang',
+          'role': 'Staf',
+          'is_root_user': false,
+          'is_owner': false,
+          'permissions': [
+            InventoryConversionPermissions.view,
+            InventoryConversionPermissions.create,
+            InventoryConversionPermissions.validate,
+            InventoryConversionPermissions.receive,
+          ],
+        };
+
+        final supervisorWithViewCost = {
+          'id': 'u-spv',
+          'name': 'Supervisor',
+          'role': 'Supervisor',
+          'is_root_user': false,
+          'is_owner': false,
+          'permissions': [
+            InventoryConversionPermissions.view,
+            InventoryConversionPermissions.create,
+            InventoryConversionPermissions.validate,
+            InventoryConversionPermissions.receive,
+            InventoryConversionPermissions.delete,
+            InventoryConversionPermissions.viewCost,
+          ],
+        };
+
+        final rootOwner = {
+          'id': 'u-owner',
+          'name': 'Owner Root',
+          'role': 'Akun Utama',
+          'is_root_user': true,
+          'is_owner': true,
+          'permissions': ['*'],
+        };
+
+        // 1. Dual-Gate HPP: show_hpp = false hides HPP even for Root Owner
+        final ownerHiddenHpp = InventoryConversionAccessPolicy(
+          activeEmployee: rootOwner,
+          sodSettings: const InventorySodSettings(),
+          conversionSettings: const InventoryConversionSettings(showHpp: false),
+          enableSupervisorPin: true,
+          isStockFrozen: false,
+        );
+        expect(ownerHiddenHpp.canViewHpp, isFalse);
+
+        // 2. show_hpp = true: Supervisor with view_cost sees HPP; Staff without view_cost does NOT
+        final spvVisibleHpp = InventoryConversionAccessPolicy(
+          activeEmployee: supervisorWithViewCost,
+          sodSettings: const InventorySodSettings(
+            enabled: true,
+            allowOwnerBypass: true,
+            stockConversionApprovalRule: true,
+            stockConversionReceiveRule: true,
+          ),
+          conversionSettings: const InventoryConversionSettings(showHpp: true),
+          enableSupervisorPin: true,
+          isStockFrozen: false,
+        );
+        expect(spvVisibleHpp.canViewHpp, isTrue);
+        expect(spvVisibleHpp.needsSupervisorPinForVoid, isFalse);
+
+        final staffHiddenHpp = InventoryConversionAccessPolicy(
+          activeEmployee: staffWithoutViewCost,
+          sodSettings: const InventorySodSettings(),
+          conversionSettings: const InventoryConversionSettings(showHpp: true),
+          enableSupervisorPin: false,
+          isStockFrozen: false,
+        );
+        expect(staffHiddenHpp.canViewHpp, isFalse);
+
+        // 3. Self-approval/receive SoD + Destination outlet guard
+        final crossDoc = StockConversionRow(
+          id: 'conv-1',
+          conversionNumber: 'CNV-001',
+          fromOutletId: 'outlet-a',
+          toOutletId: 'outlet-b',
+          isCrossOutlet: true,
+          conversionMode: StockConversionMode.withReceipt.value,
+          status: StockConversionStatus.waitingReceipt.value,
+          requiresApproval: true,
+          createdBy: 'u-spv',
+          itemsCount: 1,
+          canViewHpp: true,
+          createdAt: DateTime.now(),
+          isOffline: false,
+          syncStatus: 'synced',
+        );
+
+        expect(spvVisibleHpp.isBlockedBySelfApprovalSod(crossDoc), isTrue);
+        expect(spvVisibleHpp.isBlockedBySelfReceiveSod(crossDoc), isTrue);
+        expect(spvVisibleHpp.needsSupervisorPinForReceive(crossDoc), isTrue);
+        expect(
+          spvVisibleHpp.canReceiveAtCurrentOutlet(crossDoc, 'outlet-a'),
+          isFalse,
+        );
+        expect(
+          spvVisibleHpp.canReceiveAtCurrentOutlet(crossDoc, 'outlet-b'),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'Offline fallback creates intra-outlet conversion in Drift v19, enqueues outbox, reserves stock, and blocks cross-outlet offline',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(db.close);
+
+        await settingsService.saveOutletProfile({
+          'id': 'outlet-a',
+          'name': 'Outlet Pusat',
+        });
+
+        final dioClient = DioClient(SecureStorageService());
+        dioClient.dio.interceptors.insert(0, _OfflineInterceptor());
+
+        final outboxDao = SyncOutboxDao(db);
+        final repo = StockConversionRepository(
+          db: db,
+          dioClient: dioClient,
+          outboxDao: outboxDao,
+          settingsService: settingsService,
+        );
+
+        // A. Direct mode intra-outlet offline -> Completed + (-source, +target) reservations
+        final directRes = await repo.createConversion(
+          actorId: 'u-1',
+          actorName: 'Kasir A',
+          isDraft: false,
+          requiresSupervision: false,
+          conversionMode: StockConversionMode.direct,
+          canViewHpp: true,
+          notes: 'Pecah Dus Aqua',
+          items: [
+            ConversionFormLineItem(
+              sourceInventoryItemId: 'item-dus',
+              sourceName: 'Aqua Dus',
+              sourceCode: 'AQ-DUS',
+              sourceUom: 'Dus',
+              currentSourceStock: 10,
+              sourceAverageCost: 48000,
+              targetInventoryItemId: 'item-pcs',
+              targetName: 'Aqua 600ml',
+              targetCode: 'AQ-PCS',
+              targetUom: 'Pcs',
+              currentTargetStock: 5,
+              sourceQty: 2,
+              targetQty: 48,
+            ),
+          ],
+        );
+
+        expect(directRes.success, isTrue);
+        expect(directRes.queuedOffline, isTrue);
+        expect(
+          directRes.detail?.statusEnum,
+          StockConversionStatus.completed,
+        );
+
+        final reservations = await db.select(db.localStockReservations).get();
+        expect(reservations.length, 2);
+        expect(
+          reservations
+              .firstWhere((r) => r.inventoryItemId == 'item-dus')
+              .deltaQty,
+          -2.0,
+        );
+        expect(
+          reservations
+              .firstWhere((r) => r.inventoryItemId == 'item-pcs')
+              .deltaQty,
+          48.0,
+        );
+
+        final outbox = await db.select(db.syncOutbox).get();
+        expect(outbox.length, 1);
+        expect(outbox.first.operationType, 'stock_conversion.create');
+
+        // B. Cross-outlet while offline MUST fail cleanly without queueing
+        final crossOfflineRes = await repo.createConversion(
+          actorId: 'u-1',
+          actorName: 'Kasir A',
+          toOutletId: 'outlet-b',
+          toOutletName: 'Cabang B',
+          isDraft: false,
+          requiresSupervision: false,
+          conversionMode: StockConversionMode.withReceipt,
+          canViewHpp: false,
+          items: [
+            ConversionFormLineItem(
+              sourceInventoryItemId: 'item-dus',
+              sourceName: 'Aqua Dus',
+              sourceUom: 'Dus',
+              currentSourceStock: 8,
+              targetInventoryItemId: 'item-pcs-b',
+              targetName: 'Aqua Cabang',
+              targetUom: 'Pcs',
+              sourceQty: 1,
+              targetQty: 24,
+            ),
+          ],
+        );
+        expect(crossOfflineRes.success, isFalse);
+        expect(crossOfflineRes.message, contains('koneksi internet'));
+
+        // C. With-receipt intra-outlet offline -> waiting_receipt + ONLY (-sourceQty) reservation
+        final receiptRes = await repo.createConversion(
+          actorId: 'u-1',
+          actorName: 'Kasir A',
+          isDraft: false,
+          requiresSupervision: false,
+          conversionMode: StockConversionMode.withReceipt,
+          canViewHpp: false,
+          items: [
+            ConversionFormLineItem(
+              sourceInventoryItemId: 'item-dus-2',
+              sourceName: 'Susu Dus',
+              sourceUom: 'Dus',
+              currentSourceStock: 5,
+              targetInventoryItemId: 'item-pcs-2',
+              targetName: 'Susu Kotak',
+              targetUom: 'Pcs',
+              sourceQty: 1,
+              targetQty: 12,
+            ),
+          ],
+        );
+        expect(receiptRes.success, isTrue);
+        expect(
+          receiptRes.detail?.statusEnum,
+          StockConversionStatus.waitingReceipt,
+        );
+        final allRes = await db.select(db.localStockReservations).get();
+        expect(
+          allRes.where((r) => r.inventoryItemId == 'item-dus-2').length,
+          1,
+        );
+        expect(
+          allRes.where((r) => r.inventoryItemId == 'item-pcs-2'),
+          isEmpty,
+        );
+
+        // D. A4 PDF generation succeeds for both HPP visible & hidden
+        final pdfBytesVisible =
+            await StockConversionPdfService.buildBeritaAcaraPdf(
+              detail: directRes.detail!,
+              canViewHpp: true,
+              outletName: 'Outlet Pusat',
+            );
+        final pdfBytesHidden =
+            await StockConversionPdfService.buildBeritaAcaraPdf(
+              detail: directRes.detail!,
+              canViewHpp: false,
+              outletName: 'Outlet Pusat',
+            );
+        expect(pdfBytesVisible.isNotEmpty, isTrue);
+        expect(pdfBytesHidden.isNotEmpty, isTrue);
+      },
+    );
+  });
+}

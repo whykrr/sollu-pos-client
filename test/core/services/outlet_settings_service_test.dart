@@ -1,9 +1,52 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+
+class _RecordingAdapter implements HttpClientAdapter {
+  int requestCount = 0;
+  String? lastRequestUri;
+  List<int> responseBytes;
+
+  _RecordingAdapter(this.responseBytes);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requestCount++;
+    lastRequestUri = options.uri.toString();
+    return ResponseBody.fromBytes(
+      responseBytes,
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['image/png'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _StubDioClient implements DioClient {
+  @override
+  final Dio dio;
+
+  _StubDioClient(this.dio);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -169,6 +212,108 @@ void main() {
       expect(updated?['customHeaderTitle'], isNull);
       expect(updated?['socialMediaInfo'], isNull);
       expect(updated?['wifiInfo'], isNull);
+    });
+  });
+
+  group('OutletSettingsService logo sync & cache lifecycle', () {
+    test('downloads logo on new URL, skips redundant download when unchanged, and deletes file when cleared to null', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final service = OutletSettingsService(prefs);
+
+      final tempDir = await Directory.systemTemp.createTemp('sollu_logo_sync_test');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final adapter = _RecordingAdapter(utf8.encode('fake-png-v1'));
+      final dio = Dio(BaseOptions(baseUrl: 'http://api.sollu.test'))
+        ..httpClientAdapter = adapter;
+      final dioClient = _StubDioClient(dio);
+
+      // 1. Initial sync with outlet logo overriding business logo
+      await service.syncSettingsPayload(
+        dioClient: dioClient,
+        getDocumentsDir: () async => tempDir,
+        data: {
+          'outlet': {
+            'id': 'outlet-1',
+            'name': 'Outlet A',
+            'logo_url': 'http://app.sollu.test/storage/outlets/image/o1.webp',
+          },
+          'settings': {
+            'receipt': {
+              'show_logo': true,
+              'logo_source': 'outlet',
+              'resolved_logo_source': 'outlet',
+              'logo_url': 'http://app.sollu.test/storage/outlets/image/o1.webp',
+            },
+          },
+        },
+      );
+
+      expect(adapter.requestCount, 1);
+      final saved1 = service.getOutletSettings()!;
+      expect(saved1['logoSource'], 'outlet');
+      expect(saved1['resolvedLogoSource'], 'outlet');
+      expect(saved1['logoUrl'], 'http://app.sollu.test/storage/outlets/image/o1.webp');
+      final logoFile = File('${tempDir.path}/outlet_logo.png');
+      expect(await logoFile.exists(), isTrue);
+      expect(saved1['localLogoPath'], logoFile.path);
+
+      // 2. Re-sync with identical logo_url -> skips redundant download
+      await service.syncSettingsPayload(
+        dioClient: dioClient,
+        getDocumentsDir: () async => tempDir,
+        data: {
+          'outlet': {
+            'id': 'outlet-1',
+            'name': 'Outlet A',
+            'logo_url': 'http://app.sollu.test/storage/outlets/image/o1.webp',
+          },
+          'settings': {
+            'receipt': {
+              'show_logo': true,
+              'logo_source': 'outlet',
+              'resolved_logo_source': 'outlet',
+              'logo_url': 'http://app.sollu.test/storage/outlets/image/o1.webp',
+            },
+          },
+        },
+      );
+      expect(adapter.requestCount, 1);
+
+      // 3. Switch to business mode when business has NO logo -> receipt.logo_url = null
+      // Even though outlet.logo_url still exists in profile, receipt.logo_url: null MUST win & delete cache!
+      await service.syncSettingsPayload(
+        dioClient: dioClient,
+        getDocumentsDir: () async => tempDir,
+        data: {
+          'outlet': {
+            'id': 'outlet-1',
+            'name': 'Outlet A',
+            'logo_url': 'http://app.sollu.test/storage/outlets/image/o1.webp',
+          },
+          'settings': {
+            'receipt': {
+              'show_logo': true,
+              'logo_source': 'business',
+              'resolved_logo_source': null,
+              'logo_url': null,
+            },
+          },
+        },
+      );
+
+      final saved3 = service.getOutletSettings()!;
+      expect(saved3['logoSource'], 'business');
+      expect(saved3['resolvedLogoSource'], isNull);
+      expect(saved3['logoUrl'], isNull);
+      expect(saved3['localLogoPath'], isNull);
+      expect(service.getOutletProfile()?['local_logo_path'], isNull);
+      expect(await logoFile.exists(), isFalse);
     });
   });
 }

@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/database/database_provider.dart';
@@ -619,4 +621,111 @@ void main() {
     expect(recordingPrinter.lastSlipStoreName, equals('Toko Sentral Utama'));
     expect(recordingPrinter.lastTestOutletName, equals('Toko Sentral Utama'));
   });
+
+  test('PrinterService embeds GS v 0 raster logo bytes when showLogo is true and omits when false', () async {
+    final logoImage = img.Image(width: 32, height: 32);
+    img.fill(logoImage, color: img.ColorRgb8(0, 0, 0));
+    final pngBytes = Uint8List.fromList(img.encodePng(logoImage));
+
+    final printerService = PrinterService();
+    const config = PrinterConfig(
+      name: 'POS58',
+      address: 'POS58',
+      connectionType: PrinterConnectionType.system,
+      paperSize: PrinterPaperSize.mm58,
+    );
+
+    final withLogoBytes = await printerService.generateTransactionReceiptBytes(
+      detail: _buildSampleDetail(),
+      config: config,
+      outletProfile: {'name': 'Toko Logo'},
+      outletSetting: {'show_logo': true},
+      logoBytes: pngBytes,
+    );
+    expect(_containsSequence(withLogoBytes, [0x1D, 0x76, 0x30, 0x00]), isTrue);
+
+    final withoutLogoBytes = await printerService.generateTransactionReceiptBytes(
+      detail: _buildSampleDetail(),
+      config: config,
+      outletProfile: {'name': 'Toko Logo'},
+      outletSetting: {'show_logo': false},
+      logoBytes: pngBytes,
+    );
+    expect(_containsSequence(withoutLogoBytes, [0x1D, 0x76, 0x30, 0x00]), isFalse);
+  });
+
+  test('PosPrintService ignores stale outletProfile local_logo_path when outletSetting explicitly clears localLogoPath', () async {
+    final tempDir = await Directory.systemTemp.createTemp('sollu_stale_logo_test');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+    final staleLogoFile = File('${tempDir.path}/outlet_logo.png');
+    await staleLogoFile.writeAsBytes([1, 2, 3, 4]);
+
+    SharedPreferences.setMockInitialValues({
+      'sollu_saved_printer_config': const PrinterConfig(
+        name: 'POS58',
+        address: 'POS58',
+        connectionType: PrinterConnectionType.system,
+      ).toJson(),
+      'outlet_profile': jsonEncode({
+        'id': 'out-1',
+        'name': 'Toko Cabang',
+        'local_logo_path': staleLogoFile.path,
+      }),
+      'outlet_settings': jsonEncode({
+        'showLogo': true,
+        'logoSource': 'business',
+        'resolvedLogoSource': null,
+        'logoUrl': null,
+        'localLogoPath': null,
+      }),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    Uint8List? capturedLogoBytes;
+    final recordingPrinter = _CaptureLogoPrinterService((bytes) {
+      capturedLogoBytes = bytes;
+    });
+
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        databaseProvider.overrideWithValue(db),
+        printerServiceProvider.overrideWithValue(recordingPrinter),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(posPrintServiceProvider).printTestReceipt(
+      config: const PrinterConfig(
+        name: 'POS58',
+        address: 'POS58',
+        connectionType: PrinterConnectionType.system,
+      ),
+    );
+
+    expect(capturedLogoBytes, isNull);
+  });
+}
+
+class _CaptureLogoPrinterService extends PrinterService {
+  final void Function(Uint8List?) onLogoBytes;
+
+  _CaptureLogoPrinterService(this.onLogoBytes);
+
+  @override
+  Future<({bool success, String message})> printTest(
+    PrinterConfig config, {
+    Map<String, dynamic>? outletProfile,
+    Map<String, dynamic>? outletSetting,
+    Uint8List? logoBytes,
+  }) async {
+    onLogoBytes(logoBytes);
+    return (success: true, message: 'OK');
+  }
 }

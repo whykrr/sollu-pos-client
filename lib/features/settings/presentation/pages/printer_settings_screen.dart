@@ -2,8 +2,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/models/printer_model.dart';
+import 'package:sollu_pos_client/core/models/receipt_print_context.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 
 class PrinterSettingsScreen extends ConsumerStatefulWidget {
@@ -106,6 +108,11 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
               children: [
                 // 1. Kartu Status Printer Terhubung
                 _buildActivePrinterCard(selectedPrinter),
+
+                const SizedBox(height: 16),
+
+                // 1b. Status & Pratinjau Logo Struk Kasir (disinkronkan dari Backoffice)
+                _buildReceiptLogoStatusCard(),
 
                 const SizedBox(height: 20),
 
@@ -308,6 +315,149 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                 style: TextStyle(fontSize: 13, color: SolluColors.textMuted),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReceiptLogoStatusCard() {
+    final outletSetting = ref.watch(outletSettingsProvider);
+    final outletProfile = ref.watch(outletProfileProvider);
+    final showLogo =
+        ReceiptPrintContext.shouldShowLogo(outletSetting, outletProfile);
+
+    final hasExplicitSettingPath =
+        outletSetting != null &&
+        (outletSetting.containsKey('localLogoPath') ||
+            outletSetting.containsKey('local_logo_path'));
+    final rawLogoPath = hasExplicitSettingPath
+        ? (outletSetting['localLogoPath'] ?? outletSetting['local_logo_path'])
+        : (outletProfile?['local_logo_path'] ??
+            outletProfile?['localLogoPath']);
+    final logoPath = rawLogoPath?.toString().trim();
+    final logoFile =
+        (logoPath != null && logoPath.isNotEmpty) ? File(logoPath) : null;
+    final hasLocalLogo = logoFile != null && logoFile.existsSync();
+
+    final logoSource =
+        (outletSetting?['logoSource'] ?? outletSetting?['logo_source'] ?? 'outlet')
+            .toString();
+    final resolvedSource =
+        (outletSetting?['resolvedLogoSource'] ??
+                outletSetting?['resolved_logo_source'])
+            ?.toString();
+
+    String badgeLabel;
+    Color badgeBg;
+    Color badgeText;
+    String description;
+
+    if (!showLogo) {
+      badgeLabel = 'Nonaktif';
+      badgeBg = SolluColors.textMuted.withValues(alpha: 0.12);
+      badgeText = SolluColors.textMuted;
+      description =
+          'Pencetakan logo sedang dinonaktifkan di Pengaturan Struk Backoffice.';
+    } else if (!hasLocalLogo) {
+      badgeLabel = 'Belum Diatur';
+      badgeBg = SolluColors.warning.withValues(alpha: 0.14);
+      badgeText = SolluColors.warning;
+      description = logoSource == 'business'
+          ? 'Mode Logo Usaha aktif, namun logo usaha belum diunggah di Backoffice.'
+          : 'Logo outlet dan logo usaha belum tersedia atau belum tersinkronisasi.';
+    } else if (resolvedSource == 'outlet') {
+      badgeLabel = 'Logo Outlet';
+      badgeBg = SolluColors.success.withValues(alpha: 0.12);
+      badgeText = SolluColors.success;
+      description =
+          'Menggunakan logo khusus outlet (menimpa logo usaha) pada struk kasir.';
+    } else if (resolvedSource == 'business') {
+      badgeLabel =
+          logoSource == 'outlet' ? 'Logo Usaha (Fallback)' : 'Logo Usaha';
+      badgeBg = SolluColors.primary.withValues(alpha: 0.12);
+      badgeText = SolluColors.primary;
+      description = logoSource == 'outlet'
+          ? 'Logo outlet belum diatur; otomatis mencetak Logo Usaha pada struk.'
+          : 'Selalu mencetak Logo Usaha sesuai pengaturan level struk outlet.';
+    } else {
+      badgeLabel = 'Logo Aktif';
+      badgeBg = SolluColors.primary.withValues(alpha: 0.12);
+      badgeText = SolluColors.primary;
+      description = 'Logo tersimpan lokal dan siap dicetak pada struk kasir.';
+    }
+
+    return _buildCardContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: SolluColors.background,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: SolluColors.textMuted.withValues(alpha: 0.2),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: showLogo && hasLocalLogo
+                  ? Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Image.file(
+                        logoFile,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: SolluColors.textMuted,
+                        ),
+                      ),
+                    )
+                  : Icon(
+                      showLogo
+                          ? Icons.storefront_outlined
+                          : Icons.hide_image_outlined,
+                      color: SolluColors.textMuted,
+                      size: 26,
+                    ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'Logo Struk Kasir',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildBadge(
+                        label: badgeLabel,
+                        backgroundColor: badgeBg,
+                        textColor: badgeText,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: SolluColors.textMuted,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

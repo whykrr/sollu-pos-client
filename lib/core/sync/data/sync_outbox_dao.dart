@@ -194,6 +194,31 @@ class SyncOutboxDao {
       await (_db.delete(
         _db.stockAdjustments,
       )..where((t) => t.id.equals(entry.entityId))).go();
+    } else if (entry.operationType == 'stock_conversion.create' ||
+        entry.operationType == 'stock_conversion.update') {
+      final serverNumber = responseResult?['conversion_number']?.toString();
+      final serverStatus = responseResult?['conversion_status']?.toString();
+      await (_db.update(
+        _db.stockConversions,
+      )..where((t) => t.id.equals(entry.entityId))).write(
+        StockConversionsCompanion(
+          isOffline: const Value(false),
+          syncStatus: const Value('synced'),
+          lastSyncError: const Value(null),
+          conversionNumber:
+              serverNumber != null && serverNumber.isNotEmpty
+                  ? Value(serverNumber)
+                  : const Value.absent(),
+          status:
+              serverStatus != null && serverStatus.isNotEmpty
+                  ? Value(serverStatus)
+                  : const Value.absent(),
+        ),
+      );
+    } else if (entry.operationType == 'stock_conversion.delete') {
+      await (_db.delete(
+        _db.stockConversions,
+      )..where((t) => t.id.equals(entry.entityId))).go();
     }
   }
 
@@ -240,6 +265,17 @@ class SyncOutboxDao {
         _db.stockAdjustments,
       )..where((t) => t.id.equals(entry.entityId))).write(
         StockAdjustmentsCompanion(
+          syncStatus: Value(isPermanent ? 'failed' : 'pending'),
+          lastSyncError: Value(errorMessage),
+        ),
+      );
+    } else if (entry.operationType == 'stock_conversion.create' ||
+        entry.operationType == 'stock_conversion.update' ||
+        entry.operationType == 'stock_conversion.delete') {
+      await (_db.update(
+        _db.stockConversions,
+      )..where((t) => t.id.equals(entry.entityId))).write(
+        StockConversionsCompanion(
           syncStatus: Value(isPermanent ? 'failed' : 'pending'),
           lastSyncError: Value(errorMessage),
         ),

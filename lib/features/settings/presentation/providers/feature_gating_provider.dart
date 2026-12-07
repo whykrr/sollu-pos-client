@@ -43,6 +43,10 @@ class FeatureGatingService {
   bool canUseStockAdjustments() =>
       canUseInventoryManagement() && hasFeature('stock_adjustments');
 
+  /// Fitur Konversi Stok (setara Web /inventories/conversions)
+  bool canUseStockConversions() =>
+      canUseInventoryManagement() && hasFeature('stock_conversions');
+
   /// Evaluasi apakah PIN supervisor boleh aktif berdasarkan ketersediaan fitur DOUBLE_AUTHORIZATION
   bool isSupervisorPinAllowed(bool configuredSetting) {
     return canUseDoubleAuthorization() && configuredSetting;

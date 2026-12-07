@@ -17824,6 +17824,3358 @@ class StockAdjustmentItemsCompanion
   }
 }
 
+class $StockConversionsTable extends StockConversions
+    with TableInfo<$StockConversionsTable, StockConversionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockConversionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _conversionNumberMeta = const VerificationMeta(
+    'conversionNumber',
+  );
+  @override
+  late final GeneratedColumn<String> conversionNumber = GeneratedColumn<String>(
+    'conversion_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromOutletIdMeta = const VerificationMeta(
+    'fromOutletId',
+  );
+  @override
+  late final GeneratedColumn<String> fromOutletId = GeneratedColumn<String>(
+    'from_outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromOutletNameMeta = const VerificationMeta(
+    'fromOutletName',
+  );
+  @override
+  late final GeneratedColumn<String> fromOutletName = GeneratedColumn<String>(
+    'from_outlet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _toOutletIdMeta = const VerificationMeta(
+    'toOutletId',
+  );
+  @override
+  late final GeneratedColumn<String> toOutletId = GeneratedColumn<String>(
+    'to_outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _toOutletNameMeta = const VerificationMeta(
+    'toOutletName',
+  );
+  @override
+  late final GeneratedColumn<String> toOutletName = GeneratedColumn<String>(
+    'to_outlet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isCrossOutletMeta = const VerificationMeta(
+    'isCrossOutlet',
+  );
+  @override
+  late final GeneratedColumn<bool> isCrossOutlet = GeneratedColumn<bool>(
+    'is_cross_outlet',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_cross_outlet" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _conversionModeMeta = const VerificationMeta(
+    'conversionMode',
+  );
+  @override
+  late final GeneratedColumn<String> conversionMode = GeneratedColumn<String>(
+    'conversion_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('direct'),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('draft'),
+  );
+  static const VerificationMeta _requiresApprovalMeta = const VerificationMeta(
+    'requiresApproval',
+  );
+  @override
+  late final GeneratedColumn<bool> requiresApproval = GeneratedColumn<bool>(
+    'requires_approval',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("requires_approval" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _creatorNameMeta = const VerificationMeta(
+    'creatorName',
+  );
+  @override
+  late final GeneratedColumn<String> creatorName = GeneratedColumn<String>(
+    'creator_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approvedByMeta = const VerificationMeta(
+    'approvedBy',
+  );
+  @override
+  late final GeneratedColumn<String> approvedBy = GeneratedColumn<String>(
+    'approved_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approverNameMeta = const VerificationMeta(
+    'approverName',
+  );
+  @override
+  late final GeneratedColumn<String> approverName = GeneratedColumn<String>(
+    'approver_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approvedAtMeta = const VerificationMeta(
+    'approvedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> approvedAt = GeneratedColumn<DateTime>(
+    'approved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receivedByMeta = const VerificationMeta(
+    'receivedBy',
+  );
+  @override
+  late final GeneratedColumn<String> receivedBy = GeneratedColumn<String>(
+    'received_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receiverNameMeta = const VerificationMeta(
+    'receiverName',
+  );
+  @override
+  late final GeneratedColumn<String> receiverName = GeneratedColumn<String>(
+    'receiver_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receivedAtMeta = const VerificationMeta(
+    'receivedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> receivedAt = GeneratedColumn<DateTime>(
+    'received_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedByMeta = const VerificationMeta(
+    'voidedBy',
+  );
+  @override
+  late final GeneratedColumn<String> voidedBy = GeneratedColumn<String>(
+    'voided_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedByNameMeta = const VerificationMeta(
+    'voidedByName',
+  );
+  @override
+  late final GeneratedColumn<String> voidedByName = GeneratedColumn<String>(
+    'voided_by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedAtMeta = const VerificationMeta(
+    'voidedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> voidedAt = GeneratedColumn<DateTime>(
+    'voided_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidReasonMeta = const VerificationMeta(
+    'voidReason',
+  );
+  @override
+  late final GeneratedColumn<String> voidReason = GeneratedColumn<String>(
+    'void_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _itemsCountMeta = const VerificationMeta(
+    'itemsCount',
+  );
+  @override
+  late final GeneratedColumn<int> itemsCount = GeneratedColumn<int>(
+    'items_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _canViewHppMeta = const VerificationMeta(
+    'canViewHpp',
+  );
+  @override
+  late final GeneratedColumn<bool> canViewHpp = GeneratedColumn<bool>(
+    'can_view_hpp',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_view_hpp" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isOfflineMeta = const VerificationMeta(
+    'isOffline',
+  );
+  @override
+  late final GeneratedColumn<bool> isOffline = GeneratedColumn<bool>(
+    'is_offline',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_offline" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _syncStatusMeta = const VerificationMeta(
+    'syncStatus',
+  );
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('synced'),
+  );
+  static const VerificationMeta _lastSyncErrorMeta = const VerificationMeta(
+    'lastSyncError',
+  );
+  @override
+  late final GeneratedColumn<String> lastSyncError = GeneratedColumn<String>(
+    'last_sync_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    conversionNumber,
+    fromOutletId,
+    fromOutletName,
+    toOutletId,
+    toOutletName,
+    isCrossOutlet,
+    conversionMode,
+    status,
+    requiresApproval,
+    notes,
+    createdBy,
+    creatorName,
+    approvedBy,
+    approverName,
+    approvedAt,
+    receivedBy,
+    receiverName,
+    receivedAt,
+    voidedBy,
+    voidedByName,
+    voidedAt,
+    voidReason,
+    itemsCount,
+    canViewHpp,
+    createdAt,
+    updatedAt,
+    isOffline,
+    syncStatus,
+    lastSyncError,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_conversions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockConversionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('conversion_number')) {
+      context.handle(
+        _conversionNumberMeta,
+        conversionNumber.isAcceptableOrUnknown(
+          data['conversion_number']!,
+          _conversionNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_conversionNumberMeta);
+    }
+    if (data.containsKey('from_outlet_id')) {
+      context.handle(
+        _fromOutletIdMeta,
+        fromOutletId.isAcceptableOrUnknown(
+          data['from_outlet_id']!,
+          _fromOutletIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fromOutletIdMeta);
+    }
+    if (data.containsKey('from_outlet_name')) {
+      context.handle(
+        _fromOutletNameMeta,
+        fromOutletName.isAcceptableOrUnknown(
+          data['from_outlet_name']!,
+          _fromOutletNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('to_outlet_id')) {
+      context.handle(
+        _toOutletIdMeta,
+        toOutletId.isAcceptableOrUnknown(
+          data['to_outlet_id']!,
+          _toOutletIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_toOutletIdMeta);
+    }
+    if (data.containsKey('to_outlet_name')) {
+      context.handle(
+        _toOutletNameMeta,
+        toOutletName.isAcceptableOrUnknown(
+          data['to_outlet_name']!,
+          _toOutletNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_cross_outlet')) {
+      context.handle(
+        _isCrossOutletMeta,
+        isCrossOutlet.isAcceptableOrUnknown(
+          data['is_cross_outlet']!,
+          _isCrossOutletMeta,
+        ),
+      );
+    }
+    if (data.containsKey('conversion_mode')) {
+      context.handle(
+        _conversionModeMeta,
+        conversionMode.isAcceptableOrUnknown(
+          data['conversion_mode']!,
+          _conversionModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('requires_approval')) {
+      context.handle(
+        _requiresApprovalMeta,
+        requiresApproval.isAcceptableOrUnknown(
+          data['requires_approval']!,
+          _requiresApprovalMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    if (data.containsKey('creator_name')) {
+      context.handle(
+        _creatorNameMeta,
+        creatorName.isAcceptableOrUnknown(
+          data['creator_name']!,
+          _creatorNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('approved_by')) {
+      context.handle(
+        _approvedByMeta,
+        approvedBy.isAcceptableOrUnknown(data['approved_by']!, _approvedByMeta),
+      );
+    }
+    if (data.containsKey('approver_name')) {
+      context.handle(
+        _approverNameMeta,
+        approverName.isAcceptableOrUnknown(
+          data['approver_name']!,
+          _approverNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('approved_at')) {
+      context.handle(
+        _approvedAtMeta,
+        approvedAt.isAcceptableOrUnknown(data['approved_at']!, _approvedAtMeta),
+      );
+    }
+    if (data.containsKey('received_by')) {
+      context.handle(
+        _receivedByMeta,
+        receivedBy.isAcceptableOrUnknown(data['received_by']!, _receivedByMeta),
+      );
+    }
+    if (data.containsKey('receiver_name')) {
+      context.handle(
+        _receiverNameMeta,
+        receiverName.isAcceptableOrUnknown(
+          data['receiver_name']!,
+          _receiverNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('received_at')) {
+      context.handle(
+        _receivedAtMeta,
+        receivedAt.isAcceptableOrUnknown(data['received_at']!, _receivedAtMeta),
+      );
+    }
+    if (data.containsKey('voided_by')) {
+      context.handle(
+        _voidedByMeta,
+        voidedBy.isAcceptableOrUnknown(data['voided_by']!, _voidedByMeta),
+      );
+    }
+    if (data.containsKey('voided_by_name')) {
+      context.handle(
+        _voidedByNameMeta,
+        voidedByName.isAcceptableOrUnknown(
+          data['voided_by_name']!,
+          _voidedByNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('voided_at')) {
+      context.handle(
+        _voidedAtMeta,
+        voidedAt.isAcceptableOrUnknown(data['voided_at']!, _voidedAtMeta),
+      );
+    }
+    if (data.containsKey('void_reason')) {
+      context.handle(
+        _voidReasonMeta,
+        voidReason.isAcceptableOrUnknown(data['void_reason']!, _voidReasonMeta),
+      );
+    }
+    if (data.containsKey('items_count')) {
+      context.handle(
+        _itemsCountMeta,
+        itemsCount.isAcceptableOrUnknown(data['items_count']!, _itemsCountMeta),
+      );
+    }
+    if (data.containsKey('can_view_hpp')) {
+      context.handle(
+        _canViewHppMeta,
+        canViewHpp.isAcceptableOrUnknown(
+          data['can_view_hpp']!,
+          _canViewHppMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_offline')) {
+      context.handle(
+        _isOfflineMeta,
+        isOffline.isAcceptableOrUnknown(data['is_offline']!, _isOfflineMeta),
+      );
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+        _syncStatusMeta,
+        syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
+      );
+    }
+    if (data.containsKey('last_sync_error')) {
+      context.handle(
+        _lastSyncErrorMeta,
+        lastSyncError.isAcceptableOrUnknown(
+          data['last_sync_error']!,
+          _lastSyncErrorMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockConversionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockConversionRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      conversionNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversion_number'],
+      )!,
+      fromOutletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_outlet_id'],
+      )!,
+      fromOutletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_outlet_name'],
+      ),
+      toOutletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_outlet_id'],
+      )!,
+      toOutletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_outlet_name'],
+      ),
+      isCrossOutlet: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_cross_outlet'],
+      )!,
+      conversionMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversion_mode'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      requiresApproval: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}requires_approval'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+      creatorName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}creator_name'],
+      ),
+      approvedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approved_by'],
+      ),
+      approverName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approver_name'],
+      ),
+      approvedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}approved_at'],
+      ),
+      receivedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}received_by'],
+      ),
+      receiverName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}receiver_name'],
+      ),
+      receivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}received_at'],
+      ),
+      voidedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voided_by'],
+      ),
+      voidedByName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voided_by_name'],
+      ),
+      voidedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}voided_at'],
+      ),
+      voidReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}void_reason'],
+      ),
+      itemsCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}items_count'],
+      )!,
+      canViewHpp: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_view_hpp'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
+      isOffline: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_offline'],
+      )!,
+      syncStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_status'],
+      )!,
+      lastSyncError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_sync_error'],
+      ),
+    );
+  }
+
+  @override
+  $StockConversionsTable createAlias(String alias) {
+    return $StockConversionsTable(attachedDatabase, alias);
+  }
+}
+
+class StockConversionRow extends DataClass
+    implements Insertable<StockConversionRow> {
+  final String id;
+  final String conversionNumber;
+  final String fromOutletId;
+  final String? fromOutletName;
+  final String toOutletId;
+  final String? toOutletName;
+  final bool isCrossOutlet;
+  final String conversionMode;
+  final String status;
+  final bool requiresApproval;
+  final String? notes;
+  final String? createdBy;
+  final String? creatorName;
+  final String? approvedBy;
+  final String? approverName;
+  final DateTime? approvedAt;
+  final String? receivedBy;
+  final String? receiverName;
+  final DateTime? receivedAt;
+  final String? voidedBy;
+  final String? voidedByName;
+  final DateTime? voidedAt;
+  final String? voidReason;
+  final int itemsCount;
+  final bool canViewHpp;
+  final DateTime createdAt;
+  final DateTime? updatedAt;
+  final bool isOffline;
+  final String syncStatus;
+  final String? lastSyncError;
+  const StockConversionRow({
+    required this.id,
+    required this.conversionNumber,
+    required this.fromOutletId,
+    this.fromOutletName,
+    required this.toOutletId,
+    this.toOutletName,
+    required this.isCrossOutlet,
+    required this.conversionMode,
+    required this.status,
+    required this.requiresApproval,
+    this.notes,
+    this.createdBy,
+    this.creatorName,
+    this.approvedBy,
+    this.approverName,
+    this.approvedAt,
+    this.receivedBy,
+    this.receiverName,
+    this.receivedAt,
+    this.voidedBy,
+    this.voidedByName,
+    this.voidedAt,
+    this.voidReason,
+    required this.itemsCount,
+    required this.canViewHpp,
+    required this.createdAt,
+    this.updatedAt,
+    required this.isOffline,
+    required this.syncStatus,
+    this.lastSyncError,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['conversion_number'] = Variable<String>(conversionNumber);
+    map['from_outlet_id'] = Variable<String>(fromOutletId);
+    if (!nullToAbsent || fromOutletName != null) {
+      map['from_outlet_name'] = Variable<String>(fromOutletName);
+    }
+    map['to_outlet_id'] = Variable<String>(toOutletId);
+    if (!nullToAbsent || toOutletName != null) {
+      map['to_outlet_name'] = Variable<String>(toOutletName);
+    }
+    map['is_cross_outlet'] = Variable<bool>(isCrossOutlet);
+    map['conversion_mode'] = Variable<String>(conversionMode);
+    map['status'] = Variable<String>(status);
+    map['requires_approval'] = Variable<bool>(requiresApproval);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    if (!nullToAbsent || creatorName != null) {
+      map['creator_name'] = Variable<String>(creatorName);
+    }
+    if (!nullToAbsent || approvedBy != null) {
+      map['approved_by'] = Variable<String>(approvedBy);
+    }
+    if (!nullToAbsent || approverName != null) {
+      map['approver_name'] = Variable<String>(approverName);
+    }
+    if (!nullToAbsent || approvedAt != null) {
+      map['approved_at'] = Variable<DateTime>(approvedAt);
+    }
+    if (!nullToAbsent || receivedBy != null) {
+      map['received_by'] = Variable<String>(receivedBy);
+    }
+    if (!nullToAbsent || receiverName != null) {
+      map['receiver_name'] = Variable<String>(receiverName);
+    }
+    if (!nullToAbsent || receivedAt != null) {
+      map['received_at'] = Variable<DateTime>(receivedAt);
+    }
+    if (!nullToAbsent || voidedBy != null) {
+      map['voided_by'] = Variable<String>(voidedBy);
+    }
+    if (!nullToAbsent || voidedByName != null) {
+      map['voided_by_name'] = Variable<String>(voidedByName);
+    }
+    if (!nullToAbsent || voidedAt != null) {
+      map['voided_at'] = Variable<DateTime>(voidedAt);
+    }
+    if (!nullToAbsent || voidReason != null) {
+      map['void_reason'] = Variable<String>(voidReason);
+    }
+    map['items_count'] = Variable<int>(itemsCount);
+    map['can_view_hpp'] = Variable<bool>(canViewHpp);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    map['is_offline'] = Variable<bool>(isOffline);
+    map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || lastSyncError != null) {
+      map['last_sync_error'] = Variable<String>(lastSyncError);
+    }
+    return map;
+  }
+
+  StockConversionsCompanion toCompanion(bool nullToAbsent) {
+    return StockConversionsCompanion(
+      id: Value(id),
+      conversionNumber: Value(conversionNumber),
+      fromOutletId: Value(fromOutletId),
+      fromOutletName: fromOutletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fromOutletName),
+      toOutletId: Value(toOutletId),
+      toOutletName: toOutletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toOutletName),
+      isCrossOutlet: Value(isCrossOutlet),
+      conversionMode: Value(conversionMode),
+      status: Value(status),
+      requiresApproval: Value(requiresApproval),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+      creatorName: creatorName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(creatorName),
+      approvedBy: approvedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvedBy),
+      approverName: approverName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approverName),
+      approvedAt: approvedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvedAt),
+      receivedBy: receivedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receivedBy),
+      receiverName: receiverName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receiverName),
+      receivedAt: receivedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receivedAt),
+      voidedBy: voidedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedBy),
+      voidedByName: voidedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedByName),
+      voidedAt: voidedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedAt),
+      voidReason: voidReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidReason),
+      itemsCount: Value(itemsCount),
+      canViewHpp: Value(canViewHpp),
+      createdAt: Value(createdAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+      isOffline: Value(isOffline),
+      syncStatus: Value(syncStatus),
+      lastSyncError: lastSyncError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSyncError),
+    );
+  }
+
+  factory StockConversionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockConversionRow(
+      id: serializer.fromJson<String>(json['id']),
+      conversionNumber: serializer.fromJson<String>(json['conversionNumber']),
+      fromOutletId: serializer.fromJson<String>(json['fromOutletId']),
+      fromOutletName: serializer.fromJson<String?>(json['fromOutletName']),
+      toOutletId: serializer.fromJson<String>(json['toOutletId']),
+      toOutletName: serializer.fromJson<String?>(json['toOutletName']),
+      isCrossOutlet: serializer.fromJson<bool>(json['isCrossOutlet']),
+      conversionMode: serializer.fromJson<String>(json['conversionMode']),
+      status: serializer.fromJson<String>(json['status']),
+      requiresApproval: serializer.fromJson<bool>(json['requiresApproval']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+      creatorName: serializer.fromJson<String?>(json['creatorName']),
+      approvedBy: serializer.fromJson<String?>(json['approvedBy']),
+      approverName: serializer.fromJson<String?>(json['approverName']),
+      approvedAt: serializer.fromJson<DateTime?>(json['approvedAt']),
+      receivedBy: serializer.fromJson<String?>(json['receivedBy']),
+      receiverName: serializer.fromJson<String?>(json['receiverName']),
+      receivedAt: serializer.fromJson<DateTime?>(json['receivedAt']),
+      voidedBy: serializer.fromJson<String?>(json['voidedBy']),
+      voidedByName: serializer.fromJson<String?>(json['voidedByName']),
+      voidedAt: serializer.fromJson<DateTime?>(json['voidedAt']),
+      voidReason: serializer.fromJson<String?>(json['voidReason']),
+      itemsCount: serializer.fromJson<int>(json['itemsCount']),
+      canViewHpp: serializer.fromJson<bool>(json['canViewHpp']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+      isOffline: serializer.fromJson<bool>(json['isOffline']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      lastSyncError: serializer.fromJson<String?>(json['lastSyncError']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'conversionNumber': serializer.toJson<String>(conversionNumber),
+      'fromOutletId': serializer.toJson<String>(fromOutletId),
+      'fromOutletName': serializer.toJson<String?>(fromOutletName),
+      'toOutletId': serializer.toJson<String>(toOutletId),
+      'toOutletName': serializer.toJson<String?>(toOutletName),
+      'isCrossOutlet': serializer.toJson<bool>(isCrossOutlet),
+      'conversionMode': serializer.toJson<String>(conversionMode),
+      'status': serializer.toJson<String>(status),
+      'requiresApproval': serializer.toJson<bool>(requiresApproval),
+      'notes': serializer.toJson<String?>(notes),
+      'createdBy': serializer.toJson<String?>(createdBy),
+      'creatorName': serializer.toJson<String?>(creatorName),
+      'approvedBy': serializer.toJson<String?>(approvedBy),
+      'approverName': serializer.toJson<String?>(approverName),
+      'approvedAt': serializer.toJson<DateTime?>(approvedAt),
+      'receivedBy': serializer.toJson<String?>(receivedBy),
+      'receiverName': serializer.toJson<String?>(receiverName),
+      'receivedAt': serializer.toJson<DateTime?>(receivedAt),
+      'voidedBy': serializer.toJson<String?>(voidedBy),
+      'voidedByName': serializer.toJson<String?>(voidedByName),
+      'voidedAt': serializer.toJson<DateTime?>(voidedAt),
+      'voidReason': serializer.toJson<String?>(voidReason),
+      'itemsCount': serializer.toJson<int>(itemsCount),
+      'canViewHpp': serializer.toJson<bool>(canViewHpp),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+      'isOffline': serializer.toJson<bool>(isOffline),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'lastSyncError': serializer.toJson<String?>(lastSyncError),
+    };
+  }
+
+  StockConversionRow copyWith({
+    String? id,
+    String? conversionNumber,
+    String? fromOutletId,
+    Value<String?> fromOutletName = const Value.absent(),
+    String? toOutletId,
+    Value<String?> toOutletName = const Value.absent(),
+    bool? isCrossOutlet,
+    String? conversionMode,
+    String? status,
+    bool? requiresApproval,
+    Value<String?> notes = const Value.absent(),
+    Value<String?> createdBy = const Value.absent(),
+    Value<String?> creatorName = const Value.absent(),
+    Value<String?> approvedBy = const Value.absent(),
+    Value<String?> approverName = const Value.absent(),
+    Value<DateTime?> approvedAt = const Value.absent(),
+    Value<String?> receivedBy = const Value.absent(),
+    Value<String?> receiverName = const Value.absent(),
+    Value<DateTime?> receivedAt = const Value.absent(),
+    Value<String?> voidedBy = const Value.absent(),
+    Value<String?> voidedByName = const Value.absent(),
+    Value<DateTime?> voidedAt = const Value.absent(),
+    Value<String?> voidReason = const Value.absent(),
+    int? itemsCount,
+    bool? canViewHpp,
+    DateTime? createdAt,
+    Value<DateTime?> updatedAt = const Value.absent(),
+    bool? isOffline,
+    String? syncStatus,
+    Value<String?> lastSyncError = const Value.absent(),
+  }) => StockConversionRow(
+    id: id ?? this.id,
+    conversionNumber: conversionNumber ?? this.conversionNumber,
+    fromOutletId: fromOutletId ?? this.fromOutletId,
+    fromOutletName: fromOutletName.present
+        ? fromOutletName.value
+        : this.fromOutletName,
+    toOutletId: toOutletId ?? this.toOutletId,
+    toOutletName: toOutletName.present ? toOutletName.value : this.toOutletName,
+    isCrossOutlet: isCrossOutlet ?? this.isCrossOutlet,
+    conversionMode: conversionMode ?? this.conversionMode,
+    status: status ?? this.status,
+    requiresApproval: requiresApproval ?? this.requiresApproval,
+    notes: notes.present ? notes.value : this.notes,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+    creatorName: creatorName.present ? creatorName.value : this.creatorName,
+    approvedBy: approvedBy.present ? approvedBy.value : this.approvedBy,
+    approverName: approverName.present ? approverName.value : this.approverName,
+    approvedAt: approvedAt.present ? approvedAt.value : this.approvedAt,
+    receivedBy: receivedBy.present ? receivedBy.value : this.receivedBy,
+    receiverName: receiverName.present ? receiverName.value : this.receiverName,
+    receivedAt: receivedAt.present ? receivedAt.value : this.receivedAt,
+    voidedBy: voidedBy.present ? voidedBy.value : this.voidedBy,
+    voidedByName: voidedByName.present ? voidedByName.value : this.voidedByName,
+    voidedAt: voidedAt.present ? voidedAt.value : this.voidedAt,
+    voidReason: voidReason.present ? voidReason.value : this.voidReason,
+    itemsCount: itemsCount ?? this.itemsCount,
+    canViewHpp: canViewHpp ?? this.canViewHpp,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+    isOffline: isOffline ?? this.isOffline,
+    syncStatus: syncStatus ?? this.syncStatus,
+    lastSyncError: lastSyncError.present
+        ? lastSyncError.value
+        : this.lastSyncError,
+  );
+  StockConversionRow copyWithCompanion(StockConversionsCompanion data) {
+    return StockConversionRow(
+      id: data.id.present ? data.id.value : this.id,
+      conversionNumber: data.conversionNumber.present
+          ? data.conversionNumber.value
+          : this.conversionNumber,
+      fromOutletId: data.fromOutletId.present
+          ? data.fromOutletId.value
+          : this.fromOutletId,
+      fromOutletName: data.fromOutletName.present
+          ? data.fromOutletName.value
+          : this.fromOutletName,
+      toOutletId: data.toOutletId.present
+          ? data.toOutletId.value
+          : this.toOutletId,
+      toOutletName: data.toOutletName.present
+          ? data.toOutletName.value
+          : this.toOutletName,
+      isCrossOutlet: data.isCrossOutlet.present
+          ? data.isCrossOutlet.value
+          : this.isCrossOutlet,
+      conversionMode: data.conversionMode.present
+          ? data.conversionMode.value
+          : this.conversionMode,
+      status: data.status.present ? data.status.value : this.status,
+      requiresApproval: data.requiresApproval.present
+          ? data.requiresApproval.value
+          : this.requiresApproval,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      creatorName: data.creatorName.present
+          ? data.creatorName.value
+          : this.creatorName,
+      approvedBy: data.approvedBy.present
+          ? data.approvedBy.value
+          : this.approvedBy,
+      approverName: data.approverName.present
+          ? data.approverName.value
+          : this.approverName,
+      approvedAt: data.approvedAt.present
+          ? data.approvedAt.value
+          : this.approvedAt,
+      receivedBy: data.receivedBy.present
+          ? data.receivedBy.value
+          : this.receivedBy,
+      receiverName: data.receiverName.present
+          ? data.receiverName.value
+          : this.receiverName,
+      receivedAt: data.receivedAt.present
+          ? data.receivedAt.value
+          : this.receivedAt,
+      voidedBy: data.voidedBy.present ? data.voidedBy.value : this.voidedBy,
+      voidedByName: data.voidedByName.present
+          ? data.voidedByName.value
+          : this.voidedByName,
+      voidedAt: data.voidedAt.present ? data.voidedAt.value : this.voidedAt,
+      voidReason: data.voidReason.present
+          ? data.voidReason.value
+          : this.voidReason,
+      itemsCount: data.itemsCount.present
+          ? data.itemsCount.value
+          : this.itemsCount,
+      canViewHpp: data.canViewHpp.present
+          ? data.canViewHpp.value
+          : this.canViewHpp,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isOffline: data.isOffline.present ? data.isOffline.value : this.isOffline,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      lastSyncError: data.lastSyncError.present
+          ? data.lastSyncError.value
+          : this.lastSyncError,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockConversionRow(')
+          ..write('id: $id, ')
+          ..write('conversionNumber: $conversionNumber, ')
+          ..write('fromOutletId: $fromOutletId, ')
+          ..write('fromOutletName: $fromOutletName, ')
+          ..write('toOutletId: $toOutletId, ')
+          ..write('toOutletName: $toOutletName, ')
+          ..write('isCrossOutlet: $isCrossOutlet, ')
+          ..write('conversionMode: $conversionMode, ')
+          ..write('status: $status, ')
+          ..write('requiresApproval: $requiresApproval, ')
+          ..write('notes: $notes, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('creatorName: $creatorName, ')
+          ..write('approvedBy: $approvedBy, ')
+          ..write('approverName: $approverName, ')
+          ..write('approvedAt: $approvedAt, ')
+          ..write('receivedBy: $receivedBy, ')
+          ..write('receiverName: $receiverName, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('voidedBy: $voidedBy, ')
+          ..write('voidedByName: $voidedByName, ')
+          ..write('voidedAt: $voidedAt, ')
+          ..write('voidReason: $voidReason, ')
+          ..write('itemsCount: $itemsCount, ')
+          ..write('canViewHpp: $canViewHpp, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isOffline: $isOffline, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('lastSyncError: $lastSyncError')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    conversionNumber,
+    fromOutletId,
+    fromOutletName,
+    toOutletId,
+    toOutletName,
+    isCrossOutlet,
+    conversionMode,
+    status,
+    requiresApproval,
+    notes,
+    createdBy,
+    creatorName,
+    approvedBy,
+    approverName,
+    approvedAt,
+    receivedBy,
+    receiverName,
+    receivedAt,
+    voidedBy,
+    voidedByName,
+    voidedAt,
+    voidReason,
+    itemsCount,
+    canViewHpp,
+    createdAt,
+    updatedAt,
+    isOffline,
+    syncStatus,
+    lastSyncError,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockConversionRow &&
+          other.id == this.id &&
+          other.conversionNumber == this.conversionNumber &&
+          other.fromOutletId == this.fromOutletId &&
+          other.fromOutletName == this.fromOutletName &&
+          other.toOutletId == this.toOutletId &&
+          other.toOutletName == this.toOutletName &&
+          other.isCrossOutlet == this.isCrossOutlet &&
+          other.conversionMode == this.conversionMode &&
+          other.status == this.status &&
+          other.requiresApproval == this.requiresApproval &&
+          other.notes == this.notes &&
+          other.createdBy == this.createdBy &&
+          other.creatorName == this.creatorName &&
+          other.approvedBy == this.approvedBy &&
+          other.approverName == this.approverName &&
+          other.approvedAt == this.approvedAt &&
+          other.receivedBy == this.receivedBy &&
+          other.receiverName == this.receiverName &&
+          other.receivedAt == this.receivedAt &&
+          other.voidedBy == this.voidedBy &&
+          other.voidedByName == this.voidedByName &&
+          other.voidedAt == this.voidedAt &&
+          other.voidReason == this.voidReason &&
+          other.itemsCount == this.itemsCount &&
+          other.canViewHpp == this.canViewHpp &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.isOffline == this.isOffline &&
+          other.syncStatus == this.syncStatus &&
+          other.lastSyncError == this.lastSyncError);
+}
+
+class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
+  final Value<String> id;
+  final Value<String> conversionNumber;
+  final Value<String> fromOutletId;
+  final Value<String?> fromOutletName;
+  final Value<String> toOutletId;
+  final Value<String?> toOutletName;
+  final Value<bool> isCrossOutlet;
+  final Value<String> conversionMode;
+  final Value<String> status;
+  final Value<bool> requiresApproval;
+  final Value<String?> notes;
+  final Value<String?> createdBy;
+  final Value<String?> creatorName;
+  final Value<String?> approvedBy;
+  final Value<String?> approverName;
+  final Value<DateTime?> approvedAt;
+  final Value<String?> receivedBy;
+  final Value<String?> receiverName;
+  final Value<DateTime?> receivedAt;
+  final Value<String?> voidedBy;
+  final Value<String?> voidedByName;
+  final Value<DateTime?> voidedAt;
+  final Value<String?> voidReason;
+  final Value<int> itemsCount;
+  final Value<bool> canViewHpp;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> updatedAt;
+  final Value<bool> isOffline;
+  final Value<String> syncStatus;
+  final Value<String?> lastSyncError;
+  final Value<int> rowid;
+  const StockConversionsCompanion({
+    this.id = const Value.absent(),
+    this.conversionNumber = const Value.absent(),
+    this.fromOutletId = const Value.absent(),
+    this.fromOutletName = const Value.absent(),
+    this.toOutletId = const Value.absent(),
+    this.toOutletName = const Value.absent(),
+    this.isCrossOutlet = const Value.absent(),
+    this.conversionMode = const Value.absent(),
+    this.status = const Value.absent(),
+    this.requiresApproval = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.creatorName = const Value.absent(),
+    this.approvedBy = const Value.absent(),
+    this.approverName = const Value.absent(),
+    this.approvedAt = const Value.absent(),
+    this.receivedBy = const Value.absent(),
+    this.receiverName = const Value.absent(),
+    this.receivedAt = const Value.absent(),
+    this.voidedBy = const Value.absent(),
+    this.voidedByName = const Value.absent(),
+    this.voidedAt = const Value.absent(),
+    this.voidReason = const Value.absent(),
+    this.itemsCount = const Value.absent(),
+    this.canViewHpp = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isOffline = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockConversionsCompanion.insert({
+    required String id,
+    required String conversionNumber,
+    required String fromOutletId,
+    this.fromOutletName = const Value.absent(),
+    required String toOutletId,
+    this.toOutletName = const Value.absent(),
+    this.isCrossOutlet = const Value.absent(),
+    this.conversionMode = const Value.absent(),
+    this.status = const Value.absent(),
+    this.requiresApproval = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.creatorName = const Value.absent(),
+    this.approvedBy = const Value.absent(),
+    this.approverName = const Value.absent(),
+    this.approvedAt = const Value.absent(),
+    this.receivedBy = const Value.absent(),
+    this.receiverName = const Value.absent(),
+    this.receivedAt = const Value.absent(),
+    this.voidedBy = const Value.absent(),
+    this.voidedByName = const Value.absent(),
+    this.voidedAt = const Value.absent(),
+    this.voidReason = const Value.absent(),
+    this.itemsCount = const Value.absent(),
+    this.canViewHpp = const Value.absent(),
+    required DateTime createdAt,
+    this.updatedAt = const Value.absent(),
+    this.isOffline = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       conversionNumber = Value(conversionNumber),
+       fromOutletId = Value(fromOutletId),
+       toOutletId = Value(toOutletId),
+       createdAt = Value(createdAt);
+  static Insertable<StockConversionRow> custom({
+    Expression<String>? id,
+    Expression<String>? conversionNumber,
+    Expression<String>? fromOutletId,
+    Expression<String>? fromOutletName,
+    Expression<String>? toOutletId,
+    Expression<String>? toOutletName,
+    Expression<bool>? isCrossOutlet,
+    Expression<String>? conversionMode,
+    Expression<String>? status,
+    Expression<bool>? requiresApproval,
+    Expression<String>? notes,
+    Expression<String>? createdBy,
+    Expression<String>? creatorName,
+    Expression<String>? approvedBy,
+    Expression<String>? approverName,
+    Expression<DateTime>? approvedAt,
+    Expression<String>? receivedBy,
+    Expression<String>? receiverName,
+    Expression<DateTime>? receivedAt,
+    Expression<String>? voidedBy,
+    Expression<String>? voidedByName,
+    Expression<DateTime>? voidedAt,
+    Expression<String>? voidReason,
+    Expression<int>? itemsCount,
+    Expression<bool>? canViewHpp,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? isOffline,
+    Expression<String>? syncStatus,
+    Expression<String>? lastSyncError,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (conversionNumber != null) 'conversion_number': conversionNumber,
+      if (fromOutletId != null) 'from_outlet_id': fromOutletId,
+      if (fromOutletName != null) 'from_outlet_name': fromOutletName,
+      if (toOutletId != null) 'to_outlet_id': toOutletId,
+      if (toOutletName != null) 'to_outlet_name': toOutletName,
+      if (isCrossOutlet != null) 'is_cross_outlet': isCrossOutlet,
+      if (conversionMode != null) 'conversion_mode': conversionMode,
+      if (status != null) 'status': status,
+      if (requiresApproval != null) 'requires_approval': requiresApproval,
+      if (notes != null) 'notes': notes,
+      if (createdBy != null) 'created_by': createdBy,
+      if (creatorName != null) 'creator_name': creatorName,
+      if (approvedBy != null) 'approved_by': approvedBy,
+      if (approverName != null) 'approver_name': approverName,
+      if (approvedAt != null) 'approved_at': approvedAt,
+      if (receivedBy != null) 'received_by': receivedBy,
+      if (receiverName != null) 'receiver_name': receiverName,
+      if (receivedAt != null) 'received_at': receivedAt,
+      if (voidedBy != null) 'voided_by': voidedBy,
+      if (voidedByName != null) 'voided_by_name': voidedByName,
+      if (voidedAt != null) 'voided_at': voidedAt,
+      if (voidReason != null) 'void_reason': voidReason,
+      if (itemsCount != null) 'items_count': itemsCount,
+      if (canViewHpp != null) 'can_view_hpp': canViewHpp,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isOffline != null) 'is_offline': isOffline,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (lastSyncError != null) 'last_sync_error': lastSyncError,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockConversionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? conversionNumber,
+    Value<String>? fromOutletId,
+    Value<String?>? fromOutletName,
+    Value<String>? toOutletId,
+    Value<String?>? toOutletName,
+    Value<bool>? isCrossOutlet,
+    Value<String>? conversionMode,
+    Value<String>? status,
+    Value<bool>? requiresApproval,
+    Value<String?>? notes,
+    Value<String?>? createdBy,
+    Value<String?>? creatorName,
+    Value<String?>? approvedBy,
+    Value<String?>? approverName,
+    Value<DateTime?>? approvedAt,
+    Value<String?>? receivedBy,
+    Value<String?>? receiverName,
+    Value<DateTime?>? receivedAt,
+    Value<String?>? voidedBy,
+    Value<String?>? voidedByName,
+    Value<DateTime?>? voidedAt,
+    Value<String?>? voidReason,
+    Value<int>? itemsCount,
+    Value<bool>? canViewHpp,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? updatedAt,
+    Value<bool>? isOffline,
+    Value<String>? syncStatus,
+    Value<String?>? lastSyncError,
+    Value<int>? rowid,
+  }) {
+    return StockConversionsCompanion(
+      id: id ?? this.id,
+      conversionNumber: conversionNumber ?? this.conversionNumber,
+      fromOutletId: fromOutletId ?? this.fromOutletId,
+      fromOutletName: fromOutletName ?? this.fromOutletName,
+      toOutletId: toOutletId ?? this.toOutletId,
+      toOutletName: toOutletName ?? this.toOutletName,
+      isCrossOutlet: isCrossOutlet ?? this.isCrossOutlet,
+      conversionMode: conversionMode ?? this.conversionMode,
+      status: status ?? this.status,
+      requiresApproval: requiresApproval ?? this.requiresApproval,
+      notes: notes ?? this.notes,
+      createdBy: createdBy ?? this.createdBy,
+      creatorName: creatorName ?? this.creatorName,
+      approvedBy: approvedBy ?? this.approvedBy,
+      approverName: approverName ?? this.approverName,
+      approvedAt: approvedAt ?? this.approvedAt,
+      receivedBy: receivedBy ?? this.receivedBy,
+      receiverName: receiverName ?? this.receiverName,
+      receivedAt: receivedAt ?? this.receivedAt,
+      voidedBy: voidedBy ?? this.voidedBy,
+      voidedByName: voidedByName ?? this.voidedByName,
+      voidedAt: voidedAt ?? this.voidedAt,
+      voidReason: voidReason ?? this.voidReason,
+      itemsCount: itemsCount ?? this.itemsCount,
+      canViewHpp: canViewHpp ?? this.canViewHpp,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isOffline: isOffline ?? this.isOffline,
+      syncStatus: syncStatus ?? this.syncStatus,
+      lastSyncError: lastSyncError ?? this.lastSyncError,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (conversionNumber.present) {
+      map['conversion_number'] = Variable<String>(conversionNumber.value);
+    }
+    if (fromOutletId.present) {
+      map['from_outlet_id'] = Variable<String>(fromOutletId.value);
+    }
+    if (fromOutletName.present) {
+      map['from_outlet_name'] = Variable<String>(fromOutletName.value);
+    }
+    if (toOutletId.present) {
+      map['to_outlet_id'] = Variable<String>(toOutletId.value);
+    }
+    if (toOutletName.present) {
+      map['to_outlet_name'] = Variable<String>(toOutletName.value);
+    }
+    if (isCrossOutlet.present) {
+      map['is_cross_outlet'] = Variable<bool>(isCrossOutlet.value);
+    }
+    if (conversionMode.present) {
+      map['conversion_mode'] = Variable<String>(conversionMode.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (requiresApproval.present) {
+      map['requires_approval'] = Variable<bool>(requiresApproval.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (creatorName.present) {
+      map['creator_name'] = Variable<String>(creatorName.value);
+    }
+    if (approvedBy.present) {
+      map['approved_by'] = Variable<String>(approvedBy.value);
+    }
+    if (approverName.present) {
+      map['approver_name'] = Variable<String>(approverName.value);
+    }
+    if (approvedAt.present) {
+      map['approved_at'] = Variable<DateTime>(approvedAt.value);
+    }
+    if (receivedBy.present) {
+      map['received_by'] = Variable<String>(receivedBy.value);
+    }
+    if (receiverName.present) {
+      map['receiver_name'] = Variable<String>(receiverName.value);
+    }
+    if (receivedAt.present) {
+      map['received_at'] = Variable<DateTime>(receivedAt.value);
+    }
+    if (voidedBy.present) {
+      map['voided_by'] = Variable<String>(voidedBy.value);
+    }
+    if (voidedByName.present) {
+      map['voided_by_name'] = Variable<String>(voidedByName.value);
+    }
+    if (voidedAt.present) {
+      map['voided_at'] = Variable<DateTime>(voidedAt.value);
+    }
+    if (voidReason.present) {
+      map['void_reason'] = Variable<String>(voidReason.value);
+    }
+    if (itemsCount.present) {
+      map['items_count'] = Variable<int>(itemsCount.value);
+    }
+    if (canViewHpp.present) {
+      map['can_view_hpp'] = Variable<bool>(canViewHpp.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (isOffline.present) {
+      map['is_offline'] = Variable<bool>(isOffline.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (lastSyncError.present) {
+      map['last_sync_error'] = Variable<String>(lastSyncError.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockConversionsCompanion(')
+          ..write('id: $id, ')
+          ..write('conversionNumber: $conversionNumber, ')
+          ..write('fromOutletId: $fromOutletId, ')
+          ..write('fromOutletName: $fromOutletName, ')
+          ..write('toOutletId: $toOutletId, ')
+          ..write('toOutletName: $toOutletName, ')
+          ..write('isCrossOutlet: $isCrossOutlet, ')
+          ..write('conversionMode: $conversionMode, ')
+          ..write('status: $status, ')
+          ..write('requiresApproval: $requiresApproval, ')
+          ..write('notes: $notes, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('creatorName: $creatorName, ')
+          ..write('approvedBy: $approvedBy, ')
+          ..write('approverName: $approverName, ')
+          ..write('approvedAt: $approvedAt, ')
+          ..write('receivedBy: $receivedBy, ')
+          ..write('receiverName: $receiverName, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('voidedBy: $voidedBy, ')
+          ..write('voidedByName: $voidedByName, ')
+          ..write('voidedAt: $voidedAt, ')
+          ..write('voidReason: $voidReason, ')
+          ..write('itemsCount: $itemsCount, ')
+          ..write('canViewHpp: $canViewHpp, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isOffline: $isOffline, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('lastSyncError: $lastSyncError, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StockConversionItemsTable extends StockConversionItems
+    with TableInfo<$StockConversionItemsTable, StockConversionItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockConversionItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stockConversionIdMeta = const VerificationMeta(
+    'stockConversionId',
+  );
+  @override
+  late final GeneratedColumn<String> stockConversionId =
+      GeneratedColumn<String>(
+        'stock_conversion_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES stock_conversions (id) ON DELETE CASCADE',
+        ),
+      );
+  static const VerificationMeta _templateIdMeta = const VerificationMeta(
+    'templateId',
+  );
+  @override
+  late final GeneratedColumn<String> templateId = GeneratedColumn<String>(
+    'template_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceInventoryItemIdMeta =
+      const VerificationMeta('sourceInventoryItemId');
+  @override
+  late final GeneratedColumn<String> sourceInventoryItemId =
+      GeneratedColumn<String>(
+        'source_inventory_item_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _sourceNameMeta = const VerificationMeta(
+    'sourceName',
+  );
+  @override
+  late final GeneratedColumn<String> sourceName = GeneratedColumn<String>(
+    'source_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceCodeMeta = const VerificationMeta(
+    'sourceCode',
+  );
+  @override
+  late final GeneratedColumn<String> sourceCode = GeneratedColumn<String>(
+    'source_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceBarcodeMeta = const VerificationMeta(
+    'sourceBarcode',
+  );
+  @override
+  late final GeneratedColumn<String> sourceBarcode = GeneratedColumn<String>(
+    'source_barcode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceUomMeta = const VerificationMeta(
+    'sourceUom',
+  );
+  @override
+  late final GeneratedColumn<String> sourceUom = GeneratedColumn<String>(
+    'source_uom',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Pcs'),
+  );
+  static const VerificationMeta _sourceQtyMeta = const VerificationMeta(
+    'sourceQty',
+  );
+  @override
+  late final GeneratedColumn<double> sourceQty = GeneratedColumn<double>(
+    'source_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currentSourceStockMeta =
+      const VerificationMeta('currentSourceStock');
+  @override
+  late final GeneratedColumn<double> currentSourceStock =
+      GeneratedColumn<double>(
+        'current_source_stock',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _currentSourceCostMeta = const VerificationMeta(
+    'currentSourceCost',
+  );
+  @override
+  late final GeneratedColumn<double> currentSourceCost =
+      GeneratedColumn<double>(
+        'current_source_cost',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _sourceUnitCostMeta = const VerificationMeta(
+    'sourceUnitCost',
+  );
+  @override
+  late final GeneratedColumn<double> sourceUnitCost = GeneratedColumn<double>(
+    'source_unit_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalSourceCostMeta = const VerificationMeta(
+    'totalSourceCost',
+  );
+  @override
+  late final GeneratedColumn<double> totalSourceCost = GeneratedColumn<double>(
+    'total_source_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceStockBeforeMeta = const VerificationMeta(
+    'sourceStockBefore',
+  );
+  @override
+  late final GeneratedColumn<double> sourceStockBefore =
+      GeneratedColumn<double>(
+        'source_stock_before',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _sourceStockAfterMeta = const VerificationMeta(
+    'sourceStockAfter',
+  );
+  @override
+  late final GeneratedColumn<double> sourceStockAfter = GeneratedColumn<double>(
+    'source_stock_after',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetInventoryItemIdMeta =
+      const VerificationMeta('targetInventoryItemId');
+  @override
+  late final GeneratedColumn<String> targetInventoryItemId =
+      GeneratedColumn<String>(
+        'target_inventory_item_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _targetNameMeta = const VerificationMeta(
+    'targetName',
+  );
+  @override
+  late final GeneratedColumn<String> targetName = GeneratedColumn<String>(
+    'target_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetCodeMeta = const VerificationMeta(
+    'targetCode',
+  );
+  @override
+  late final GeneratedColumn<String> targetCode = GeneratedColumn<String>(
+    'target_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetBarcodeMeta = const VerificationMeta(
+    'targetBarcode',
+  );
+  @override
+  late final GeneratedColumn<String> targetBarcode = GeneratedColumn<String>(
+    'target_barcode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetUomMeta = const VerificationMeta(
+    'targetUom',
+  );
+  @override
+  late final GeneratedColumn<String> targetUom = GeneratedColumn<String>(
+    'target_uom',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Pcs'),
+  );
+  static const VerificationMeta _targetQtyMeta = const VerificationMeta(
+    'targetQty',
+  );
+  @override
+  late final GeneratedColumn<double> targetQty = GeneratedColumn<double>(
+    'target_qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currentTargetStockMeta =
+      const VerificationMeta('currentTargetStock');
+  @override
+  late final GeneratedColumn<double> currentTargetStock =
+      GeneratedColumn<double>(
+        'current_target_stock',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _targetUnitCostMeta = const VerificationMeta(
+    'targetUnitCost',
+  );
+  @override
+  late final GeneratedColumn<double> targetUnitCost = GeneratedColumn<double>(
+    'target_unit_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetStockBeforeMeta = const VerificationMeta(
+    'targetStockBefore',
+  );
+  @override
+  late final GeneratedColumn<double> targetStockBefore =
+      GeneratedColumn<double>(
+        'target_stock_before',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _targetStockAfterMeta = const VerificationMeta(
+    'targetStockAfter',
+  );
+  @override
+  late final GeneratedColumn<double> targetStockAfter = GeneratedColumn<double>(
+    'target_stock_after',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _qtyReceivedMeta = const VerificationMeta(
+    'qtyReceived',
+  );
+  @override
+  late final GeneratedColumn<double> qtyReceived = GeneratedColumn<double>(
+    'qty_received',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _qtyDifferenceMeta = const VerificationMeta(
+    'qtyDifference',
+  );
+  @override
+  late final GeneratedColumn<double> qtyDifference = GeneratedColumn<double>(
+    'qty_difference',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _differenceReasonMeta = const VerificationMeta(
+    'differenceReason',
+  );
+  @override
+  late final GeneratedColumn<String> differenceReason = GeneratedColumn<String>(
+    'difference_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    stockConversionId,
+    templateId,
+    sourceInventoryItemId,
+    sourceName,
+    sourceCode,
+    sourceBarcode,
+    sourceUom,
+    sourceQty,
+    currentSourceStock,
+    currentSourceCost,
+    sourceUnitCost,
+    totalSourceCost,
+    sourceStockBefore,
+    sourceStockAfter,
+    targetInventoryItemId,
+    targetName,
+    targetCode,
+    targetBarcode,
+    targetUom,
+    targetQty,
+    currentTargetStock,
+    targetUnitCost,
+    targetStockBefore,
+    targetStockAfter,
+    qtyReceived,
+    qtyDifference,
+    differenceReason,
+    notes,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_conversion_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockConversionItemRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('stock_conversion_id')) {
+      context.handle(
+        _stockConversionIdMeta,
+        stockConversionId.isAcceptableOrUnknown(
+          data['stock_conversion_id']!,
+          _stockConversionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_stockConversionIdMeta);
+    }
+    if (data.containsKey('template_id')) {
+      context.handle(
+        _templateIdMeta,
+        templateId.isAcceptableOrUnknown(data['template_id']!, _templateIdMeta),
+      );
+    }
+    if (data.containsKey('source_inventory_item_id')) {
+      context.handle(
+        _sourceInventoryItemIdMeta,
+        sourceInventoryItemId.isAcceptableOrUnknown(
+          data['source_inventory_item_id']!,
+          _sourceInventoryItemIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceInventoryItemIdMeta);
+    }
+    if (data.containsKey('source_name')) {
+      context.handle(
+        _sourceNameMeta,
+        sourceName.isAcceptableOrUnknown(data['source_name']!, _sourceNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceNameMeta);
+    }
+    if (data.containsKey('source_code')) {
+      context.handle(
+        _sourceCodeMeta,
+        sourceCode.isAcceptableOrUnknown(data['source_code']!, _sourceCodeMeta),
+      );
+    }
+    if (data.containsKey('source_barcode')) {
+      context.handle(
+        _sourceBarcodeMeta,
+        sourceBarcode.isAcceptableOrUnknown(
+          data['source_barcode']!,
+          _sourceBarcodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_uom')) {
+      context.handle(
+        _sourceUomMeta,
+        sourceUom.isAcceptableOrUnknown(data['source_uom']!, _sourceUomMeta),
+      );
+    }
+    if (data.containsKey('source_qty')) {
+      context.handle(
+        _sourceQtyMeta,
+        sourceQty.isAcceptableOrUnknown(data['source_qty']!, _sourceQtyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceQtyMeta);
+    }
+    if (data.containsKey('current_source_stock')) {
+      context.handle(
+        _currentSourceStockMeta,
+        currentSourceStock.isAcceptableOrUnknown(
+          data['current_source_stock']!,
+          _currentSourceStockMeta,
+        ),
+      );
+    }
+    if (data.containsKey('current_source_cost')) {
+      context.handle(
+        _currentSourceCostMeta,
+        currentSourceCost.isAcceptableOrUnknown(
+          data['current_source_cost']!,
+          _currentSourceCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_unit_cost')) {
+      context.handle(
+        _sourceUnitCostMeta,
+        sourceUnitCost.isAcceptableOrUnknown(
+          data['source_unit_cost']!,
+          _sourceUnitCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_source_cost')) {
+      context.handle(
+        _totalSourceCostMeta,
+        totalSourceCost.isAcceptableOrUnknown(
+          data['total_source_cost']!,
+          _totalSourceCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_stock_before')) {
+      context.handle(
+        _sourceStockBeforeMeta,
+        sourceStockBefore.isAcceptableOrUnknown(
+          data['source_stock_before']!,
+          _sourceStockBeforeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_stock_after')) {
+      context.handle(
+        _sourceStockAfterMeta,
+        sourceStockAfter.isAcceptableOrUnknown(
+          data['source_stock_after']!,
+          _sourceStockAfterMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_inventory_item_id')) {
+      context.handle(
+        _targetInventoryItemIdMeta,
+        targetInventoryItemId.isAcceptableOrUnknown(
+          data['target_inventory_item_id']!,
+          _targetInventoryItemIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_targetInventoryItemIdMeta);
+    }
+    if (data.containsKey('target_name')) {
+      context.handle(
+        _targetNameMeta,
+        targetName.isAcceptableOrUnknown(data['target_name']!, _targetNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_targetNameMeta);
+    }
+    if (data.containsKey('target_code')) {
+      context.handle(
+        _targetCodeMeta,
+        targetCode.isAcceptableOrUnknown(data['target_code']!, _targetCodeMeta),
+      );
+    }
+    if (data.containsKey('target_barcode')) {
+      context.handle(
+        _targetBarcodeMeta,
+        targetBarcode.isAcceptableOrUnknown(
+          data['target_barcode']!,
+          _targetBarcodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_uom')) {
+      context.handle(
+        _targetUomMeta,
+        targetUom.isAcceptableOrUnknown(data['target_uom']!, _targetUomMeta),
+      );
+    }
+    if (data.containsKey('target_qty')) {
+      context.handle(
+        _targetQtyMeta,
+        targetQty.isAcceptableOrUnknown(data['target_qty']!, _targetQtyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_targetQtyMeta);
+    }
+    if (data.containsKey('current_target_stock')) {
+      context.handle(
+        _currentTargetStockMeta,
+        currentTargetStock.isAcceptableOrUnknown(
+          data['current_target_stock']!,
+          _currentTargetStockMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_unit_cost')) {
+      context.handle(
+        _targetUnitCostMeta,
+        targetUnitCost.isAcceptableOrUnknown(
+          data['target_unit_cost']!,
+          _targetUnitCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_stock_before')) {
+      context.handle(
+        _targetStockBeforeMeta,
+        targetStockBefore.isAcceptableOrUnknown(
+          data['target_stock_before']!,
+          _targetStockBeforeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_stock_after')) {
+      context.handle(
+        _targetStockAfterMeta,
+        targetStockAfter.isAcceptableOrUnknown(
+          data['target_stock_after']!,
+          _targetStockAfterMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_received')) {
+      context.handle(
+        _qtyReceivedMeta,
+        qtyReceived.isAcceptableOrUnknown(
+          data['qty_received']!,
+          _qtyReceivedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_difference')) {
+      context.handle(
+        _qtyDifferenceMeta,
+        qtyDifference.isAcceptableOrUnknown(
+          data['qty_difference']!,
+          _qtyDifferenceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('difference_reason')) {
+      context.handle(
+        _differenceReasonMeta,
+        differenceReason.isAcceptableOrUnknown(
+          data['difference_reason']!,
+          _differenceReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockConversionItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockConversionItemRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      stockConversionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stock_conversion_id'],
+      )!,
+      templateId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}template_id'],
+      ),
+      sourceInventoryItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_inventory_item_id'],
+      )!,
+      sourceName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_name'],
+      )!,
+      sourceCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_code'],
+      ),
+      sourceBarcode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_barcode'],
+      ),
+      sourceUom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_uom'],
+      )!,
+      sourceQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}source_qty'],
+      )!,
+      currentSourceStock: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_source_stock'],
+      ),
+      currentSourceCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_source_cost'],
+      ),
+      sourceUnitCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}source_unit_cost'],
+      ),
+      totalSourceCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_source_cost'],
+      ),
+      sourceStockBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}source_stock_before'],
+      ),
+      sourceStockAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}source_stock_after'],
+      ),
+      targetInventoryItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_inventory_item_id'],
+      )!,
+      targetName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_name'],
+      )!,
+      targetCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_code'],
+      ),
+      targetBarcode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_barcode'],
+      ),
+      targetUom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_uom'],
+      )!,
+      targetQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}target_qty'],
+      )!,
+      currentTargetStock: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_target_stock'],
+      ),
+      targetUnitCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}target_unit_cost'],
+      ),
+      targetStockBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}target_stock_before'],
+      ),
+      targetStockAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}target_stock_after'],
+      ),
+      qtyReceived: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_received'],
+      )!,
+      qtyDifference: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_difference'],
+      )!,
+      differenceReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}difference_reason'],
+      ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+    );
+  }
+
+  @override
+  $StockConversionItemsTable createAlias(String alias) {
+    return $StockConversionItemsTable(attachedDatabase, alias);
+  }
+}
+
+class StockConversionItemRow extends DataClass
+    implements Insertable<StockConversionItemRow> {
+  final String id;
+  final String stockConversionId;
+  final String? templateId;
+  final String sourceInventoryItemId;
+  final String sourceName;
+  final String? sourceCode;
+  final String? sourceBarcode;
+  final String sourceUom;
+  final double sourceQty;
+  final double? currentSourceStock;
+  final double? currentSourceCost;
+  final double? sourceUnitCost;
+  final double? totalSourceCost;
+  final double? sourceStockBefore;
+  final double? sourceStockAfter;
+  final String targetInventoryItemId;
+  final String targetName;
+  final String? targetCode;
+  final String? targetBarcode;
+  final String targetUom;
+  final double targetQty;
+  final double? currentTargetStock;
+  final double? targetUnitCost;
+  final double? targetStockBefore;
+  final double? targetStockAfter;
+  final double qtyReceived;
+  final double qtyDifference;
+  final String? differenceReason;
+  final String? notes;
+  const StockConversionItemRow({
+    required this.id,
+    required this.stockConversionId,
+    this.templateId,
+    required this.sourceInventoryItemId,
+    required this.sourceName,
+    this.sourceCode,
+    this.sourceBarcode,
+    required this.sourceUom,
+    required this.sourceQty,
+    this.currentSourceStock,
+    this.currentSourceCost,
+    this.sourceUnitCost,
+    this.totalSourceCost,
+    this.sourceStockBefore,
+    this.sourceStockAfter,
+    required this.targetInventoryItemId,
+    required this.targetName,
+    this.targetCode,
+    this.targetBarcode,
+    required this.targetUom,
+    required this.targetQty,
+    this.currentTargetStock,
+    this.targetUnitCost,
+    this.targetStockBefore,
+    this.targetStockAfter,
+    required this.qtyReceived,
+    required this.qtyDifference,
+    this.differenceReason,
+    this.notes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['stock_conversion_id'] = Variable<String>(stockConversionId);
+    if (!nullToAbsent || templateId != null) {
+      map['template_id'] = Variable<String>(templateId);
+    }
+    map['source_inventory_item_id'] = Variable<String>(sourceInventoryItemId);
+    map['source_name'] = Variable<String>(sourceName);
+    if (!nullToAbsent || sourceCode != null) {
+      map['source_code'] = Variable<String>(sourceCode);
+    }
+    if (!nullToAbsent || sourceBarcode != null) {
+      map['source_barcode'] = Variable<String>(sourceBarcode);
+    }
+    map['source_uom'] = Variable<String>(sourceUom);
+    map['source_qty'] = Variable<double>(sourceQty);
+    if (!nullToAbsent || currentSourceStock != null) {
+      map['current_source_stock'] = Variable<double>(currentSourceStock);
+    }
+    if (!nullToAbsent || currentSourceCost != null) {
+      map['current_source_cost'] = Variable<double>(currentSourceCost);
+    }
+    if (!nullToAbsent || sourceUnitCost != null) {
+      map['source_unit_cost'] = Variable<double>(sourceUnitCost);
+    }
+    if (!nullToAbsent || totalSourceCost != null) {
+      map['total_source_cost'] = Variable<double>(totalSourceCost);
+    }
+    if (!nullToAbsent || sourceStockBefore != null) {
+      map['source_stock_before'] = Variable<double>(sourceStockBefore);
+    }
+    if (!nullToAbsent || sourceStockAfter != null) {
+      map['source_stock_after'] = Variable<double>(sourceStockAfter);
+    }
+    map['target_inventory_item_id'] = Variable<String>(targetInventoryItemId);
+    map['target_name'] = Variable<String>(targetName);
+    if (!nullToAbsent || targetCode != null) {
+      map['target_code'] = Variable<String>(targetCode);
+    }
+    if (!nullToAbsent || targetBarcode != null) {
+      map['target_barcode'] = Variable<String>(targetBarcode);
+    }
+    map['target_uom'] = Variable<String>(targetUom);
+    map['target_qty'] = Variable<double>(targetQty);
+    if (!nullToAbsent || currentTargetStock != null) {
+      map['current_target_stock'] = Variable<double>(currentTargetStock);
+    }
+    if (!nullToAbsent || targetUnitCost != null) {
+      map['target_unit_cost'] = Variable<double>(targetUnitCost);
+    }
+    if (!nullToAbsent || targetStockBefore != null) {
+      map['target_stock_before'] = Variable<double>(targetStockBefore);
+    }
+    if (!nullToAbsent || targetStockAfter != null) {
+      map['target_stock_after'] = Variable<double>(targetStockAfter);
+    }
+    map['qty_received'] = Variable<double>(qtyReceived);
+    map['qty_difference'] = Variable<double>(qtyDifference);
+    if (!nullToAbsent || differenceReason != null) {
+      map['difference_reason'] = Variable<String>(differenceReason);
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    return map;
+  }
+
+  StockConversionItemsCompanion toCompanion(bool nullToAbsent) {
+    return StockConversionItemsCompanion(
+      id: Value(id),
+      stockConversionId: Value(stockConversionId),
+      templateId: templateId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(templateId),
+      sourceInventoryItemId: Value(sourceInventoryItemId),
+      sourceName: Value(sourceName),
+      sourceCode: sourceCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceCode),
+      sourceBarcode: sourceBarcode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceBarcode),
+      sourceUom: Value(sourceUom),
+      sourceQty: Value(sourceQty),
+      currentSourceStock: currentSourceStock == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentSourceStock),
+      currentSourceCost: currentSourceCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentSourceCost),
+      sourceUnitCost: sourceUnitCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceUnitCost),
+      totalSourceCost: totalSourceCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalSourceCost),
+      sourceStockBefore: sourceStockBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceStockBefore),
+      sourceStockAfter: sourceStockAfter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceStockAfter),
+      targetInventoryItemId: Value(targetInventoryItemId),
+      targetName: Value(targetName),
+      targetCode: targetCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetCode),
+      targetBarcode: targetBarcode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetBarcode),
+      targetUom: Value(targetUom),
+      targetQty: Value(targetQty),
+      currentTargetStock: currentTargetStock == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentTargetStock),
+      targetUnitCost: targetUnitCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetUnitCost),
+      targetStockBefore: targetStockBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetStockBefore),
+      targetStockAfter: targetStockAfter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetStockAfter),
+      qtyReceived: Value(qtyReceived),
+      qtyDifference: Value(qtyDifference),
+      differenceReason: differenceReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(differenceReason),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+    );
+  }
+
+  factory StockConversionItemRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockConversionItemRow(
+      id: serializer.fromJson<String>(json['id']),
+      stockConversionId: serializer.fromJson<String>(json['stockConversionId']),
+      templateId: serializer.fromJson<String?>(json['templateId']),
+      sourceInventoryItemId: serializer.fromJson<String>(
+        json['sourceInventoryItemId'],
+      ),
+      sourceName: serializer.fromJson<String>(json['sourceName']),
+      sourceCode: serializer.fromJson<String?>(json['sourceCode']),
+      sourceBarcode: serializer.fromJson<String?>(json['sourceBarcode']),
+      sourceUom: serializer.fromJson<String>(json['sourceUom']),
+      sourceQty: serializer.fromJson<double>(json['sourceQty']),
+      currentSourceStock: serializer.fromJson<double?>(
+        json['currentSourceStock'],
+      ),
+      currentSourceCost: serializer.fromJson<double?>(
+        json['currentSourceCost'],
+      ),
+      sourceUnitCost: serializer.fromJson<double?>(json['sourceUnitCost']),
+      totalSourceCost: serializer.fromJson<double?>(json['totalSourceCost']),
+      sourceStockBefore: serializer.fromJson<double?>(
+        json['sourceStockBefore'],
+      ),
+      sourceStockAfter: serializer.fromJson<double?>(json['sourceStockAfter']),
+      targetInventoryItemId: serializer.fromJson<String>(
+        json['targetInventoryItemId'],
+      ),
+      targetName: serializer.fromJson<String>(json['targetName']),
+      targetCode: serializer.fromJson<String?>(json['targetCode']),
+      targetBarcode: serializer.fromJson<String?>(json['targetBarcode']),
+      targetUom: serializer.fromJson<String>(json['targetUom']),
+      targetQty: serializer.fromJson<double>(json['targetQty']),
+      currentTargetStock: serializer.fromJson<double?>(
+        json['currentTargetStock'],
+      ),
+      targetUnitCost: serializer.fromJson<double?>(json['targetUnitCost']),
+      targetStockBefore: serializer.fromJson<double?>(
+        json['targetStockBefore'],
+      ),
+      targetStockAfter: serializer.fromJson<double?>(json['targetStockAfter']),
+      qtyReceived: serializer.fromJson<double>(json['qtyReceived']),
+      qtyDifference: serializer.fromJson<double>(json['qtyDifference']),
+      differenceReason: serializer.fromJson<String?>(json['differenceReason']),
+      notes: serializer.fromJson<String?>(json['notes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'stockConversionId': serializer.toJson<String>(stockConversionId),
+      'templateId': serializer.toJson<String?>(templateId),
+      'sourceInventoryItemId': serializer.toJson<String>(sourceInventoryItemId),
+      'sourceName': serializer.toJson<String>(sourceName),
+      'sourceCode': serializer.toJson<String?>(sourceCode),
+      'sourceBarcode': serializer.toJson<String?>(sourceBarcode),
+      'sourceUom': serializer.toJson<String>(sourceUom),
+      'sourceQty': serializer.toJson<double>(sourceQty),
+      'currentSourceStock': serializer.toJson<double?>(currentSourceStock),
+      'currentSourceCost': serializer.toJson<double?>(currentSourceCost),
+      'sourceUnitCost': serializer.toJson<double?>(sourceUnitCost),
+      'totalSourceCost': serializer.toJson<double?>(totalSourceCost),
+      'sourceStockBefore': serializer.toJson<double?>(sourceStockBefore),
+      'sourceStockAfter': serializer.toJson<double?>(sourceStockAfter),
+      'targetInventoryItemId': serializer.toJson<String>(targetInventoryItemId),
+      'targetName': serializer.toJson<String>(targetName),
+      'targetCode': serializer.toJson<String?>(targetCode),
+      'targetBarcode': serializer.toJson<String?>(targetBarcode),
+      'targetUom': serializer.toJson<String>(targetUom),
+      'targetQty': serializer.toJson<double>(targetQty),
+      'currentTargetStock': serializer.toJson<double?>(currentTargetStock),
+      'targetUnitCost': serializer.toJson<double?>(targetUnitCost),
+      'targetStockBefore': serializer.toJson<double?>(targetStockBefore),
+      'targetStockAfter': serializer.toJson<double?>(targetStockAfter),
+      'qtyReceived': serializer.toJson<double>(qtyReceived),
+      'qtyDifference': serializer.toJson<double>(qtyDifference),
+      'differenceReason': serializer.toJson<String?>(differenceReason),
+      'notes': serializer.toJson<String?>(notes),
+    };
+  }
+
+  StockConversionItemRow copyWith({
+    String? id,
+    String? stockConversionId,
+    Value<String?> templateId = const Value.absent(),
+    String? sourceInventoryItemId,
+    String? sourceName,
+    Value<String?> sourceCode = const Value.absent(),
+    Value<String?> sourceBarcode = const Value.absent(),
+    String? sourceUom,
+    double? sourceQty,
+    Value<double?> currentSourceStock = const Value.absent(),
+    Value<double?> currentSourceCost = const Value.absent(),
+    Value<double?> sourceUnitCost = const Value.absent(),
+    Value<double?> totalSourceCost = const Value.absent(),
+    Value<double?> sourceStockBefore = const Value.absent(),
+    Value<double?> sourceStockAfter = const Value.absent(),
+    String? targetInventoryItemId,
+    String? targetName,
+    Value<String?> targetCode = const Value.absent(),
+    Value<String?> targetBarcode = const Value.absent(),
+    String? targetUom,
+    double? targetQty,
+    Value<double?> currentTargetStock = const Value.absent(),
+    Value<double?> targetUnitCost = const Value.absent(),
+    Value<double?> targetStockBefore = const Value.absent(),
+    Value<double?> targetStockAfter = const Value.absent(),
+    double? qtyReceived,
+    double? qtyDifference,
+    Value<String?> differenceReason = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
+  }) => StockConversionItemRow(
+    id: id ?? this.id,
+    stockConversionId: stockConversionId ?? this.stockConversionId,
+    templateId: templateId.present ? templateId.value : this.templateId,
+    sourceInventoryItemId: sourceInventoryItemId ?? this.sourceInventoryItemId,
+    sourceName: sourceName ?? this.sourceName,
+    sourceCode: sourceCode.present ? sourceCode.value : this.sourceCode,
+    sourceBarcode: sourceBarcode.present
+        ? sourceBarcode.value
+        : this.sourceBarcode,
+    sourceUom: sourceUom ?? this.sourceUom,
+    sourceQty: sourceQty ?? this.sourceQty,
+    currentSourceStock: currentSourceStock.present
+        ? currentSourceStock.value
+        : this.currentSourceStock,
+    currentSourceCost: currentSourceCost.present
+        ? currentSourceCost.value
+        : this.currentSourceCost,
+    sourceUnitCost: sourceUnitCost.present
+        ? sourceUnitCost.value
+        : this.sourceUnitCost,
+    totalSourceCost: totalSourceCost.present
+        ? totalSourceCost.value
+        : this.totalSourceCost,
+    sourceStockBefore: sourceStockBefore.present
+        ? sourceStockBefore.value
+        : this.sourceStockBefore,
+    sourceStockAfter: sourceStockAfter.present
+        ? sourceStockAfter.value
+        : this.sourceStockAfter,
+    targetInventoryItemId: targetInventoryItemId ?? this.targetInventoryItemId,
+    targetName: targetName ?? this.targetName,
+    targetCode: targetCode.present ? targetCode.value : this.targetCode,
+    targetBarcode: targetBarcode.present
+        ? targetBarcode.value
+        : this.targetBarcode,
+    targetUom: targetUom ?? this.targetUom,
+    targetQty: targetQty ?? this.targetQty,
+    currentTargetStock: currentTargetStock.present
+        ? currentTargetStock.value
+        : this.currentTargetStock,
+    targetUnitCost: targetUnitCost.present
+        ? targetUnitCost.value
+        : this.targetUnitCost,
+    targetStockBefore: targetStockBefore.present
+        ? targetStockBefore.value
+        : this.targetStockBefore,
+    targetStockAfter: targetStockAfter.present
+        ? targetStockAfter.value
+        : this.targetStockAfter,
+    qtyReceived: qtyReceived ?? this.qtyReceived,
+    qtyDifference: qtyDifference ?? this.qtyDifference,
+    differenceReason: differenceReason.present
+        ? differenceReason.value
+        : this.differenceReason,
+    notes: notes.present ? notes.value : this.notes,
+  );
+  StockConversionItemRow copyWithCompanion(StockConversionItemsCompanion data) {
+    return StockConversionItemRow(
+      id: data.id.present ? data.id.value : this.id,
+      stockConversionId: data.stockConversionId.present
+          ? data.stockConversionId.value
+          : this.stockConversionId,
+      templateId: data.templateId.present
+          ? data.templateId.value
+          : this.templateId,
+      sourceInventoryItemId: data.sourceInventoryItemId.present
+          ? data.sourceInventoryItemId.value
+          : this.sourceInventoryItemId,
+      sourceName: data.sourceName.present
+          ? data.sourceName.value
+          : this.sourceName,
+      sourceCode: data.sourceCode.present
+          ? data.sourceCode.value
+          : this.sourceCode,
+      sourceBarcode: data.sourceBarcode.present
+          ? data.sourceBarcode.value
+          : this.sourceBarcode,
+      sourceUom: data.sourceUom.present ? data.sourceUom.value : this.sourceUom,
+      sourceQty: data.sourceQty.present ? data.sourceQty.value : this.sourceQty,
+      currentSourceStock: data.currentSourceStock.present
+          ? data.currentSourceStock.value
+          : this.currentSourceStock,
+      currentSourceCost: data.currentSourceCost.present
+          ? data.currentSourceCost.value
+          : this.currentSourceCost,
+      sourceUnitCost: data.sourceUnitCost.present
+          ? data.sourceUnitCost.value
+          : this.sourceUnitCost,
+      totalSourceCost: data.totalSourceCost.present
+          ? data.totalSourceCost.value
+          : this.totalSourceCost,
+      sourceStockBefore: data.sourceStockBefore.present
+          ? data.sourceStockBefore.value
+          : this.sourceStockBefore,
+      sourceStockAfter: data.sourceStockAfter.present
+          ? data.sourceStockAfter.value
+          : this.sourceStockAfter,
+      targetInventoryItemId: data.targetInventoryItemId.present
+          ? data.targetInventoryItemId.value
+          : this.targetInventoryItemId,
+      targetName: data.targetName.present
+          ? data.targetName.value
+          : this.targetName,
+      targetCode: data.targetCode.present
+          ? data.targetCode.value
+          : this.targetCode,
+      targetBarcode: data.targetBarcode.present
+          ? data.targetBarcode.value
+          : this.targetBarcode,
+      targetUom: data.targetUom.present ? data.targetUom.value : this.targetUom,
+      targetQty: data.targetQty.present ? data.targetQty.value : this.targetQty,
+      currentTargetStock: data.currentTargetStock.present
+          ? data.currentTargetStock.value
+          : this.currentTargetStock,
+      targetUnitCost: data.targetUnitCost.present
+          ? data.targetUnitCost.value
+          : this.targetUnitCost,
+      targetStockBefore: data.targetStockBefore.present
+          ? data.targetStockBefore.value
+          : this.targetStockBefore,
+      targetStockAfter: data.targetStockAfter.present
+          ? data.targetStockAfter.value
+          : this.targetStockAfter,
+      qtyReceived: data.qtyReceived.present
+          ? data.qtyReceived.value
+          : this.qtyReceived,
+      qtyDifference: data.qtyDifference.present
+          ? data.qtyDifference.value
+          : this.qtyDifference,
+      differenceReason: data.differenceReason.present
+          ? data.differenceReason.value
+          : this.differenceReason,
+      notes: data.notes.present ? data.notes.value : this.notes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockConversionItemRow(')
+          ..write('id: $id, ')
+          ..write('stockConversionId: $stockConversionId, ')
+          ..write('templateId: $templateId, ')
+          ..write('sourceInventoryItemId: $sourceInventoryItemId, ')
+          ..write('sourceName: $sourceName, ')
+          ..write('sourceCode: $sourceCode, ')
+          ..write('sourceBarcode: $sourceBarcode, ')
+          ..write('sourceUom: $sourceUom, ')
+          ..write('sourceQty: $sourceQty, ')
+          ..write('currentSourceStock: $currentSourceStock, ')
+          ..write('currentSourceCost: $currentSourceCost, ')
+          ..write('sourceUnitCost: $sourceUnitCost, ')
+          ..write('totalSourceCost: $totalSourceCost, ')
+          ..write('sourceStockBefore: $sourceStockBefore, ')
+          ..write('sourceStockAfter: $sourceStockAfter, ')
+          ..write('targetInventoryItemId: $targetInventoryItemId, ')
+          ..write('targetName: $targetName, ')
+          ..write('targetCode: $targetCode, ')
+          ..write('targetBarcode: $targetBarcode, ')
+          ..write('targetUom: $targetUom, ')
+          ..write('targetQty: $targetQty, ')
+          ..write('currentTargetStock: $currentTargetStock, ')
+          ..write('targetUnitCost: $targetUnitCost, ')
+          ..write('targetStockBefore: $targetStockBefore, ')
+          ..write('targetStockAfter: $targetStockAfter, ')
+          ..write('qtyReceived: $qtyReceived, ')
+          ..write('qtyDifference: $qtyDifference, ')
+          ..write('differenceReason: $differenceReason, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    stockConversionId,
+    templateId,
+    sourceInventoryItemId,
+    sourceName,
+    sourceCode,
+    sourceBarcode,
+    sourceUom,
+    sourceQty,
+    currentSourceStock,
+    currentSourceCost,
+    sourceUnitCost,
+    totalSourceCost,
+    sourceStockBefore,
+    sourceStockAfter,
+    targetInventoryItemId,
+    targetName,
+    targetCode,
+    targetBarcode,
+    targetUom,
+    targetQty,
+    currentTargetStock,
+    targetUnitCost,
+    targetStockBefore,
+    targetStockAfter,
+    qtyReceived,
+    qtyDifference,
+    differenceReason,
+    notes,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockConversionItemRow &&
+          other.id == this.id &&
+          other.stockConversionId == this.stockConversionId &&
+          other.templateId == this.templateId &&
+          other.sourceInventoryItemId == this.sourceInventoryItemId &&
+          other.sourceName == this.sourceName &&
+          other.sourceCode == this.sourceCode &&
+          other.sourceBarcode == this.sourceBarcode &&
+          other.sourceUom == this.sourceUom &&
+          other.sourceQty == this.sourceQty &&
+          other.currentSourceStock == this.currentSourceStock &&
+          other.currentSourceCost == this.currentSourceCost &&
+          other.sourceUnitCost == this.sourceUnitCost &&
+          other.totalSourceCost == this.totalSourceCost &&
+          other.sourceStockBefore == this.sourceStockBefore &&
+          other.sourceStockAfter == this.sourceStockAfter &&
+          other.targetInventoryItemId == this.targetInventoryItemId &&
+          other.targetName == this.targetName &&
+          other.targetCode == this.targetCode &&
+          other.targetBarcode == this.targetBarcode &&
+          other.targetUom == this.targetUom &&
+          other.targetQty == this.targetQty &&
+          other.currentTargetStock == this.currentTargetStock &&
+          other.targetUnitCost == this.targetUnitCost &&
+          other.targetStockBefore == this.targetStockBefore &&
+          other.targetStockAfter == this.targetStockAfter &&
+          other.qtyReceived == this.qtyReceived &&
+          other.qtyDifference == this.qtyDifference &&
+          other.differenceReason == this.differenceReason &&
+          other.notes == this.notes);
+}
+
+class StockConversionItemsCompanion
+    extends UpdateCompanion<StockConversionItemRow> {
+  final Value<String> id;
+  final Value<String> stockConversionId;
+  final Value<String?> templateId;
+  final Value<String> sourceInventoryItemId;
+  final Value<String> sourceName;
+  final Value<String?> sourceCode;
+  final Value<String?> sourceBarcode;
+  final Value<String> sourceUom;
+  final Value<double> sourceQty;
+  final Value<double?> currentSourceStock;
+  final Value<double?> currentSourceCost;
+  final Value<double?> sourceUnitCost;
+  final Value<double?> totalSourceCost;
+  final Value<double?> sourceStockBefore;
+  final Value<double?> sourceStockAfter;
+  final Value<String> targetInventoryItemId;
+  final Value<String> targetName;
+  final Value<String?> targetCode;
+  final Value<String?> targetBarcode;
+  final Value<String> targetUom;
+  final Value<double> targetQty;
+  final Value<double?> currentTargetStock;
+  final Value<double?> targetUnitCost;
+  final Value<double?> targetStockBefore;
+  final Value<double?> targetStockAfter;
+  final Value<double> qtyReceived;
+  final Value<double> qtyDifference;
+  final Value<String?> differenceReason;
+  final Value<String?> notes;
+  final Value<int> rowid;
+  const StockConversionItemsCompanion({
+    this.id = const Value.absent(),
+    this.stockConversionId = const Value.absent(),
+    this.templateId = const Value.absent(),
+    this.sourceInventoryItemId = const Value.absent(),
+    this.sourceName = const Value.absent(),
+    this.sourceCode = const Value.absent(),
+    this.sourceBarcode = const Value.absent(),
+    this.sourceUom = const Value.absent(),
+    this.sourceQty = const Value.absent(),
+    this.currentSourceStock = const Value.absent(),
+    this.currentSourceCost = const Value.absent(),
+    this.sourceUnitCost = const Value.absent(),
+    this.totalSourceCost = const Value.absent(),
+    this.sourceStockBefore = const Value.absent(),
+    this.sourceStockAfter = const Value.absent(),
+    this.targetInventoryItemId = const Value.absent(),
+    this.targetName = const Value.absent(),
+    this.targetCode = const Value.absent(),
+    this.targetBarcode = const Value.absent(),
+    this.targetUom = const Value.absent(),
+    this.targetQty = const Value.absent(),
+    this.currentTargetStock = const Value.absent(),
+    this.targetUnitCost = const Value.absent(),
+    this.targetStockBefore = const Value.absent(),
+    this.targetStockAfter = const Value.absent(),
+    this.qtyReceived = const Value.absent(),
+    this.qtyDifference = const Value.absent(),
+    this.differenceReason = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockConversionItemsCompanion.insert({
+    required String id,
+    required String stockConversionId,
+    this.templateId = const Value.absent(),
+    required String sourceInventoryItemId,
+    required String sourceName,
+    this.sourceCode = const Value.absent(),
+    this.sourceBarcode = const Value.absent(),
+    this.sourceUom = const Value.absent(),
+    required double sourceQty,
+    this.currentSourceStock = const Value.absent(),
+    this.currentSourceCost = const Value.absent(),
+    this.sourceUnitCost = const Value.absent(),
+    this.totalSourceCost = const Value.absent(),
+    this.sourceStockBefore = const Value.absent(),
+    this.sourceStockAfter = const Value.absent(),
+    required String targetInventoryItemId,
+    required String targetName,
+    this.targetCode = const Value.absent(),
+    this.targetBarcode = const Value.absent(),
+    this.targetUom = const Value.absent(),
+    required double targetQty,
+    this.currentTargetStock = const Value.absent(),
+    this.targetUnitCost = const Value.absent(),
+    this.targetStockBefore = const Value.absent(),
+    this.targetStockAfter = const Value.absent(),
+    this.qtyReceived = const Value.absent(),
+    this.qtyDifference = const Value.absent(),
+    this.differenceReason = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       stockConversionId = Value(stockConversionId),
+       sourceInventoryItemId = Value(sourceInventoryItemId),
+       sourceName = Value(sourceName),
+       sourceQty = Value(sourceQty),
+       targetInventoryItemId = Value(targetInventoryItemId),
+       targetName = Value(targetName),
+       targetQty = Value(targetQty);
+  static Insertable<StockConversionItemRow> custom({
+    Expression<String>? id,
+    Expression<String>? stockConversionId,
+    Expression<String>? templateId,
+    Expression<String>? sourceInventoryItemId,
+    Expression<String>? sourceName,
+    Expression<String>? sourceCode,
+    Expression<String>? sourceBarcode,
+    Expression<String>? sourceUom,
+    Expression<double>? sourceQty,
+    Expression<double>? currentSourceStock,
+    Expression<double>? currentSourceCost,
+    Expression<double>? sourceUnitCost,
+    Expression<double>? totalSourceCost,
+    Expression<double>? sourceStockBefore,
+    Expression<double>? sourceStockAfter,
+    Expression<String>? targetInventoryItemId,
+    Expression<String>? targetName,
+    Expression<String>? targetCode,
+    Expression<String>? targetBarcode,
+    Expression<String>? targetUom,
+    Expression<double>? targetQty,
+    Expression<double>? currentTargetStock,
+    Expression<double>? targetUnitCost,
+    Expression<double>? targetStockBefore,
+    Expression<double>? targetStockAfter,
+    Expression<double>? qtyReceived,
+    Expression<double>? qtyDifference,
+    Expression<String>? differenceReason,
+    Expression<String>? notes,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (stockConversionId != null) 'stock_conversion_id': stockConversionId,
+      if (templateId != null) 'template_id': templateId,
+      if (sourceInventoryItemId != null)
+        'source_inventory_item_id': sourceInventoryItemId,
+      if (sourceName != null) 'source_name': sourceName,
+      if (sourceCode != null) 'source_code': sourceCode,
+      if (sourceBarcode != null) 'source_barcode': sourceBarcode,
+      if (sourceUom != null) 'source_uom': sourceUom,
+      if (sourceQty != null) 'source_qty': sourceQty,
+      if (currentSourceStock != null)
+        'current_source_stock': currentSourceStock,
+      if (currentSourceCost != null) 'current_source_cost': currentSourceCost,
+      if (sourceUnitCost != null) 'source_unit_cost': sourceUnitCost,
+      if (totalSourceCost != null) 'total_source_cost': totalSourceCost,
+      if (sourceStockBefore != null) 'source_stock_before': sourceStockBefore,
+      if (sourceStockAfter != null) 'source_stock_after': sourceStockAfter,
+      if (targetInventoryItemId != null)
+        'target_inventory_item_id': targetInventoryItemId,
+      if (targetName != null) 'target_name': targetName,
+      if (targetCode != null) 'target_code': targetCode,
+      if (targetBarcode != null) 'target_barcode': targetBarcode,
+      if (targetUom != null) 'target_uom': targetUom,
+      if (targetQty != null) 'target_qty': targetQty,
+      if (currentTargetStock != null)
+        'current_target_stock': currentTargetStock,
+      if (targetUnitCost != null) 'target_unit_cost': targetUnitCost,
+      if (targetStockBefore != null) 'target_stock_before': targetStockBefore,
+      if (targetStockAfter != null) 'target_stock_after': targetStockAfter,
+      if (qtyReceived != null) 'qty_received': qtyReceived,
+      if (qtyDifference != null) 'qty_difference': qtyDifference,
+      if (differenceReason != null) 'difference_reason': differenceReason,
+      if (notes != null) 'notes': notes,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockConversionItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? stockConversionId,
+    Value<String?>? templateId,
+    Value<String>? sourceInventoryItemId,
+    Value<String>? sourceName,
+    Value<String?>? sourceCode,
+    Value<String?>? sourceBarcode,
+    Value<String>? sourceUom,
+    Value<double>? sourceQty,
+    Value<double?>? currentSourceStock,
+    Value<double?>? currentSourceCost,
+    Value<double?>? sourceUnitCost,
+    Value<double?>? totalSourceCost,
+    Value<double?>? sourceStockBefore,
+    Value<double?>? sourceStockAfter,
+    Value<String>? targetInventoryItemId,
+    Value<String>? targetName,
+    Value<String?>? targetCode,
+    Value<String?>? targetBarcode,
+    Value<String>? targetUom,
+    Value<double>? targetQty,
+    Value<double?>? currentTargetStock,
+    Value<double?>? targetUnitCost,
+    Value<double?>? targetStockBefore,
+    Value<double?>? targetStockAfter,
+    Value<double>? qtyReceived,
+    Value<double>? qtyDifference,
+    Value<String?>? differenceReason,
+    Value<String?>? notes,
+    Value<int>? rowid,
+  }) {
+    return StockConversionItemsCompanion(
+      id: id ?? this.id,
+      stockConversionId: stockConversionId ?? this.stockConversionId,
+      templateId: templateId ?? this.templateId,
+      sourceInventoryItemId:
+          sourceInventoryItemId ?? this.sourceInventoryItemId,
+      sourceName: sourceName ?? this.sourceName,
+      sourceCode: sourceCode ?? this.sourceCode,
+      sourceBarcode: sourceBarcode ?? this.sourceBarcode,
+      sourceUom: sourceUom ?? this.sourceUom,
+      sourceQty: sourceQty ?? this.sourceQty,
+      currentSourceStock: currentSourceStock ?? this.currentSourceStock,
+      currentSourceCost: currentSourceCost ?? this.currentSourceCost,
+      sourceUnitCost: sourceUnitCost ?? this.sourceUnitCost,
+      totalSourceCost: totalSourceCost ?? this.totalSourceCost,
+      sourceStockBefore: sourceStockBefore ?? this.sourceStockBefore,
+      sourceStockAfter: sourceStockAfter ?? this.sourceStockAfter,
+      targetInventoryItemId:
+          targetInventoryItemId ?? this.targetInventoryItemId,
+      targetName: targetName ?? this.targetName,
+      targetCode: targetCode ?? this.targetCode,
+      targetBarcode: targetBarcode ?? this.targetBarcode,
+      targetUom: targetUom ?? this.targetUom,
+      targetQty: targetQty ?? this.targetQty,
+      currentTargetStock: currentTargetStock ?? this.currentTargetStock,
+      targetUnitCost: targetUnitCost ?? this.targetUnitCost,
+      targetStockBefore: targetStockBefore ?? this.targetStockBefore,
+      targetStockAfter: targetStockAfter ?? this.targetStockAfter,
+      qtyReceived: qtyReceived ?? this.qtyReceived,
+      qtyDifference: qtyDifference ?? this.qtyDifference,
+      differenceReason: differenceReason ?? this.differenceReason,
+      notes: notes ?? this.notes,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (stockConversionId.present) {
+      map['stock_conversion_id'] = Variable<String>(stockConversionId.value);
+    }
+    if (templateId.present) {
+      map['template_id'] = Variable<String>(templateId.value);
+    }
+    if (sourceInventoryItemId.present) {
+      map['source_inventory_item_id'] = Variable<String>(
+        sourceInventoryItemId.value,
+      );
+    }
+    if (sourceName.present) {
+      map['source_name'] = Variable<String>(sourceName.value);
+    }
+    if (sourceCode.present) {
+      map['source_code'] = Variable<String>(sourceCode.value);
+    }
+    if (sourceBarcode.present) {
+      map['source_barcode'] = Variable<String>(sourceBarcode.value);
+    }
+    if (sourceUom.present) {
+      map['source_uom'] = Variable<String>(sourceUom.value);
+    }
+    if (sourceQty.present) {
+      map['source_qty'] = Variable<double>(sourceQty.value);
+    }
+    if (currentSourceStock.present) {
+      map['current_source_stock'] = Variable<double>(currentSourceStock.value);
+    }
+    if (currentSourceCost.present) {
+      map['current_source_cost'] = Variable<double>(currentSourceCost.value);
+    }
+    if (sourceUnitCost.present) {
+      map['source_unit_cost'] = Variable<double>(sourceUnitCost.value);
+    }
+    if (totalSourceCost.present) {
+      map['total_source_cost'] = Variable<double>(totalSourceCost.value);
+    }
+    if (sourceStockBefore.present) {
+      map['source_stock_before'] = Variable<double>(sourceStockBefore.value);
+    }
+    if (sourceStockAfter.present) {
+      map['source_stock_after'] = Variable<double>(sourceStockAfter.value);
+    }
+    if (targetInventoryItemId.present) {
+      map['target_inventory_item_id'] = Variable<String>(
+        targetInventoryItemId.value,
+      );
+    }
+    if (targetName.present) {
+      map['target_name'] = Variable<String>(targetName.value);
+    }
+    if (targetCode.present) {
+      map['target_code'] = Variable<String>(targetCode.value);
+    }
+    if (targetBarcode.present) {
+      map['target_barcode'] = Variable<String>(targetBarcode.value);
+    }
+    if (targetUom.present) {
+      map['target_uom'] = Variable<String>(targetUom.value);
+    }
+    if (targetQty.present) {
+      map['target_qty'] = Variable<double>(targetQty.value);
+    }
+    if (currentTargetStock.present) {
+      map['current_target_stock'] = Variable<double>(currentTargetStock.value);
+    }
+    if (targetUnitCost.present) {
+      map['target_unit_cost'] = Variable<double>(targetUnitCost.value);
+    }
+    if (targetStockBefore.present) {
+      map['target_stock_before'] = Variable<double>(targetStockBefore.value);
+    }
+    if (targetStockAfter.present) {
+      map['target_stock_after'] = Variable<double>(targetStockAfter.value);
+    }
+    if (qtyReceived.present) {
+      map['qty_received'] = Variable<double>(qtyReceived.value);
+    }
+    if (qtyDifference.present) {
+      map['qty_difference'] = Variable<double>(qtyDifference.value);
+    }
+    if (differenceReason.present) {
+      map['difference_reason'] = Variable<String>(differenceReason.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockConversionItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('stockConversionId: $stockConversionId, ')
+          ..write('templateId: $templateId, ')
+          ..write('sourceInventoryItemId: $sourceInventoryItemId, ')
+          ..write('sourceName: $sourceName, ')
+          ..write('sourceCode: $sourceCode, ')
+          ..write('sourceBarcode: $sourceBarcode, ')
+          ..write('sourceUom: $sourceUom, ')
+          ..write('sourceQty: $sourceQty, ')
+          ..write('currentSourceStock: $currentSourceStock, ')
+          ..write('currentSourceCost: $currentSourceCost, ')
+          ..write('sourceUnitCost: $sourceUnitCost, ')
+          ..write('totalSourceCost: $totalSourceCost, ')
+          ..write('sourceStockBefore: $sourceStockBefore, ')
+          ..write('sourceStockAfter: $sourceStockAfter, ')
+          ..write('targetInventoryItemId: $targetInventoryItemId, ')
+          ..write('targetName: $targetName, ')
+          ..write('targetCode: $targetCode, ')
+          ..write('targetBarcode: $targetBarcode, ')
+          ..write('targetUom: $targetUom, ')
+          ..write('targetQty: $targetQty, ')
+          ..write('currentTargetStock: $currentTargetStock, ')
+          ..write('targetUnitCost: $targetUnitCost, ')
+          ..write('targetStockBefore: $targetStockBefore, ')
+          ..write('targetStockAfter: $targetStockAfter, ')
+          ..write('qtyReceived: $qtyReceived, ')
+          ..write('qtyDifference: $qtyDifference, ')
+          ..write('differenceReason: $differenceReason, ')
+          ..write('notes: $notes, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -17879,6 +21231,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $StockAdjustmentItemsTable stockAdjustmentItems =
       $StockAdjustmentItemsTable(this);
+  late final $StockConversionsTable stockConversions = $StockConversionsTable(
+    this,
+  );
+  late final $StockConversionItemsTable stockConversionItems =
+      $StockConversionItemsTable(this);
   late final Index idxVariantGroupsProductId = Index(
     'idx_variant_groups_product_id',
     'CREATE INDEX idx_variant_groups_product_id ON variant_groups (product_id)',
@@ -17935,6 +21292,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_stock_adj_items_adj_id',
     'CREATE INDEX idx_stock_adj_items_adj_id ON stock_adjustment_items (stock_adjustment_id)',
   );
+  late final Index idxStockConvStatusCreated = Index(
+    'idx_stock_conv_status_created',
+    'CREATE INDEX idx_stock_conv_status_created ON stock_conversions (status, created_at)',
+  );
+  late final Index idxStockConvNumber = Index(
+    'idx_stock_conv_number',
+    'CREATE INDEX idx_stock_conv_number ON stock_conversions (conversion_number)',
+  );
+  late final Index idxStockConvItemsConvId = Index(
+    'idx_stock_conv_items_conv_id',
+    'CREATE INDEX idx_stock_conv_items_conv_id ON stock_conversion_items (stock_conversion_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -17970,6 +21339,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncActivityLogs,
     stockAdjustments,
     stockAdjustmentItems,
+    stockConversions,
+    stockConversionItems,
     idxVariantGroupsProductId,
     idxProductModifierGroupsProductId,
     idxProductPricesProductId,
@@ -17984,6 +21355,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxStockAdjStatusCreated,
     idxStockAdjNumber,
     idxStockAdjItemsAdjId,
+    idxStockConvStatusCreated,
+    idxStockConvNumber,
+    idxStockConvItemsConvId,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -17993,6 +21367,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('stock_adjustment_items', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'stock_conversions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('stock_conversion_items', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -32081,6 +35462,1690 @@ typedef $$StockAdjustmentItemsTableProcessedTableManager =
       StockAdjustmentItemRow,
       PrefetchHooks Function({bool stockAdjustmentId})
     >;
+typedef $$StockConversionsTableCreateCompanionBuilder =
+    StockConversionsCompanion Function({
+      required String id,
+      required String conversionNumber,
+      required String fromOutletId,
+      Value<String?> fromOutletName,
+      required String toOutletId,
+      Value<String?> toOutletName,
+      Value<bool> isCrossOutlet,
+      Value<String> conversionMode,
+      Value<String> status,
+      Value<bool> requiresApproval,
+      Value<String?> notes,
+      Value<String?> createdBy,
+      Value<String?> creatorName,
+      Value<String?> approvedBy,
+      Value<String?> approverName,
+      Value<DateTime?> approvedAt,
+      Value<String?> receivedBy,
+      Value<String?> receiverName,
+      Value<DateTime?> receivedAt,
+      Value<String?> voidedBy,
+      Value<String?> voidedByName,
+      Value<DateTime?> voidedAt,
+      Value<String?> voidReason,
+      Value<int> itemsCount,
+      Value<bool> canViewHpp,
+      required DateTime createdAt,
+      Value<DateTime?> updatedAt,
+      Value<bool> isOffline,
+      Value<String> syncStatus,
+      Value<String?> lastSyncError,
+      Value<int> rowid,
+    });
+typedef $$StockConversionsTableUpdateCompanionBuilder =
+    StockConversionsCompanion Function({
+      Value<String> id,
+      Value<String> conversionNumber,
+      Value<String> fromOutletId,
+      Value<String?> fromOutletName,
+      Value<String> toOutletId,
+      Value<String?> toOutletName,
+      Value<bool> isCrossOutlet,
+      Value<String> conversionMode,
+      Value<String> status,
+      Value<bool> requiresApproval,
+      Value<String?> notes,
+      Value<String?> createdBy,
+      Value<String?> creatorName,
+      Value<String?> approvedBy,
+      Value<String?> approverName,
+      Value<DateTime?> approvedAt,
+      Value<String?> receivedBy,
+      Value<String?> receiverName,
+      Value<DateTime?> receivedAt,
+      Value<String?> voidedBy,
+      Value<String?> voidedByName,
+      Value<DateTime?> voidedAt,
+      Value<String?> voidReason,
+      Value<int> itemsCount,
+      Value<bool> canViewHpp,
+      Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
+      Value<bool> isOffline,
+      Value<String> syncStatus,
+      Value<String?> lastSyncError,
+      Value<int> rowid,
+    });
+
+final class $$StockConversionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockConversionsTable,
+          StockConversionRow
+        > {
+  $$StockConversionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<
+    $StockConversionItemsTable,
+    List<StockConversionItemRow>
+  >
+  _stockConversionItemsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.stockConversionItems,
+    aliasName:
+        'stock_conversions__id__stock_conversion_items__stock_conversion_id',
+  );
+
+  $$StockConversionItemsTableProcessedTableManager
+  get stockConversionItemsRefs {
+    final manager =
+        $$StockConversionItemsTableTableManager(
+          $_db,
+          $_db.stockConversionItems,
+        ).filter(
+          (f) => f.stockConversionId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockConversionItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$StockConversionsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockConversionsTable> {
+  $$StockConversionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conversionNumber => $composableBuilder(
+    column: $table.conversionNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromOutletId => $composableBuilder(
+    column: $table.fromOutletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromOutletName => $composableBuilder(
+    column: $table.fromOutletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toOutletId => $composableBuilder(
+    column: $table.toOutletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toOutletName => $composableBuilder(
+    column: $table.toOutletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isCrossOutlet => $composableBuilder(
+    column: $table.isCrossOutlet,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conversionMode => $composableBuilder(
+    column: $table.conversionMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get creatorName => $composableBuilder(
+    column: $table.creatorName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get approvedAt => $composableBuilder(
+    column: $table.approvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receivedBy => $composableBuilder(
+    column: $table.receivedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receiverName => $composableBuilder(
+    column: $table.receiverName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get receivedAt => $composableBuilder(
+    column: $table.receivedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidedBy => $composableBuilder(
+    column: $table.voidedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get voidedAt => $composableBuilder(
+    column: $table.voidedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canViewHpp => $composableBuilder(
+    column: $table.canViewHpp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isOffline => $composableBuilder(
+    column: $table.isOffline,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> stockConversionItemsRefs(
+    Expression<bool> Function($$StockConversionItemsTableFilterComposer f) f,
+  ) {
+    final $$StockConversionItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockConversionItems,
+      getReferencedColumn: (t) => t.stockConversionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockConversionItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$StockConversionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockConversionsTable> {
+  $$StockConversionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conversionNumber => $composableBuilder(
+    column: $table.conversionNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fromOutletId => $composableBuilder(
+    column: $table.fromOutletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fromOutletName => $composableBuilder(
+    column: $table.fromOutletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toOutletId => $composableBuilder(
+    column: $table.toOutletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toOutletName => $composableBuilder(
+    column: $table.toOutletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isCrossOutlet => $composableBuilder(
+    column: $table.isCrossOutlet,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conversionMode => $composableBuilder(
+    column: $table.conversionMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get creatorName => $composableBuilder(
+    column: $table.creatorName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get approvedAt => $composableBuilder(
+    column: $table.approvedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receivedBy => $composableBuilder(
+    column: $table.receivedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receiverName => $composableBuilder(
+    column: $table.receiverName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get receivedAt => $composableBuilder(
+    column: $table.receivedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidedBy => $composableBuilder(
+    column: $table.voidedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get voidedAt => $composableBuilder(
+    column: $table.voidedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get canViewHpp => $composableBuilder(
+    column: $table.canViewHpp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isOffline => $composableBuilder(
+    column: $table.isOffline,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StockConversionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockConversionsTable> {
+  $$StockConversionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get conversionNumber => $composableBuilder(
+    column: $table.conversionNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fromOutletId => $composableBuilder(
+    column: $table.fromOutletId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fromOutletName => $composableBuilder(
+    column: $table.fromOutletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toOutletId => $composableBuilder(
+    column: $table.toOutletId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toOutletName => $composableBuilder(
+    column: $table.toOutletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isCrossOutlet => $composableBuilder(
+    column: $table.isCrossOutlet,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get conversionMode => $composableBuilder(
+    column: $table.conversionMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get creatorName => $composableBuilder(
+    column: $table.creatorName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get approvedAt => $composableBuilder(
+    column: $table.approvedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get receivedBy => $composableBuilder(
+    column: $table.receivedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get receiverName => $composableBuilder(
+    column: $table.receiverName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get receivedAt => $composableBuilder(
+    column: $table.receivedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get voidedBy =>
+      $composableBuilder(column: $table.voidedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get voidedAt =>
+      $composableBuilder(column: $table.voidedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canViewHpp => $composableBuilder(
+    column: $table.canViewHpp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isOffline =>
+      $composableBuilder(column: $table.isOffline, builder: (column) => column);
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => column,
+  );
+
+  Expression<T> stockConversionItemsRefs<T extends Object>(
+    Expression<T> Function($$StockConversionItemsTableAnnotationComposer a) f,
+  ) {
+    final $$StockConversionItemsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.stockConversionItems,
+          getReferencedColumn: (t) => t.stockConversionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StockConversionItemsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.stockConversionItems,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$StockConversionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockConversionsTable,
+          StockConversionRow,
+          $$StockConversionsTableFilterComposer,
+          $$StockConversionsTableOrderingComposer,
+          $$StockConversionsTableAnnotationComposer,
+          $$StockConversionsTableCreateCompanionBuilder,
+          $$StockConversionsTableUpdateCompanionBuilder,
+          (StockConversionRow, $$StockConversionsTableReferences),
+          StockConversionRow,
+          PrefetchHooks Function({bool stockConversionItemsRefs})
+        > {
+  $$StockConversionsTableTableManager(
+    _$AppDatabase db,
+    $StockConversionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockConversionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockConversionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockConversionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> conversionNumber = const Value.absent(),
+                Value<String> fromOutletId = const Value.absent(),
+                Value<String?> fromOutletName = const Value.absent(),
+                Value<String> toOutletId = const Value.absent(),
+                Value<String?> toOutletName = const Value.absent(),
+                Value<bool> isCrossOutlet = const Value.absent(),
+                Value<String> conversionMode = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<bool> requiresApproval = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> creatorName = const Value.absent(),
+                Value<String?> approvedBy = const Value.absent(),
+                Value<String?> approverName = const Value.absent(),
+                Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> receivedBy = const Value.absent(),
+                Value<String?> receiverName = const Value.absent(),
+                Value<DateTime?> receivedAt = const Value.absent(),
+                Value<String?> voidedBy = const Value.absent(),
+                Value<String?> voidedByName = const Value.absent(),
+                Value<DateTime?> voidedAt = const Value.absent(),
+                Value<String?> voidReason = const Value.absent(),
+                Value<int> itemsCount = const Value.absent(),
+                Value<bool> canViewHpp = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<bool> isOffline = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockConversionsCompanion(
+                id: id,
+                conversionNumber: conversionNumber,
+                fromOutletId: fromOutletId,
+                fromOutletName: fromOutletName,
+                toOutletId: toOutletId,
+                toOutletName: toOutletName,
+                isCrossOutlet: isCrossOutlet,
+                conversionMode: conversionMode,
+                status: status,
+                requiresApproval: requiresApproval,
+                notes: notes,
+                createdBy: createdBy,
+                creatorName: creatorName,
+                approvedBy: approvedBy,
+                approverName: approverName,
+                approvedAt: approvedAt,
+                receivedBy: receivedBy,
+                receiverName: receiverName,
+                receivedAt: receivedAt,
+                voidedBy: voidedBy,
+                voidedByName: voidedByName,
+                voidedAt: voidedAt,
+                voidReason: voidReason,
+                itemsCount: itemsCount,
+                canViewHpp: canViewHpp,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isOffline: isOffline,
+                syncStatus: syncStatus,
+                lastSyncError: lastSyncError,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String conversionNumber,
+                required String fromOutletId,
+                Value<String?> fromOutletName = const Value.absent(),
+                required String toOutletId,
+                Value<String?> toOutletName = const Value.absent(),
+                Value<bool> isCrossOutlet = const Value.absent(),
+                Value<String> conversionMode = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<bool> requiresApproval = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<String?> creatorName = const Value.absent(),
+                Value<String?> approvedBy = const Value.absent(),
+                Value<String?> approverName = const Value.absent(),
+                Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> receivedBy = const Value.absent(),
+                Value<String?> receiverName = const Value.absent(),
+                Value<DateTime?> receivedAt = const Value.absent(),
+                Value<String?> voidedBy = const Value.absent(),
+                Value<String?> voidedByName = const Value.absent(),
+                Value<DateTime?> voidedAt = const Value.absent(),
+                Value<String?> voidReason = const Value.absent(),
+                Value<int> itemsCount = const Value.absent(),
+                Value<bool> canViewHpp = const Value.absent(),
+                required DateTime createdAt,
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<bool> isOffline = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockConversionsCompanion.insert(
+                id: id,
+                conversionNumber: conversionNumber,
+                fromOutletId: fromOutletId,
+                fromOutletName: fromOutletName,
+                toOutletId: toOutletId,
+                toOutletName: toOutletName,
+                isCrossOutlet: isCrossOutlet,
+                conversionMode: conversionMode,
+                status: status,
+                requiresApproval: requiresApproval,
+                notes: notes,
+                createdBy: createdBy,
+                creatorName: creatorName,
+                approvedBy: approvedBy,
+                approverName: approverName,
+                approvedAt: approvedAt,
+                receivedBy: receivedBy,
+                receiverName: receiverName,
+                receivedAt: receivedAt,
+                voidedBy: voidedBy,
+                voidedByName: voidedByName,
+                voidedAt: voidedAt,
+                voidReason: voidReason,
+                itemsCount: itemsCount,
+                canViewHpp: canViewHpp,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                isOffline: isOffline,
+                syncStatus: syncStatus,
+                lastSyncError: lastSyncError,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$StockConversionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stockConversionItemsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (stockConversionItemsRefs) db.stockConversionItems,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (stockConversionItemsRefs)
+                    await $_getPrefetchedData<
+                      StockConversionRow,
+                      $StockConversionsTable,
+                      StockConversionItemRow
+                    >(
+                      currentTable: table,
+                      referencedTable: $$StockConversionsTableReferences
+                          ._stockConversionItemsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$StockConversionsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).stockConversionItemsRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where(
+                            (e) => e.stockConversionId == item.id,
+                          ),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StockConversionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockConversionsTable,
+      StockConversionRow,
+      $$StockConversionsTableFilterComposer,
+      $$StockConversionsTableOrderingComposer,
+      $$StockConversionsTableAnnotationComposer,
+      $$StockConversionsTableCreateCompanionBuilder,
+      $$StockConversionsTableUpdateCompanionBuilder,
+      (StockConversionRow, $$StockConversionsTableReferences),
+      StockConversionRow,
+      PrefetchHooks Function({bool stockConversionItemsRefs})
+    >;
+typedef $$StockConversionItemsTableCreateCompanionBuilder =
+    StockConversionItemsCompanion Function({
+      required String id,
+      required String stockConversionId,
+      Value<String?> templateId,
+      required String sourceInventoryItemId,
+      required String sourceName,
+      Value<String?> sourceCode,
+      Value<String?> sourceBarcode,
+      Value<String> sourceUom,
+      required double sourceQty,
+      Value<double?> currentSourceStock,
+      Value<double?> currentSourceCost,
+      Value<double?> sourceUnitCost,
+      Value<double?> totalSourceCost,
+      Value<double?> sourceStockBefore,
+      Value<double?> sourceStockAfter,
+      required String targetInventoryItemId,
+      required String targetName,
+      Value<String?> targetCode,
+      Value<String?> targetBarcode,
+      Value<String> targetUom,
+      required double targetQty,
+      Value<double?> currentTargetStock,
+      Value<double?> targetUnitCost,
+      Value<double?> targetStockBefore,
+      Value<double?> targetStockAfter,
+      Value<double> qtyReceived,
+      Value<double> qtyDifference,
+      Value<String?> differenceReason,
+      Value<String?> notes,
+      Value<int> rowid,
+    });
+typedef $$StockConversionItemsTableUpdateCompanionBuilder =
+    StockConversionItemsCompanion Function({
+      Value<String> id,
+      Value<String> stockConversionId,
+      Value<String?> templateId,
+      Value<String> sourceInventoryItemId,
+      Value<String> sourceName,
+      Value<String?> sourceCode,
+      Value<String?> sourceBarcode,
+      Value<String> sourceUom,
+      Value<double> sourceQty,
+      Value<double?> currentSourceStock,
+      Value<double?> currentSourceCost,
+      Value<double?> sourceUnitCost,
+      Value<double?> totalSourceCost,
+      Value<double?> sourceStockBefore,
+      Value<double?> sourceStockAfter,
+      Value<String> targetInventoryItemId,
+      Value<String> targetName,
+      Value<String?> targetCode,
+      Value<String?> targetBarcode,
+      Value<String> targetUom,
+      Value<double> targetQty,
+      Value<double?> currentTargetStock,
+      Value<double?> targetUnitCost,
+      Value<double?> targetStockBefore,
+      Value<double?> targetStockAfter,
+      Value<double> qtyReceived,
+      Value<double> qtyDifference,
+      Value<String?> differenceReason,
+      Value<String?> notes,
+      Value<int> rowid,
+    });
+
+final class $$StockConversionItemsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockConversionItemsTable,
+          StockConversionItemRow
+        > {
+  $$StockConversionItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StockConversionsTable _stockConversionIdTable(_$AppDatabase db) =>
+      db.stockConversions.createAlias(
+        'stock_conversion_items__stock_conversion_id__stock_conversions__id',
+      );
+
+  $$StockConversionsTableProcessedTableManager get stockConversionId {
+    final $_column = $_itemColumn<String>('stock_conversion_id')!;
+
+    final manager = $$StockConversionsTableTableManager(
+      $_db,
+      $_db.stockConversions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_stockConversionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StockConversionItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockConversionItemsTable> {
+  $$StockConversionItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceInventoryItemId => $composableBuilder(
+    column: $table.sourceInventoryItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceName => $composableBuilder(
+    column: $table.sourceName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceCode => $composableBuilder(
+    column: $table.sourceCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceBarcode => $composableBuilder(
+    column: $table.sourceBarcode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceUom => $composableBuilder(
+    column: $table.sourceUom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sourceQty => $composableBuilder(
+    column: $table.sourceQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentSourceStock => $composableBuilder(
+    column: $table.currentSourceStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentSourceCost => $composableBuilder(
+    column: $table.currentSourceCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sourceUnitCost => $composableBuilder(
+    column: $table.sourceUnitCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalSourceCost => $composableBuilder(
+    column: $table.totalSourceCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sourceStockBefore => $composableBuilder(
+    column: $table.sourceStockBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sourceStockAfter => $composableBuilder(
+    column: $table.sourceStockAfter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetInventoryItemId => $composableBuilder(
+    column: $table.targetInventoryItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetName => $composableBuilder(
+    column: $table.targetName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetCode => $composableBuilder(
+    column: $table.targetCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetBarcode => $composableBuilder(
+    column: $table.targetBarcode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetUom => $composableBuilder(
+    column: $table.targetUom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get targetQty => $composableBuilder(
+    column: $table.targetQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentTargetStock => $composableBuilder(
+    column: $table.currentTargetStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get targetUnitCost => $composableBuilder(
+    column: $table.targetUnitCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get targetStockBefore => $composableBuilder(
+    column: $table.targetStockBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get targetStockAfter => $composableBuilder(
+    column: $table.targetStockAfter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StockConversionsTableFilterComposer get stockConversionId {
+    final $$StockConversionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockConversionId,
+      referencedTable: $db.stockConversions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockConversions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockConversionItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockConversionItemsTable> {
+  $$StockConversionItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceInventoryItemId => $composableBuilder(
+    column: $table.sourceInventoryItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceName => $composableBuilder(
+    column: $table.sourceName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceCode => $composableBuilder(
+    column: $table.sourceCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceBarcode => $composableBuilder(
+    column: $table.sourceBarcode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceUom => $composableBuilder(
+    column: $table.sourceUom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sourceQty => $composableBuilder(
+    column: $table.sourceQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentSourceStock => $composableBuilder(
+    column: $table.currentSourceStock,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentSourceCost => $composableBuilder(
+    column: $table.currentSourceCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sourceUnitCost => $composableBuilder(
+    column: $table.sourceUnitCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalSourceCost => $composableBuilder(
+    column: $table.totalSourceCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sourceStockBefore => $composableBuilder(
+    column: $table.sourceStockBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sourceStockAfter => $composableBuilder(
+    column: $table.sourceStockAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetInventoryItemId => $composableBuilder(
+    column: $table.targetInventoryItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetName => $composableBuilder(
+    column: $table.targetName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetCode => $composableBuilder(
+    column: $table.targetCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetBarcode => $composableBuilder(
+    column: $table.targetBarcode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetUom => $composableBuilder(
+    column: $table.targetUom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get targetQty => $composableBuilder(
+    column: $table.targetQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentTargetStock => $composableBuilder(
+    column: $table.currentTargetStock,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get targetUnitCost => $composableBuilder(
+    column: $table.targetUnitCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get targetStockBefore => $composableBuilder(
+    column: $table.targetStockBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get targetStockAfter => $composableBuilder(
+    column: $table.targetStockAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StockConversionsTableOrderingComposer get stockConversionId {
+    final $$StockConversionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockConversionId,
+      referencedTable: $db.stockConversions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.stockConversions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockConversionItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockConversionItemsTable> {
+  $$StockConversionItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceInventoryItemId => $composableBuilder(
+    column: $table.sourceInventoryItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceName => $composableBuilder(
+    column: $table.sourceName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceCode => $composableBuilder(
+    column: $table.sourceCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceBarcode => $composableBuilder(
+    column: $table.sourceBarcode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceUom =>
+      $composableBuilder(column: $table.sourceUom, builder: (column) => column);
+
+  GeneratedColumn<double> get sourceQty =>
+      $composableBuilder(column: $table.sourceQty, builder: (column) => column);
+
+  GeneratedColumn<double> get currentSourceStock => $composableBuilder(
+    column: $table.currentSourceStock,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get currentSourceCost => $composableBuilder(
+    column: $table.currentSourceCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get sourceUnitCost => $composableBuilder(
+    column: $table.sourceUnitCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalSourceCost => $composableBuilder(
+    column: $table.totalSourceCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get sourceStockBefore => $composableBuilder(
+    column: $table.sourceStockBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get sourceStockAfter => $composableBuilder(
+    column: $table.sourceStockAfter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetInventoryItemId => $composableBuilder(
+    column: $table.targetInventoryItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetName => $composableBuilder(
+    column: $table.targetName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetCode => $composableBuilder(
+    column: $table.targetCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetBarcode => $composableBuilder(
+    column: $table.targetBarcode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetUom =>
+      $composableBuilder(column: $table.targetUom, builder: (column) => column);
+
+  GeneratedColumn<double> get targetQty =>
+      $composableBuilder(column: $table.targetQty, builder: (column) => column);
+
+  GeneratedColumn<double> get currentTargetStock => $composableBuilder(
+    column: $table.currentTargetStock,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get targetUnitCost => $composableBuilder(
+    column: $table.targetUnitCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get targetStockBefore => $composableBuilder(
+    column: $table.targetStockBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get targetStockAfter => $composableBuilder(
+    column: $table.targetStockAfter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  $$StockConversionsTableAnnotationComposer get stockConversionId {
+    final $$StockConversionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockConversionId,
+      referencedTable: $db.stockConversions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockConversions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockConversionItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockConversionItemsTable,
+          StockConversionItemRow,
+          $$StockConversionItemsTableFilterComposer,
+          $$StockConversionItemsTableOrderingComposer,
+          $$StockConversionItemsTableAnnotationComposer,
+          $$StockConversionItemsTableCreateCompanionBuilder,
+          $$StockConversionItemsTableUpdateCompanionBuilder,
+          (StockConversionItemRow, $$StockConversionItemsTableReferences),
+          StockConversionItemRow,
+          PrefetchHooks Function({bool stockConversionId})
+        > {
+  $$StockConversionItemsTableTableManager(
+    _$AppDatabase db,
+    $StockConversionItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockConversionItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockConversionItemsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$StockConversionItemsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> stockConversionId = const Value.absent(),
+                Value<String?> templateId = const Value.absent(),
+                Value<String> sourceInventoryItemId = const Value.absent(),
+                Value<String> sourceName = const Value.absent(),
+                Value<String?> sourceCode = const Value.absent(),
+                Value<String?> sourceBarcode = const Value.absent(),
+                Value<String> sourceUom = const Value.absent(),
+                Value<double> sourceQty = const Value.absent(),
+                Value<double?> currentSourceStock = const Value.absent(),
+                Value<double?> currentSourceCost = const Value.absent(),
+                Value<double?> sourceUnitCost = const Value.absent(),
+                Value<double?> totalSourceCost = const Value.absent(),
+                Value<double?> sourceStockBefore = const Value.absent(),
+                Value<double?> sourceStockAfter = const Value.absent(),
+                Value<String> targetInventoryItemId = const Value.absent(),
+                Value<String> targetName = const Value.absent(),
+                Value<String?> targetCode = const Value.absent(),
+                Value<String?> targetBarcode = const Value.absent(),
+                Value<String> targetUom = const Value.absent(),
+                Value<double> targetQty = const Value.absent(),
+                Value<double?> currentTargetStock = const Value.absent(),
+                Value<double?> targetUnitCost = const Value.absent(),
+                Value<double?> targetStockBefore = const Value.absent(),
+                Value<double?> targetStockAfter = const Value.absent(),
+                Value<double> qtyReceived = const Value.absent(),
+                Value<double> qtyDifference = const Value.absent(),
+                Value<String?> differenceReason = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockConversionItemsCompanion(
+                id: id,
+                stockConversionId: stockConversionId,
+                templateId: templateId,
+                sourceInventoryItemId: sourceInventoryItemId,
+                sourceName: sourceName,
+                sourceCode: sourceCode,
+                sourceBarcode: sourceBarcode,
+                sourceUom: sourceUom,
+                sourceQty: sourceQty,
+                currentSourceStock: currentSourceStock,
+                currentSourceCost: currentSourceCost,
+                sourceUnitCost: sourceUnitCost,
+                totalSourceCost: totalSourceCost,
+                sourceStockBefore: sourceStockBefore,
+                sourceStockAfter: sourceStockAfter,
+                targetInventoryItemId: targetInventoryItemId,
+                targetName: targetName,
+                targetCode: targetCode,
+                targetBarcode: targetBarcode,
+                targetUom: targetUom,
+                targetQty: targetQty,
+                currentTargetStock: currentTargetStock,
+                targetUnitCost: targetUnitCost,
+                targetStockBefore: targetStockBefore,
+                targetStockAfter: targetStockAfter,
+                qtyReceived: qtyReceived,
+                qtyDifference: qtyDifference,
+                differenceReason: differenceReason,
+                notes: notes,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String stockConversionId,
+                Value<String?> templateId = const Value.absent(),
+                required String sourceInventoryItemId,
+                required String sourceName,
+                Value<String?> sourceCode = const Value.absent(),
+                Value<String?> sourceBarcode = const Value.absent(),
+                Value<String> sourceUom = const Value.absent(),
+                required double sourceQty,
+                Value<double?> currentSourceStock = const Value.absent(),
+                Value<double?> currentSourceCost = const Value.absent(),
+                Value<double?> sourceUnitCost = const Value.absent(),
+                Value<double?> totalSourceCost = const Value.absent(),
+                Value<double?> sourceStockBefore = const Value.absent(),
+                Value<double?> sourceStockAfter = const Value.absent(),
+                required String targetInventoryItemId,
+                required String targetName,
+                Value<String?> targetCode = const Value.absent(),
+                Value<String?> targetBarcode = const Value.absent(),
+                Value<String> targetUom = const Value.absent(),
+                required double targetQty,
+                Value<double?> currentTargetStock = const Value.absent(),
+                Value<double?> targetUnitCost = const Value.absent(),
+                Value<double?> targetStockBefore = const Value.absent(),
+                Value<double?> targetStockAfter = const Value.absent(),
+                Value<double> qtyReceived = const Value.absent(),
+                Value<double> qtyDifference = const Value.absent(),
+                Value<String?> differenceReason = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockConversionItemsCompanion.insert(
+                id: id,
+                stockConversionId: stockConversionId,
+                templateId: templateId,
+                sourceInventoryItemId: sourceInventoryItemId,
+                sourceName: sourceName,
+                sourceCode: sourceCode,
+                sourceBarcode: sourceBarcode,
+                sourceUom: sourceUom,
+                sourceQty: sourceQty,
+                currentSourceStock: currentSourceStock,
+                currentSourceCost: currentSourceCost,
+                sourceUnitCost: sourceUnitCost,
+                totalSourceCost: totalSourceCost,
+                sourceStockBefore: sourceStockBefore,
+                sourceStockAfter: sourceStockAfter,
+                targetInventoryItemId: targetInventoryItemId,
+                targetName: targetName,
+                targetCode: targetCode,
+                targetBarcode: targetBarcode,
+                targetUom: targetUom,
+                targetQty: targetQty,
+                currentTargetStock: currentTargetStock,
+                targetUnitCost: targetUnitCost,
+                targetStockBefore: targetStockBefore,
+                targetStockAfter: targetStockAfter,
+                qtyReceived: qtyReceived,
+                qtyDifference: qtyDifference,
+                differenceReason: differenceReason,
+                notes: notes,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$StockConversionItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stockConversionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (stockConversionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.stockConversionId,
+                                referencedTable:
+                                    $$StockConversionItemsTableReferences
+                                        ._stockConversionIdTable(db),
+                                referencedColumn:
+                                    $$StockConversionItemsTableReferences
+                                        ._stockConversionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StockConversionItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockConversionItemsTable,
+      StockConversionItemRow,
+      $$StockConversionItemsTableFilterComposer,
+      $$StockConversionItemsTableOrderingComposer,
+      $$StockConversionItemsTableAnnotationComposer,
+      $$StockConversionItemsTableCreateCompanionBuilder,
+      $$StockConversionItemsTableUpdateCompanionBuilder,
+      (StockConversionItemRow, $$StockConversionItemsTableReferences),
+      StockConversionItemRow,
+      PrefetchHooks Function({bool stockConversionId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -32159,4 +37224,8 @@ class $AppDatabaseManager {
       $$StockAdjustmentsTableTableManager(_db, _db.stockAdjustments);
   $$StockAdjustmentItemsTableTableManager get stockAdjustmentItems =>
       $$StockAdjustmentItemsTableTableManager(_db, _db.stockAdjustmentItems);
+  $$StockConversionsTableTableManager get stockConversions =>
+      $$StockConversionsTableTableManager(_db, _db.stockConversions);
+  $$StockConversionItemsTableTableManager get stockConversionItems =>
+      $$StockConversionItemsTableTableManager(_db, _db.stockConversionItems);
 }

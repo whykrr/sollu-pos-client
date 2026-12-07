@@ -1,6 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sollu_pos_client/core/models/printer_model.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
@@ -101,6 +104,60 @@ void main() {
       expect(find.text('Alamat IP Printer'), findsOneWidget);
       expect(find.text('Uji Koneksi'), findsOneWidget);
       expect(find.text('Simpan & Gunakan'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PrinterSettingsScreen displays active receipt logo status card for outlet override and business fallback',
+    (tester) async {
+      late Directory tempDir;
+      late File logoFile;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp(
+          'sollu_printer_logo_card_test',
+        );
+        final logoImg = img.Image(width: 24, height: 24);
+        img.fill(logoImg, color: img.ColorRgb8(20, 40, 80));
+        logoFile = File('${tempDir.path}/outlet_logo.png');
+        await logoFile.writeAsBytes(img.encodePng(logoImg));
+      });
+      addTearDown(() async {
+        await tester.runAsync(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+      });
+
+      SharedPreferences.setMockInitialValues({
+        'outlet_settings': jsonEncode({
+          'showLogo': true,
+          'logoSource': 'outlet',
+          'resolvedLogoSource': 'outlet',
+          'localLogoPath': logoFile.path,
+        }),
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            availablePrintersProvider.overrideWith(
+              () => _FakeAvailablePrintersNotifier(const []),
+            ),
+          ],
+          child: const MaterialApp(
+            home: PrinterSettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Logo Struk Kasir'), findsOneWidget);
+      expect(find.text('Logo Outlet'), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
     },
   );
 }

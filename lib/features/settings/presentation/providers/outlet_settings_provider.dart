@@ -91,14 +91,38 @@ class InventorySodSettings {
   final bool enabled;
   final bool allowOwnerBypass;
   final bool stockAdjustmentRule;
+  final bool stockConversionApprovalRule;
+  final bool stockConversionReceiveRule;
 
   const InventorySodSettings({
     this.enabled = false,
     this.allowOwnerBypass = true,
     this.stockAdjustmentRule = true,
+    this.stockConversionApprovalRule = true,
+    this.stockConversionReceiveRule = true,
   });
 
   bool get isStockAdjustmentSupervisionEnabled => enabled && stockAdjustmentRule;
+  bool get isStockConversionSupervisionEnabled =>
+      enabled && stockConversionApprovalRule;
+  bool get isStockConversionReceiveSodEnabled =>
+      enabled && stockConversionReceiveRule;
+}
+
+/// Value object konfigurasi modul Konversi Stok yang disinkronkan dari Cloud (`settings.inventory_conversion`).
+class InventoryConversionSettings {
+  final String workflowMode; // 'direct' | 'with_receipt'
+  final bool allowCrossOutlet;
+  final bool showHpp;
+
+  const InventoryConversionSettings({
+    this.workflowMode = 'direct',
+    this.allowCrossOutlet = false,
+    this.showHpp = true,
+  });
+
+  bool get isWithReceiptMode => workflowMode == 'with_receipt';
+  bool get isDirectMode => !isWithReceiptMode;
 }
 
 /// Provider reaktif status pembekuan stok outlet (`outlet.is_stock_frozen`).
@@ -133,11 +157,45 @@ final inventorySodSettingsProvider = Provider<InventorySodSettings>((ref) {
     rawRules['stock_adjustment'],
     fallback: true,
   );
+  final stockConversionApprovalRule = parseBool(
+    rawRules['stock_conversion_approval'],
+    fallback: true,
+  );
+  final stockConversionReceiveRule = parseBool(
+    rawRules['stock_conversion_receive'],
+    fallback: true,
+  );
 
   return InventorySodSettings(
     enabled: enabled,
     allowOwnerBypass: allowOwnerBypass,
     stockAdjustmentRule: stockAdjustmentRule,
+    stockConversionApprovalRule: stockConversionApprovalRule,
+    stockConversionReceiveRule: stockConversionReceiveRule,
+  );
+});
+
+/// Provider reaktif konfigurasi modul Konversi Stok dari Cloud (`settings.inventory_conversion`).
+final inventoryConversionSettingsProvider = Provider<InventoryConversionSettings>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw =
+      settings?['inventoryConversion'] ?? settings?['inventory_conversion'];
+  if (raw is! Map) {
+    return const InventoryConversionSettings();
+  }
+
+  bool parseBool(dynamic val, {bool fallback = false}) {
+    if (val == null) return fallback;
+    return val == true || val == 1 || val == '1' || val == 'true';
+  }
+
+  final rawMode = raw['workflow_mode']?.toString().trim().toLowerCase();
+  final workflowMode = rawMode == 'with_receipt' ? 'with_receipt' : 'direct';
+
+  return InventoryConversionSettings(
+    workflowMode: workflowMode,
+    allowCrossOutlet: parseBool(raw['allow_cross_outlet'], fallback: false),
+    showHpp: parseBool(raw['show_hpp'], fallback: true),
   );
 });
 
