@@ -259,6 +259,8 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(failedTransactionsCountProvider);
     ref.invalidate(currentShiftTransactionsProvider);
     ref.invalidate(allTransactionsProvider);
+    ref.invalidate(historyTransactionsProvider);
+    ref.invalidate(transactionPaymentMethodsProvider);
     ref.invalidate(paymentMethodSummaryProvider);
   }
 

@@ -6,6 +6,7 @@ import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/void_transaction_dialog.dart';
+import 'package:sollu_pos_client/features/pos/data/transaction_repository.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 
@@ -89,6 +90,9 @@ class _TransactionHistoryDialogState
   Widget build(BuildContext context) {
     final currentShiftAsync = ref.watch(currentShiftTransactionsProvider);
     final allAsync = ref.watch(allTransactionsProvider);
+    final paymentMap =
+        ref.watch(transactionPaymentMethodsProvider).asData?.value ??
+        const <String, List<TransactionPaymentMethodInfo>>{};
 
     final activeAsync = _selectedTabIndex == 0 ? currentShiftAsync : allAsync;
     final List<Transaction> currentList = activeAsync.asData?.value ?? [];
@@ -322,6 +326,10 @@ class _TransactionHistoryDialogState
                   final isPaid = tx.paymentStatus == 'paid';
                   final isVoided = tx.status == 'void';
                   final isSelected = index == _selectedIndex;
+                  final paymentLabel = resolveTransactionPaymentLabel(
+                    tx,
+                    paymentMap[tx.id],
+                  );
 
                   return InkWell(
                     onTap: () => setState(() => _selectedIndex = index),
@@ -347,7 +355,10 @@ class _TransactionHistoryDialogState
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Text(
                                       tx.transactionNumber,
@@ -362,7 +373,6 @@ class _TransactionHistoryDialogState
                                             : null,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 6,
@@ -399,8 +409,31 @@ class _TransactionHistoryDialogState
                                         ),
                                       ),
                                     ),
-                                    if (tx.isOffline) ...[
-                                      const SizedBox(width: 6),
+                                    if (paymentLabel != '-')
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: SolluColors.primaryTint,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                          border: Border.all(
+                                            color: SolluColors.primaryBorder,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          paymentLabel,
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: SolluColors.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    if (tx.isOffline)
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 6,
@@ -422,7 +455,6 @@ class _TransactionHistoryDialogState
                                           ),
                                         ),
                                       ),
-                                    ],
                                   ],
                                 ),
                                 const SizedBox(height: 6),

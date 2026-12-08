@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,10 +148,30 @@ void main() {
       expect(find.text('Stok Menipis / Habis'), findsOneWidget);
       expect(find.text('Status Sinkronisasi'), findsOneWidget);
       expect(find.text('Kasir'), findsOneWidget);
+      expect(find.text('Riwayat Transaksi'), findsOneWidget);
       expect(find.text('Data Produk'), findsOneWidget);
       expect(find.text('Penyesuaian Stok'), findsOneWidget);
-      expect(find.text('Riwayat Transaksi'), findsOneWidget);
       expect(find.text('Pengaturan'), findsOneWidget);
+
+      // Riwayat Transaksi is placed at #2 (between Kasir and Data Produk)
+      final xKasir = tester.getTopLeft(find.text('Kasir')).dx;
+      final xHistory = tester.getTopLeft(find.text('Riwayat Transaksi')).dx;
+      final xProducts = tester.getTopLeft(find.text('Data Produk')).dx;
+      expect(xKasir, lessThan(xHistory));
+      expect(xHistory, lessThan(xProducts));
+
+      // Pressing F1-F5 does not throw or open login dialog
+      for (final key in [
+        LogicalKeyboardKey.f1,
+        LogicalKeyboardKey.f2,
+        LogicalKeyboardKey.f3,
+        LogicalKeyboardKey.f4,
+        LogicalKeyboardKey.f5,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+      }
+      expect(find.byType(AlertDialog), findsNothing);
     },
   );
 

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
+import 'package:sollu_pos_client/features/pos/data/transaction_repository.dart';
 
 /// Sort fields supported by [HistoryDataTable] and `HistoryScreen`.
 enum HistorySortField {
@@ -10,6 +11,7 @@ enum HistorySortField {
   createdAt,
   channel,
   notes,
+  paymentMethod,
   paymentStatus,
   total,
 }
@@ -63,6 +65,7 @@ String resolveHistorySyncStatusLabel(Transaction tx) {
 /// - Mobile (`< 768px`): Touch-friendly compact cards (`>= 48dp` tap target) with `Wrap` badges.
 class HistoryDataTable extends StatelessWidget {
   final List<Transaction> transactions;
+  final Map<String, List<TransactionPaymentMethodInfo>> paymentMethodsByTxId;
   final HistorySortField sortField;
   final bool sortAscending;
   final ValueChanged<HistorySortField> onSort;
@@ -71,6 +74,7 @@ class HistoryDataTable extends StatelessWidget {
   const HistoryDataTable({
     super.key,
     required this.transactions,
+    this.paymentMethodsByTxId = const {},
     required this.sortField,
     required this.sortAscending,
     required this.onSort,
@@ -90,7 +94,7 @@ class HistoryDataTable extends StatelessWidget {
   }
 
   Widget _buildDesktopTable(double availableWidth) {
-    const double minTableWidth = 880;
+    const double minTableWidth = 980;
     final tableWidth = availableWidth > minTableWidth
         ? availableWidth
         : minTableWidth;
@@ -117,7 +121,7 @@ class HistoryDataTable extends StatelessWidget {
                   children: [
                     _SortableHeaderCell(
                       label: 'No. Transaksi',
-                      flex: 28,
+                      flex: 24,
                       field: HistorySortField.transactionNumber,
                       activeField: sortField,
                       ascending: sortAscending,
@@ -125,7 +129,7 @@ class HistoryDataTable extends StatelessWidget {
                     ),
                     _SortableHeaderCell(
                       label: 'Waktu',
-                      flex: 15,
+                      flex: 14,
                       field: HistorySortField.createdAt,
                       activeField: sortField,
                       ascending: sortAscending,
@@ -133,7 +137,7 @@ class HistoryDataTable extends StatelessWidget {
                     ),
                     _SortableHeaderCell(
                       label: 'Channel',
-                      flex: 13,
+                      flex: 12,
                       field: HistorySortField.channel,
                       activeField: sortField,
                       ascending: sortAscending,
@@ -141,15 +145,23 @@ class HistoryDataTable extends StatelessWidget {
                     ),
                     _SortableHeaderCell(
                       label: 'Promo / Catatan',
-                      flex: 18,
+                      flex: 15,
                       field: HistorySortField.notes,
                       activeField: sortField,
                       ascending: sortAscending,
                       onSort: onSort,
                     ),
                     _SortableHeaderCell(
+                      label: 'Pembayaran',
+                      flex: 14,
+                      field: HistorySortField.paymentMethod,
+                      activeField: sortField,
+                      ascending: sortAscending,
+                      onSort: onSort,
+                    ),
+                    _SortableHeaderCell(
                       label: 'Status Bayar',
-                      flex: 12,
+                      flex: 10,
                       field: HistorySortField.paymentStatus,
                       activeField: sortField,
                       ascending: sortAscending,
@@ -157,7 +169,7 @@ class HistoryDataTable extends StatelessWidget {
                     ),
                     _SortableHeaderCell(
                       label: 'Total',
-                      flex: 14,
+                      flex: 11,
                       field: HistorySortField.total,
                       activeField: sortField,
                       ascending: sortAscending,
@@ -186,8 +198,13 @@ class HistoryDataTable extends StatelessWidget {
                   ),
                   itemBuilder: (context, index) {
                     final tx = transactions[index];
+                    final paymentLabel = resolveTransactionPaymentLabel(
+                      tx,
+                      paymentMethodsByTxId[tx.id],
+                    );
                     return _DesktopTransactionRow(
                       tx: tx,
+                      paymentMethodLabel: paymentLabel,
                       onTap: () => onRowTap(tx),
                     );
                   },
@@ -210,6 +227,10 @@ class HistoryDataTable extends StatelessWidget {
         final isVoid = tx.status == 'void';
         final dateStr = DateFormat('dd/MM/yyyy HH:mm').format(tx.createdAt);
         final noteText = _resolveNoteSummary(tx);
+        final paymentLabel = resolveTransactionPaymentLabel(
+          tx,
+          paymentMethodsByTxId[tx.id],
+        );
 
         return Material(
           color: SolluColors.surface,
@@ -286,6 +307,8 @@ class HistoryDataTable extends StatelessWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             _ChannelPill(channel: tx.channel),
+                            if (paymentLabel != '-')
+                              _PaymentMethodPill(label: paymentLabel),
                             _PaymentStatusPill(tx: tx),
                             if (tx.isOffline) _LocalDeliveryBadge(tx: tx),
                           ],
@@ -386,10 +409,12 @@ class _SortableHeaderCell extends StatelessWidget {
 
 class _DesktopTransactionRow extends StatefulWidget {
   final Transaction tx;
+  final String paymentMethodLabel;
   final VoidCallback onTap;
 
   const _DesktopTransactionRow({
     required this.tx,
+    required this.paymentMethodLabel,
     required this.onTap,
   });
 
@@ -423,7 +448,7 @@ class _DesktopTransactionRowState extends State<_DesktopTransactionRow> {
             children: [
               // 1. No. Transaksi + Penanda Offline/Perlu Cek non-teknis
               Expanded(
-                flex: 28,
+                flex: 24,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Row(
@@ -464,7 +489,7 @@ class _DesktopTransactionRowState extends State<_DesktopTransactionRow> {
 
               // 2. Waktu
               Expanded(
-                flex: 15,
+                flex: 14,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Text(
@@ -481,7 +506,7 @@ class _DesktopTransactionRowState extends State<_DesktopTransactionRow> {
 
               // 3. Channel
               Expanded(
-                flex: 13,
+                flex: 12,
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: _ChannelPill(channel: tx.channel),
@@ -490,7 +515,7 @@ class _DesktopTransactionRowState extends State<_DesktopTransactionRow> {
 
               // 4. Promo / Catatan
               Expanded(
-                flex: 18,
+                flex: 15,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Column(
@@ -531,18 +556,30 @@ class _DesktopTransactionRowState extends State<_DesktopTransactionRow> {
                 ),
               ),
 
-              // 5. Status Bayar
+              // 5. Pembayaran
               Expanded(
-                flex: 12,
+                flex: 14,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _PaymentMethodPill(label: widget.paymentMethodLabel),
+                  ),
+                ),
+              ),
+
+              // 6. Status Bayar
+              Expanded(
+                flex: 10,
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: _PaymentStatusPill(tx: tx),
                 ),
               ),
 
-              // 6. Total
+              // 7. Total
               Expanded(
-                flex: 14,
+                flex: 11,
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: Text(
@@ -654,6 +691,40 @@ class _ChannelPill extends StatelessWidget {
           fontSize: 11,
           fontWeight: FontWeight.w600,
           color: SolluColors.neutralDarker,
+        ),
+      ),
+    );
+  }
+}
+
+class _PaymentMethodPill extends StatelessWidget {
+  final String label;
+
+  const _PaymentMethodPill({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    if (label == '-') {
+      return const Text(
+        '-',
+        style: TextStyle(fontSize: 12, color: SolluColors.textMuted),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: SolluColors.primaryTint,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: SolluColors.primaryBorder),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: SolluColors.primary,
         ),
       ),
     );

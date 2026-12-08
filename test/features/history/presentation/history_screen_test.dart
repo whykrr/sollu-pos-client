@@ -24,6 +24,7 @@ import 'package:sollu_pos_client/features/history/presentation/widgets/history_d
 import 'package:sollu_pos_client/features/history/presentation/widgets/history_kpi_strip.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/transaction_detail_dialog.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
+import 'package:sollu_pos_client/features/pos/presentation/widgets/transaction_history_dialog.dart';
 
 class _FakeSyncEngine implements SyncEngine {
   final List<String> retriedIds = [];
@@ -366,9 +367,10 @@ void main() {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
-      // PaymentMethodSummary initially visible
-      expect(find.text('Tunai'), findsOneWidget);
-      expect(find.text('QRIS'), findsOneWidget);
+      // PaymentMethodSummary initially visible (plus row pills in Pembayaran column)
+      expect(find.text('Pembayaran'), findsOneWidget);
+      expect(find.text('Tunai'), findsWidgets);
+      expect(find.text('QRIS'), findsWidgets);
 
       // 1. Search by transaction number -> PaymentMethodSummary remains visible for matched tx
       await tester.enterText(find.byType(TextField).first, '0001');
@@ -377,7 +379,7 @@ void main() {
       expect(find.text('TRX/2026.12.05/POS/0001'), findsOneWidget);
       expect(find.text('TRX/2026.12.05/POS/0002'), findsNothing);
       expect(find.text('Menampilkan 1 transaksi'), findsOneWidget);
-      expect(find.text('Tunai'), findsOneWidget);
+      expect(find.text('Tunai'), findsWidgets);
 
       await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
@@ -390,7 +392,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('TRX/2026.12.04/POS/0003'), findsOneWidget);
       expect(find.text('TRX/2026.12.05/POS/0001'), findsNothing);
-      expect(find.text('QRIS'), findsOneWidget);
+      expect(find.text('QRIS'), findsWidgets);
 
       await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
@@ -419,7 +421,7 @@ void main() {
       expect(find.text('TRX/2026.12.04/POS/0003'), findsOneWidget);
       expect(find.text('TRX/2026.12.05/POS/0001'), findsNothing);
       expect(find.text('Menampilkan 1 transaksi'), findsOneWidget);
-      expect(find.text('QRIS'), findsOneWidget);
+      expect(find.text('QRIS'), findsWidgets);
       expect(find.text('Rp 250.000'), findsWidgets);
 
       await tester.tap(find.byTooltip('Hapus filter tanggal'));
@@ -437,10 +439,32 @@ void main() {
       expect(find.text('TRX/2026.12.05/POS/0001'), findsOneWidget);
       expect(find.text('TRX/2026.12.05/POS/0004'), findsNothing);
       expect(find.text('Menampilkan 3 transaksi'), findsOneWidget);
-      expect(find.text('Tunai'), findsOneWidget);
-      expect(find.text('QRIS'), findsOneWidget);
+      expect(find.text('Tunai'), findsWidgets);
+      expect(find.text('QRIS'), findsWidgets);
 
       await tester.tap(find.text('Semua').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Menampilkan 4 transaksi'), findsOneWidget);
+
+      // 5b. Payment Method dropdown filter ('Metode Bayar' -> 'QRIS') & summary chip toggle
+      await tester.tap(find.text('Metode Bayar').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('QRIS').last);
+      await tester.pumpAndSettle();
+      expect(find.text('TRX/2026.12.05/POS/0002'), findsOneWidget);
+      expect(find.text('TRX/2026.12.04/POS/0003'), findsOneWidget);
+      expect(find.text('TRX/2026.12.05/POS/0001'), findsNothing);
+      expect(find.text('Menampilkan 2 transaksi'), findsOneWidget);
+
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(find.text('Menampilkan 4 transaksi'), findsOneWidget);
+
+      // Click QRIS summary chip to toggle filter on, then click again to toggle off
+      await tester.tap(find.text('QRIS').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Menampilkan 2 transaksi'), findsOneWidget);
+      await tester.tap(find.text('QRIS').first);
       await tester.pumpAndSettle();
       expect(find.text('Menampilkan 4 transaksi'), findsOneWidget);
 
@@ -628,6 +652,72 @@ void main() {
       expect(find.byType(SyncStatusButton), findsOneWidget);
       expect(find.text('Sinkronisasi'), findsNothing);
       expect(find.text('Sync: Baru saja'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'TransactionHistoryDialog and TransactionDetailDialog display payment methods including split payments',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Add a split-payment to tx-2 (QRIS + Tunai)
+      await db.into(db.transactionPayments).insert(
+            TransactionPaymentsCompanion.insert(
+              id: 'txp-2-cash',
+              transactionId: 'tx-2',
+              paymentMethodId: const Value('pm-cash'),
+              amount: 20000,
+              changeAmount: const Value(0),
+            ),
+          );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            syncEngineProvider.overrideWithValue(fakeSyncEngine),
+            dioClientProvider.overrideWithValue(dioClient),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: TransactionHistoryDialog()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to 'Semua Hari Ini' tab
+      await tester.tap(find.text('Semua Hari Ini'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tunai'), findsWidgets);
+      expect(find.text('QRIS + Tunai'), findsOneWidget);
+
+      // Also verify TransactionDetailDialog renders split payment cleanly
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            syncEngineProvider.overrideWithValue(fakeSyncEngine),
+            dioClientProvider.overrideWithValue(dioClient),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: TransactionDetailDialog(transactionId: 'tx-2'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Metode: QRIS + Tunai'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 50));

@@ -89,6 +89,8 @@ final Provider<SyncEngine> syncEngineProvider = Provider<SyncEngine>((ref) {
         ref.invalidate(shiftSummaryProvider);
         ref.invalidate(currentShiftTransactionsProvider);
         ref.invalidate(allTransactionsProvider);
+        ref.invalidate(historyTransactionsProvider);
+        ref.invalidate(transactionPaymentMethodsProvider);
         ref.invalidate(paymentMethodSummaryProvider);
       });
     },

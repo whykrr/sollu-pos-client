@@ -19,6 +19,7 @@ import 'package:sollu_pos_client/features/history/presentation/widgets/history_d
 import 'package:sollu_pos_client/features/history/presentation/widgets/history_kpi_strip.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/transaction_detail_dialog.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/void_transaction_dialog.dart';
+import 'package:sollu_pos_client/features/pos/data/transaction_repository.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 
@@ -74,6 +75,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         filter.date != null ||
         filter.channel != null ||
         filter.syncStatus != null ||
+        filter.paymentMethodId != null ||
         filter.status != 'all';
   }
 
@@ -102,6 +104,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           searchQuery: filter.query.trim().isEmpty ? null : filter.query.trim(),
           date: filter.date,
           channel: filter.channel,
+          paymentMethodId: filter.paymentMethodId,
           statusFilter: filter.status,
           page: page,
           perPage: 30,
@@ -184,6 +187,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   List<Transaction> _filterAndSort(
     List<Transaction> txList,
     String selectedStatus,
+    Map<String, List<TransactionPaymentMethodInfo>> paymentMethodsByTxId,
   ) {
     final filtered = txList.where((tx) {
       if (selectedStatus == 'paid') {
@@ -215,6 +219,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           final noteA = '${a.promoName ?? ''} ${a.notes ?? ''}'.trim();
           final noteB = '${b.promoName ?? ''} ${b.notes ?? ''}'.trim();
           cmp = noteA.toLowerCase().compareTo(noteB.toLowerCase());
+          break;
+        case HistorySortField.paymentMethod:
+          final pmA = resolveTransactionPaymentLabel(
+            a,
+            paymentMethodsByTxId[a.id],
+          ).toLowerCase();
+          final pmB = resolveTransactionPaymentLabel(
+            b,
+            paymentMethodsByTxId[b.id],
+          ).toLowerCase();
+          cmp = pmA.compareTo(pmB);
           break;
         case HistorySortField.paymentStatus:
           cmp = resolveHistoryPaymentStatusLabel(a)
@@ -369,9 +384,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       }
     });
 
-    final transactionsAsync = ref.watch(allTransactionsProvider);
+    final transactionsAsync = ref.watch(historyTransactionsProvider);
     final baseTransactionsAsync = ref.watch(historyBaseTransactionsProvider);
     final summaryAsync = ref.watch(paymentMethodSummaryProvider);
+    final paymentMethodsMap =
+        ref.watch(transactionPaymentMethodsProvider).asData?.value ??
+        const <String, List<TransactionPaymentMethodInfo>>{};
+    final activePaymentMethods =
+        ref.watch(activePaymentMethodsProvider).asData?.value ??
+        const <PaymentMethod>[];
     final filter = ref.watch(transactionFilterProvider);
 
     if (_searchController.text != filter.query && !_searchFocusNode.hasFocus) {
@@ -402,7 +423,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         .where((tx) => tx.status == 'void')
         .length;
 
-    final filteredTransactions = _filterAndSort(currentList, filter.status);
+    final filteredTransactions = _filterAndSort(
+      currentList,
+      filter.status,
+      paymentMethodsMap,
+    );
     final double filteredNetTotal = filteredTransactions
         .where((tx) => tx.status != 'void')
         .fold(0.0, (sum, tx) => sum + tx.total);
@@ -412,6 +437,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         : null;
     final validSyncStatus = _validSyncStatuses.contains(filter.syncStatus)
         ? filter.syncStatus
+        : null;
+    final validPaymentMethodId = activePaymentMethods.any(
+      (m) => m.id == filter.paymentMethodId,
+    )
+        ? filter.paymentMethodId
         : null;
     final hasActiveFilters = _hasActiveFilters(filter);
 
@@ -518,39 +548,81 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (context, index) {
                           final s = summaries[index];
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: SolluColors.surface,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: SolluColors.border),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  s.methodName,
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: SolluColors.textMuted,
-                                  ),
+                          final resolvedPmId =
+                              s.paymentMethodId ??
+                              activePaymentMethods
+                                  .where(
+                                    (m) =>
+                                        m.name.toLowerCase() ==
+                                        s.methodName.toLowerCase(),
+                                  )
+                                  .map((m) => m.id)
+                                  .firstOrNull;
+                          final isSelected =
+                              resolvedPmId != null &&
+                              filter.paymentMethodId == resolvedPmId;
+                          return InkWell(
+                            onTap: resolvedPmId == null
+                                ? null
+                                : () {
+                                    final nextId = isSelected
+                                        ? null
+                                        : resolvedPmId;
+                                    ref
+                                        .read(
+                                          transactionFilterProvider.notifier,
+                                        )
+                                        .setPaymentMethodId(nextId);
+                                    _fetchRemoteHistory(page: 1);
+                                  },
+                            borderRadius: BorderRadius.circular(8),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 120),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? SolluColors.primaryTint
+                                    : SolluColors.surface,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? SolluColors.primaryBorder
+                                      : SolluColors.border,
                                 ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  CurrencyFormatter.format(
-                                    s.totalAmount.toInt(),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    s.methodName,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? SolluColors.primary
+                                          : SolluColors.textMuted,
+                                    ),
                                   ),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: SolluColors.textDark,
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    CurrencyFormatter.format(
+                                      s.totalAmount.toInt(),
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: isSelected
+                                          ? SolluColors.primary
+                                          : SolluColors.textDark,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           );
                         },
@@ -643,6 +715,28 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           .read(transactionFilterProvider.notifier)
                           .setSyncStatus(val),
                     ),
+                    if (activePaymentMethods.isNotEmpty)
+                      SolluFilterDropdown<String?>(
+                        value: validPaymentMethodId,
+                        label: 'Metode Bayar',
+                        allOptionLabel: 'Semua Metode',
+                        icon: Icons.payments_outlined,
+                        searchable: false,
+                        options: [
+                          for (final pm in activePaymentMethods)
+                            SolluFilterOption<String?>(
+                              value: pm.id,
+                              label: pm.name,
+                              icon: Icons.account_balance_wallet_outlined,
+                            ),
+                        ],
+                        onChanged: (val) {
+                          ref
+                              .read(transactionFilterProvider.notifier)
+                              .setPaymentMethodId(val);
+                          _fetchRemoteHistory(page: 1);
+                        },
+                      ),
                     SolluFilterSegmented<String>(
                       value: filter.status,
                       options: [
@@ -759,6 +853,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             }
                             return HistoryDataTable(
                               transactions: filteredTransactions,
+                              paymentMethodsByTxId: paymentMethodsMap,
                               sortField: _sortField,
                               sortAscending: _sortAscending,
                               onSort: _onTableSort,

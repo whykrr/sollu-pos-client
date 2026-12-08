@@ -132,6 +132,7 @@ class TransactionFilterState {
   final DateTime? date;
   final String? channel;
   final String? syncStatus;
+  final String? paymentMethodId;
   final String status;
 
   const TransactionFilterState({
@@ -139,6 +140,7 @@ class TransactionFilterState {
     this.date,
     this.channel,
     this.syncStatus,
+    this.paymentMethodId,
     this.status = 'all',
   });
 
@@ -150,6 +152,8 @@ class TransactionFilterState {
     bool clearChannel = false,
     String? syncStatus,
     bool clearSyncStatus = false,
+    String? paymentMethodId,
+    bool clearPaymentMethodId = false,
     String? status,
   }) {
     return TransactionFilterState(
@@ -157,6 +161,9 @@ class TransactionFilterState {
       date: clearDate ? null : (date ?? this.date),
       channel: clearChannel ? null : (channel ?? this.channel),
       syncStatus: clearSyncStatus ? null : (syncStatus ?? this.syncStatus),
+      paymentMethodId: clearPaymentMethodId
+          ? null
+          : (paymentMethodId ?? this.paymentMethodId),
       status: status ?? this.status,
     );
   }
@@ -194,6 +201,14 @@ class TransactionFilterNotifier extends Notifier<TransactionFilterState> {
     }
   }
 
+  void setPaymentMethodId(String? paymentMethodId) {
+    if (paymentMethodId == null || paymentMethodId.isEmpty) {
+      state = state.copyWith(clearPaymentMethodId: true);
+    } else {
+      state = state.copyWith(paymentMethodId: paymentMethodId);
+    }
+  }
+
   void setStatus(String status) {
     if (status == 'all' || status == 'paid' || status == 'void') {
       state = state.copyWith(status: status);
@@ -222,6 +237,27 @@ final allTransactionsProvider = StreamProvider<List<Transaction>>((ref) {
     syncStatus: filter.syncStatus,
   );
 });
+
+/// Stream transaksi khusus layar Riwayat Transaksi (termasuk filter metode pembayaran)
+final historyTransactionsProvider = StreamProvider<List<Transaction>>((ref) {
+  final repository = ref.watch(transactionRepositoryProvider);
+  final filter = ref.watch(transactionFilterProvider);
+
+  return repository.watchAllTransactions(
+    searchQuery: filter.query.trim().isEmpty ? null : filter.query.trim(),
+    date: filter.date,
+    channel: filter.channel,
+    syncStatus: filter.syncStatus,
+    paymentMethodId: filter.paymentMethodId,
+  );
+});
+
+/// Stream peta metode pembayaran per transaksi (transactionId -> daftar metode)
+final transactionPaymentMethodsProvider =
+    StreamProvider<Map<String, List<TransactionPaymentMethodInfo>>>((ref) {
+      final repository = ref.watch(transactionRepositoryProvider);
+      return repository.watchTransactionPaymentMethods();
+    });
 
 /// Stream transaksi untuk metrik KPI & count badge riwayat transaksi
 /// (mengikuti filter pencarian, tanggal, dan channel tanpa menyusutkan total saat syncStatus dipilih).

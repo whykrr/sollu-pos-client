@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
-import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_center_dialog.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
@@ -88,6 +87,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         isPrimary: true,
       ),
       const _DashboardModuleItem(
+        title: 'Riwayat Transaksi',
+        subtitle: 'Daftar pesanan, cetak ulang struk, dan pembatalan',
+        route: '/history',
+        icon: Icons.receipt_long_outlined,
+        accentColor: SolluColors.secondary,
+      ),
+      const _DashboardModuleItem(
         title: 'Data Produk',
         subtitle: 'Pantau katalog, harga, dan ketersediaan stok',
         route: '/products',
@@ -118,13 +124,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           icon: Icons.local_shipping_outlined,
           accentColor: SolluColors.primary,
         ),
-      const _DashboardModuleItem(
-        title: 'Riwayat Transaksi',
-        subtitle: 'Daftar pesanan, cetak ulang struk, dan pembatalan',
-        route: '/history',
-        icon: Icons.receipt_long_outlined,
-        accentColor: SolluColors.secondary,
-      ),
       const _DashboardModuleItem(
         title: 'Pengaturan',
         subtitle: 'Konfigurasi printer, tampilan kasir, dan perangkat',
@@ -226,28 +225,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       onKeyEvent: (node, event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;
         final key = event.logicalKey;
-
-        // Silent keyboard shortcuts (no visual function marks on buttons)
-        if (key == LogicalKeyboardKey.f1) {
-          _handleMenuClick('/pos');
-          return KeyEventResult.handled;
-        }
-        if (key == LogicalKeyboardKey.f2) {
-          _handleMenuClick('/products');
-          return KeyEventResult.handled;
-        }
-        if (key == LogicalKeyboardKey.f3) {
-          _handleMenuClick('/history');
-          return KeyEventResult.handled;
-        }
-        if (key == LogicalKeyboardKey.f4) {
-          _handleMenuClick('/settings');
-          return KeyEventResult.handled;
-        }
-        if (key == LogicalKeyboardKey.f5) {
-          ref.read(syncEngineProvider).syncNow(trigger: SyncTrigger.manual);
-          return KeyEventResult.handled;
-        }
 
         if (key == LogicalKeyboardKey.arrowRight ||
             key == LogicalKeyboardKey.arrowDown) {

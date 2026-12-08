@@ -415,7 +415,7 @@ class TransactionDetailDialog extends ConsumerWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'Metode: ${detail.paymentMethod?.name ?? "Tunai"}',
+                          'Metode: ${detail.paymentMethods.isNotEmpty ? detail.paymentMethods.map((m) => m.name).toSet().join(" + ") : (detail.paymentMethod?.name ?? "Tunai")}',
                           style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.bold,
@@ -451,6 +451,41 @@ class TransactionDetailDialog extends ConsumerWidget {
                         ),
                     ],
                   ),
+                  if (detail.payments.length > 1) ...[
+                    const SizedBox(height: 8),
+                    const Divider(height: 1, color: SolluColors.border),
+                    const SizedBox(height: 6),
+                    for (final pay in detail.payments)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              detail.paymentMethods
+                                      .where((m) => m.id == pay.paymentMethodId)
+                                      .map((m) => m.name)
+                                      .firstOrNull ??
+                                  'Tunai',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: SolluColors.textMuted,
+                              ),
+                            ),
+                            Text(
+                              CurrencyFormatter.format(
+                                (pay.amount - pay.changeAmount).toInt(),
+                              ),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                   if (detail.payments.first.changeAmount > 0) ...[
                     const SizedBox(height: 4),
                     Text(

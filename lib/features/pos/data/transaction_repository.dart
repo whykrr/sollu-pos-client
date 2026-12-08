@@ -45,6 +45,7 @@ class TransactionDetailData {
   final List<TransactionPayment> payments;
   final TransactionPromo? promo;
   final PaymentMethod? paymentMethod;
+  final List<PaymentMethod> paymentMethods;
   final Customer? customer;
 
   TransactionDetailData({
@@ -54,8 +55,42 @@ class TransactionDetailData {
     required this.payments,
     this.promo,
     this.paymentMethod,
+    this.paymentMethods = const [],
     this.customer,
   });
+}
+
+class TransactionPaymentMethodInfo {
+  final String? paymentMethodId;
+  final String name;
+  final String? type;
+
+  const TransactionPaymentMethodInfo({
+    this.paymentMethodId,
+    required this.name,
+    this.type,
+  });
+}
+
+String resolveTransactionPaymentLabel(
+  Transaction tx,
+  List<TransactionPaymentMethodInfo>? methods,
+) {
+  if (methods != null && methods.isNotEmpty) {
+    final seen = <String>{};
+    final names = <String>[];
+    for (final m in methods) {
+      final trimmed = m.name.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed)) {
+        names.add(trimmed);
+      }
+    }
+    if (names.isNotEmpty) return names.join(' + ');
+  }
+  if (tx.paymentStatus.trim().toLowerCase() == 'paid') {
+    return 'Tunai';
+  }
+  return '-';
 }
 
 class RemoteTransactionFetchResult {
@@ -734,6 +769,7 @@ class TransactionRepository {
     DateTime? date,
     String? channel,
     String? syncStatus,
+    String? paymentMethodId,
   }) {
     return (_database.select(_database.transactions)
           ..where((t) {
@@ -774,6 +810,17 @@ class TransactionRepository {
                 predicate = predicate & t.isOffline.equals(true);
               }
             }
+            if (paymentMethodId != null && paymentMethodId.isNotEmpty) {
+              final subQuery = _database.selectOnly(_database.transactionPayments)
+                ..addColumns([_database.transactionPayments.id])
+                ..where(
+                  _database.transactionPayments.transactionId.equalsExp(t.id) &
+                      _database.transactionPayments.paymentMethodId.equals(
+                        paymentMethodId,
+                      ),
+                );
+              predicate = predicate & existsQuery(subQuery);
+            }
             return predicate;
           })
           ..orderBy([
@@ -781,6 +828,46 @@ class TransactionRepository {
                 OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
           ]))
         .watch();
+  }
+
+  /// Memantau daftar metode pembayaran per transaksi (untuk tabel & dialog riwayat).
+  Stream<Map<String, List<TransactionPaymentMethodInfo>>>
+      watchTransactionPaymentMethods() {
+    final p = _database.transactionPayments;
+    final m = _database.paymentMethods;
+
+    return _database
+        .customSelect(
+          '''
+      SELECT
+        p.transaction_id AS transaction_id,
+        p.payment_method_id AS payment_method_id,
+        COALESCE(m.name, 'Tunai') AS method_name,
+        m.type AS method_type
+      FROM transaction_payments p
+      LEFT JOIN payment_methods m ON m.id = p.payment_method_id
+      ORDER BY p.paid_at ASC, p.id ASC
+      ''',
+          readsFrom: {p, m},
+        )
+        .watch()
+        .map((rows) {
+          final result = <String, List<TransactionPaymentMethodInfo>>{};
+          for (final row in rows) {
+            final txId = row.read<String>('transaction_id');
+            final pmId = row.readNullable<String>('payment_method_id');
+            final name = row.read<String>('method_name');
+            final type = row.readNullable<String>('method_type');
+            result.putIfAbsent(txId, () => []).add(
+                  TransactionPaymentMethodInfo(
+                    paymentMethodId: pmId,
+                    name: name,
+                    type: type,
+                  ),
+                );
+          }
+          return result;
+        });
   }
 
   /// Memantau ringkasan metode pembayaran (parameterized, epoch-safe, null-safe).
@@ -856,6 +943,7 @@ class TransactionRepository {
         .customSelect(
           '''
       SELECT
+        MAX(m.id) AS payment_method_id,
         COALESCE(m.name, 'Tunai') AS method_name,
         COALESCE(SUM(COALESCE(p.amount, 0.0) - COALESCE(p.change_amount, 0.0)), 0.0) AS total_amount,
         COUNT(DISTINCT t.id) AS count
@@ -877,6 +965,7 @@ class TransactionRepository {
               row.read<String>('method_name'),
               row.readNullable<double>('total_amount') ?? 0.0,
               row.read<int>('count'),
+              paymentMethodId: row.readNullable<String>('payment_method_id'),
             );
           }).toList();
         });
@@ -888,6 +977,7 @@ class TransactionRepository {
     String? searchQuery,
     DateTime? date,
     String? channel,
+    String? paymentMethodId,
     String? statusFilter,
     int page = 1,
     int perPage = 30,
@@ -905,6 +995,9 @@ class TransactionRepository {
       }
       if (channel != null && channel.isNotEmpty) {
         queryParams['channel'] = channel;
+      }
+      if (paymentMethodId != null && paymentMethodId.isNotEmpty) {
+        queryParams['payment_method_id'] = paymentMethodId;
       }
       if (statusFilter != null &&
           (statusFilter == 'paid' || statusFilter == 'void')) {
@@ -1274,13 +1367,28 @@ class TransactionRepository {
       _database.transactionPayments,
     )..where((p) => p.transactionId.equals(transactionId))).get();
 
-    PaymentMethod? paymentMethod;
-    if (payments.isNotEmpty && payments.first.paymentMethodId != null) {
-      paymentMethod =
-          await (_database.select(_database.paymentMethods)
-                ..where((m) => m.id.equals(payments.first.paymentMethodId!)))
-              .getSingleOrNull();
+    final pmIds = payments
+        .map((p) => p.paymentMethodId)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    final List<PaymentMethod> paymentMethods = [];
+    if (pmIds.isNotEmpty) {
+      final rows = await (_database.select(
+        _database.paymentMethods,
+      )..where((m) => m.id.isIn(pmIds))).get();
+      final byId = {for (final r in rows) r.id: r};
+      final seenIds = <String>{};
+      for (final p in payments) {
+        final pmId = p.paymentMethodId;
+        if (pmId != null && seenIds.add(pmId) && byId.containsKey(pmId)) {
+          paymentMethods.add(byId[pmId]!);
+        }
+      }
     }
+    final PaymentMethod? paymentMethod =
+        paymentMethods.isNotEmpty ? paymentMethods.first : null;
 
     final promo = await (_database.select(
       _database.transactionPromos,
@@ -1303,6 +1411,7 @@ class TransactionRepository {
       payments: payments,
       promo: promo,
       paymentMethod: paymentMethod,
+      paymentMethods: paymentMethods,
       customer: customer,
     );
   }
@@ -1445,9 +1554,15 @@ class TransactionRepository {
 }
 
 class PaymentMethodSummary {
+  final String? paymentMethodId;
   final String methodName;
   final double totalAmount;
   final int count;
 
-  PaymentMethodSummary(this.methodName, this.totalAmount, this.count);
+  PaymentMethodSummary(
+    this.methodName,
+    this.totalAmount,
+    this.count, {
+    this.paymentMethodId,
+  });
 }
