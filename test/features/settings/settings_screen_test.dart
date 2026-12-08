@@ -209,7 +209,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Informasi Perangkat'), findsOneWidget);
-      expect(find.text('Putuskan Perangkat dari Outlet'), findsOneWidget);
+      // Putuskan Perangkat tidak lagi ada di Sistem & Perangkat biasa (hanya di Mode Developer)
+      expect(find.text('Putuskan Perangkat dari Outlet'), findsNothing);
 
       // Open Informasi Perangkat dialog and verify non-technical labels
       await tester.ensureVisible(find.text('Informasi Perangkat'));
@@ -354,6 +355,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Hidden when Developer Mode is off
+      expect(find.byKey(const Key('developer_unpair_device_tile')), findsNothing);
       expect(find.byKey(const Key('developer_force_clear_data_tile')), findsNothing);
 
       // Unlock Developer Mode via 7x tap
@@ -365,6 +367,7 @@ void main() {
       }
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const Key('developer_unpair_device_tile')), findsOneWidget);
       final forceTile = find.byKey(const Key('developer_force_clear_data_tile'));
       expect(forceTile, findsOneWidget);
 

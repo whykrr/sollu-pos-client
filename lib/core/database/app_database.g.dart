@@ -17850,6 +17850,18 @@ class $StockConversionsTable extends StockConversions
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _conversionTypeMeta = const VerificationMeta(
+    'conversionType',
+  );
+  @override
+  late final GeneratedColumn<String> conversionType = GeneratedColumn<String>(
+    'conversion_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('one_to_one'),
+  );
   static const VerificationMeta _fromOutletIdMeta = const VerificationMeta(
     'fromOutletId',
   );
@@ -17921,6 +17933,28 @@ class $StockConversionsTable extends StockConversions
     requiredDuringInsert: false,
     defaultValue: const Constant('direct'),
   );
+  static const VerificationMeta _allocationMethodMeta = const VerificationMeta(
+    'allocationMethod',
+  );
+  @override
+  late final GeneratedColumn<String> allocationMethod = GeneratedColumn<String>(
+    'allocation_method',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _templateIdMeta = const VerificationMeta(
+    'templateId',
+  );
+  @override
+  late final GeneratedColumn<String> templateId = GeneratedColumn<String>(
+    'template_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
   late final GeneratedColumn<String> status = GeneratedColumn<String>(
@@ -17945,6 +17979,17 @@ class $StockConversionsTable extends StockConversions
       'CHECK ("requires_approval" IN (0, 1))',
     ),
     defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _yieldPercentageMeta = const VerificationMeta(
+    'yieldPercentage',
+  );
+  @override
+  late final GeneratedColumn<double> yieldPercentage = GeneratedColumn<double>(
+    'yield_percentage',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _notesMeta = const VerificationMeta('notes');
   @override
@@ -18178,14 +18223,18 @@ class $StockConversionsTable extends StockConversions
   List<GeneratedColumn> get $columns => [
     id,
     conversionNumber,
+    conversionType,
     fromOutletId,
     fromOutletName,
     toOutletId,
     toOutletName,
     isCrossOutlet,
     conversionMode,
+    allocationMethod,
+    templateId,
     status,
     requiresApproval,
+    yieldPercentage,
     notes,
     createdBy,
     creatorName,
@@ -18234,6 +18283,15 @@ class $StockConversionsTable extends StockConversions
       );
     } else if (isInserting) {
       context.missing(_conversionNumberMeta);
+    }
+    if (data.containsKey('conversion_type')) {
+      context.handle(
+        _conversionTypeMeta,
+        conversionType.isAcceptableOrUnknown(
+          data['conversion_type']!,
+          _conversionTypeMeta,
+        ),
+      );
     }
     if (data.containsKey('from_outlet_id')) {
       context.handle(
@@ -18293,6 +18351,21 @@ class $StockConversionsTable extends StockConversions
         ),
       );
     }
+    if (data.containsKey('allocation_method')) {
+      context.handle(
+        _allocationMethodMeta,
+        allocationMethod.isAcceptableOrUnknown(
+          data['allocation_method']!,
+          _allocationMethodMeta,
+        ),
+      );
+    }
+    if (data.containsKey('template_id')) {
+      context.handle(
+        _templateIdMeta,
+        templateId.isAcceptableOrUnknown(data['template_id']!, _templateIdMeta),
+      );
+    }
     if (data.containsKey('status')) {
       context.handle(
         _statusMeta,
@@ -18305,6 +18378,15 @@ class $StockConversionsTable extends StockConversions
         requiresApproval.isAcceptableOrUnknown(
           data['requires_approval']!,
           _requiresApprovalMeta,
+        ),
+      );
+    }
+    if (data.containsKey('yield_percentage')) {
+      context.handle(
+        _yieldPercentageMeta,
+        yieldPercentage.isAcceptableOrUnknown(
+          data['yield_percentage']!,
+          _yieldPercentageMeta,
         ),
       );
     }
@@ -18465,6 +18547,10 @@ class $StockConversionsTable extends StockConversions
         DriftSqlType.string,
         data['${effectivePrefix}conversion_number'],
       )!,
+      conversionType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversion_type'],
+      )!,
       fromOutletId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}from_outlet_id'],
@@ -18489,6 +18575,14 @@ class $StockConversionsTable extends StockConversions
         DriftSqlType.string,
         data['${effectivePrefix}conversion_mode'],
       )!,
+      allocationMethod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}allocation_method'],
+      ),
+      templateId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}template_id'],
+      ),
       status: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}status'],
@@ -18497,6 +18591,10 @@ class $StockConversionsTable extends StockConversions
         DriftSqlType.bool,
         data['${effectivePrefix}requires_approval'],
       )!,
+      yieldPercentage: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}yield_percentage'],
+      ),
       notes: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
@@ -18590,14 +18688,18 @@ class StockConversionRow extends DataClass
     implements Insertable<StockConversionRow> {
   final String id;
   final String conversionNumber;
+  final String conversionType;
   final String fromOutletId;
   final String? fromOutletName;
   final String toOutletId;
   final String? toOutletName;
   final bool isCrossOutlet;
   final String conversionMode;
+  final String? allocationMethod;
+  final String? templateId;
   final String status;
   final bool requiresApproval;
+  final double? yieldPercentage;
   final String? notes;
   final String? createdBy;
   final String? creatorName;
@@ -18621,14 +18723,18 @@ class StockConversionRow extends DataClass
   const StockConversionRow({
     required this.id,
     required this.conversionNumber,
+    required this.conversionType,
     required this.fromOutletId,
     this.fromOutletName,
     required this.toOutletId,
     this.toOutletName,
     required this.isCrossOutlet,
     required this.conversionMode,
+    this.allocationMethod,
+    this.templateId,
     required this.status,
     required this.requiresApproval,
+    this.yieldPercentage,
     this.notes,
     this.createdBy,
     this.creatorName,
@@ -18655,6 +18761,7 @@ class StockConversionRow extends DataClass
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['conversion_number'] = Variable<String>(conversionNumber);
+    map['conversion_type'] = Variable<String>(conversionType);
     map['from_outlet_id'] = Variable<String>(fromOutletId);
     if (!nullToAbsent || fromOutletName != null) {
       map['from_outlet_name'] = Variable<String>(fromOutletName);
@@ -18665,8 +18772,17 @@ class StockConversionRow extends DataClass
     }
     map['is_cross_outlet'] = Variable<bool>(isCrossOutlet);
     map['conversion_mode'] = Variable<String>(conversionMode);
+    if (!nullToAbsent || allocationMethod != null) {
+      map['allocation_method'] = Variable<String>(allocationMethod);
+    }
+    if (!nullToAbsent || templateId != null) {
+      map['template_id'] = Variable<String>(templateId);
+    }
     map['status'] = Variable<String>(status);
     map['requires_approval'] = Variable<bool>(requiresApproval);
+    if (!nullToAbsent || yieldPercentage != null) {
+      map['yield_percentage'] = Variable<double>(yieldPercentage);
+    }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
     }
@@ -18724,6 +18840,7 @@ class StockConversionRow extends DataClass
     return StockConversionsCompanion(
       id: Value(id),
       conversionNumber: Value(conversionNumber),
+      conversionType: Value(conversionType),
       fromOutletId: Value(fromOutletId),
       fromOutletName: fromOutletName == null && nullToAbsent
           ? const Value.absent()
@@ -18734,8 +18851,17 @@ class StockConversionRow extends DataClass
           : Value(toOutletName),
       isCrossOutlet: Value(isCrossOutlet),
       conversionMode: Value(conversionMode),
+      allocationMethod: allocationMethod == null && nullToAbsent
+          ? const Value.absent()
+          : Value(allocationMethod),
+      templateId: templateId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(templateId),
       status: Value(status),
       requiresApproval: Value(requiresApproval),
+      yieldPercentage: yieldPercentage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(yieldPercentage),
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
@@ -18797,14 +18923,18 @@ class StockConversionRow extends DataClass
     return StockConversionRow(
       id: serializer.fromJson<String>(json['id']),
       conversionNumber: serializer.fromJson<String>(json['conversionNumber']),
+      conversionType: serializer.fromJson<String>(json['conversionType']),
       fromOutletId: serializer.fromJson<String>(json['fromOutletId']),
       fromOutletName: serializer.fromJson<String?>(json['fromOutletName']),
       toOutletId: serializer.fromJson<String>(json['toOutletId']),
       toOutletName: serializer.fromJson<String?>(json['toOutletName']),
       isCrossOutlet: serializer.fromJson<bool>(json['isCrossOutlet']),
       conversionMode: serializer.fromJson<String>(json['conversionMode']),
+      allocationMethod: serializer.fromJson<String?>(json['allocationMethod']),
+      templateId: serializer.fromJson<String?>(json['templateId']),
       status: serializer.fromJson<String>(json['status']),
       requiresApproval: serializer.fromJson<bool>(json['requiresApproval']),
+      yieldPercentage: serializer.fromJson<double?>(json['yieldPercentage']),
       notes: serializer.fromJson<String?>(json['notes']),
       createdBy: serializer.fromJson<String?>(json['createdBy']),
       creatorName: serializer.fromJson<String?>(json['creatorName']),
@@ -18833,14 +18963,18 @@ class StockConversionRow extends DataClass
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'conversionNumber': serializer.toJson<String>(conversionNumber),
+      'conversionType': serializer.toJson<String>(conversionType),
       'fromOutletId': serializer.toJson<String>(fromOutletId),
       'fromOutletName': serializer.toJson<String?>(fromOutletName),
       'toOutletId': serializer.toJson<String>(toOutletId),
       'toOutletName': serializer.toJson<String?>(toOutletName),
       'isCrossOutlet': serializer.toJson<bool>(isCrossOutlet),
       'conversionMode': serializer.toJson<String>(conversionMode),
+      'allocationMethod': serializer.toJson<String?>(allocationMethod),
+      'templateId': serializer.toJson<String?>(templateId),
       'status': serializer.toJson<String>(status),
       'requiresApproval': serializer.toJson<bool>(requiresApproval),
+      'yieldPercentage': serializer.toJson<double?>(yieldPercentage),
       'notes': serializer.toJson<String?>(notes),
       'createdBy': serializer.toJson<String?>(createdBy),
       'creatorName': serializer.toJson<String?>(creatorName),
@@ -18867,14 +19001,18 @@ class StockConversionRow extends DataClass
   StockConversionRow copyWith({
     String? id,
     String? conversionNumber,
+    String? conversionType,
     String? fromOutletId,
     Value<String?> fromOutletName = const Value.absent(),
     String? toOutletId,
     Value<String?> toOutletName = const Value.absent(),
     bool? isCrossOutlet,
     String? conversionMode,
+    Value<String?> allocationMethod = const Value.absent(),
+    Value<String?> templateId = const Value.absent(),
     String? status,
     bool? requiresApproval,
+    Value<double?> yieldPercentage = const Value.absent(),
     Value<String?> notes = const Value.absent(),
     Value<String?> createdBy = const Value.absent(),
     Value<String?> creatorName = const Value.absent(),
@@ -18898,6 +19036,7 @@ class StockConversionRow extends DataClass
   }) => StockConversionRow(
     id: id ?? this.id,
     conversionNumber: conversionNumber ?? this.conversionNumber,
+    conversionType: conversionType ?? this.conversionType,
     fromOutletId: fromOutletId ?? this.fromOutletId,
     fromOutletName: fromOutletName.present
         ? fromOutletName.value
@@ -18906,8 +19045,15 @@ class StockConversionRow extends DataClass
     toOutletName: toOutletName.present ? toOutletName.value : this.toOutletName,
     isCrossOutlet: isCrossOutlet ?? this.isCrossOutlet,
     conversionMode: conversionMode ?? this.conversionMode,
+    allocationMethod: allocationMethod.present
+        ? allocationMethod.value
+        : this.allocationMethod,
+    templateId: templateId.present ? templateId.value : this.templateId,
     status: status ?? this.status,
     requiresApproval: requiresApproval ?? this.requiresApproval,
+    yieldPercentage: yieldPercentage.present
+        ? yieldPercentage.value
+        : this.yieldPercentage,
     notes: notes.present ? notes.value : this.notes,
     createdBy: createdBy.present ? createdBy.value : this.createdBy,
     creatorName: creatorName.present ? creatorName.value : this.creatorName,
@@ -18937,6 +19083,9 @@ class StockConversionRow extends DataClass
       conversionNumber: data.conversionNumber.present
           ? data.conversionNumber.value
           : this.conversionNumber,
+      conversionType: data.conversionType.present
+          ? data.conversionType.value
+          : this.conversionType,
       fromOutletId: data.fromOutletId.present
           ? data.fromOutletId.value
           : this.fromOutletId,
@@ -18955,10 +19104,19 @@ class StockConversionRow extends DataClass
       conversionMode: data.conversionMode.present
           ? data.conversionMode.value
           : this.conversionMode,
+      allocationMethod: data.allocationMethod.present
+          ? data.allocationMethod.value
+          : this.allocationMethod,
+      templateId: data.templateId.present
+          ? data.templateId.value
+          : this.templateId,
       status: data.status.present ? data.status.value : this.status,
       requiresApproval: data.requiresApproval.present
           ? data.requiresApproval.value
           : this.requiresApproval,
+      yieldPercentage: data.yieldPercentage.present
+          ? data.yieldPercentage.value
+          : this.yieldPercentage,
       notes: data.notes.present ? data.notes.value : this.notes,
       createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
       creatorName: data.creatorName.present
@@ -19013,14 +19171,18 @@ class StockConversionRow extends DataClass
     return (StringBuffer('StockConversionRow(')
           ..write('id: $id, ')
           ..write('conversionNumber: $conversionNumber, ')
+          ..write('conversionType: $conversionType, ')
           ..write('fromOutletId: $fromOutletId, ')
           ..write('fromOutletName: $fromOutletName, ')
           ..write('toOutletId: $toOutletId, ')
           ..write('toOutletName: $toOutletName, ')
           ..write('isCrossOutlet: $isCrossOutlet, ')
           ..write('conversionMode: $conversionMode, ')
+          ..write('allocationMethod: $allocationMethod, ')
+          ..write('templateId: $templateId, ')
           ..write('status: $status, ')
           ..write('requiresApproval: $requiresApproval, ')
+          ..write('yieldPercentage: $yieldPercentage, ')
           ..write('notes: $notes, ')
           ..write('createdBy: $createdBy, ')
           ..write('creatorName: $creatorName, ')
@@ -19049,14 +19211,18 @@ class StockConversionRow extends DataClass
   int get hashCode => Object.hashAll([
     id,
     conversionNumber,
+    conversionType,
     fromOutletId,
     fromOutletName,
     toOutletId,
     toOutletName,
     isCrossOutlet,
     conversionMode,
+    allocationMethod,
+    templateId,
     status,
     requiresApproval,
+    yieldPercentage,
     notes,
     createdBy,
     creatorName,
@@ -19084,14 +19250,18 @@ class StockConversionRow extends DataClass
       (other is StockConversionRow &&
           other.id == this.id &&
           other.conversionNumber == this.conversionNumber &&
+          other.conversionType == this.conversionType &&
           other.fromOutletId == this.fromOutletId &&
           other.fromOutletName == this.fromOutletName &&
           other.toOutletId == this.toOutletId &&
           other.toOutletName == this.toOutletName &&
           other.isCrossOutlet == this.isCrossOutlet &&
           other.conversionMode == this.conversionMode &&
+          other.allocationMethod == this.allocationMethod &&
+          other.templateId == this.templateId &&
           other.status == this.status &&
           other.requiresApproval == this.requiresApproval &&
+          other.yieldPercentage == this.yieldPercentage &&
           other.notes == this.notes &&
           other.createdBy == this.createdBy &&
           other.creatorName == this.creatorName &&
@@ -19117,14 +19287,18 @@ class StockConversionRow extends DataClass
 class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
   final Value<String> id;
   final Value<String> conversionNumber;
+  final Value<String> conversionType;
   final Value<String> fromOutletId;
   final Value<String?> fromOutletName;
   final Value<String> toOutletId;
   final Value<String?> toOutletName;
   final Value<bool> isCrossOutlet;
   final Value<String> conversionMode;
+  final Value<String?> allocationMethod;
+  final Value<String?> templateId;
   final Value<String> status;
   final Value<bool> requiresApproval;
+  final Value<double?> yieldPercentage;
   final Value<String?> notes;
   final Value<String?> createdBy;
   final Value<String?> creatorName;
@@ -19149,14 +19323,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
   const StockConversionsCompanion({
     this.id = const Value.absent(),
     this.conversionNumber = const Value.absent(),
+    this.conversionType = const Value.absent(),
     this.fromOutletId = const Value.absent(),
     this.fromOutletName = const Value.absent(),
     this.toOutletId = const Value.absent(),
     this.toOutletName = const Value.absent(),
     this.isCrossOutlet = const Value.absent(),
     this.conversionMode = const Value.absent(),
+    this.allocationMethod = const Value.absent(),
+    this.templateId = const Value.absent(),
     this.status = const Value.absent(),
     this.requiresApproval = const Value.absent(),
+    this.yieldPercentage = const Value.absent(),
     this.notes = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.creatorName = const Value.absent(),
@@ -19182,14 +19360,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
   StockConversionsCompanion.insert({
     required String id,
     required String conversionNumber,
+    this.conversionType = const Value.absent(),
     required String fromOutletId,
     this.fromOutletName = const Value.absent(),
     required String toOutletId,
     this.toOutletName = const Value.absent(),
     this.isCrossOutlet = const Value.absent(),
     this.conversionMode = const Value.absent(),
+    this.allocationMethod = const Value.absent(),
+    this.templateId = const Value.absent(),
     this.status = const Value.absent(),
     this.requiresApproval = const Value.absent(),
+    this.yieldPercentage = const Value.absent(),
     this.notes = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.creatorName = const Value.absent(),
@@ -19219,14 +19401,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
   static Insertable<StockConversionRow> custom({
     Expression<String>? id,
     Expression<String>? conversionNumber,
+    Expression<String>? conversionType,
     Expression<String>? fromOutletId,
     Expression<String>? fromOutletName,
     Expression<String>? toOutletId,
     Expression<String>? toOutletName,
     Expression<bool>? isCrossOutlet,
     Expression<String>? conversionMode,
+    Expression<String>? allocationMethod,
+    Expression<String>? templateId,
     Expression<String>? status,
     Expression<bool>? requiresApproval,
+    Expression<double>? yieldPercentage,
     Expression<String>? notes,
     Expression<String>? createdBy,
     Expression<String>? creatorName,
@@ -19252,14 +19438,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (conversionNumber != null) 'conversion_number': conversionNumber,
+      if (conversionType != null) 'conversion_type': conversionType,
       if (fromOutletId != null) 'from_outlet_id': fromOutletId,
       if (fromOutletName != null) 'from_outlet_name': fromOutletName,
       if (toOutletId != null) 'to_outlet_id': toOutletId,
       if (toOutletName != null) 'to_outlet_name': toOutletName,
       if (isCrossOutlet != null) 'is_cross_outlet': isCrossOutlet,
       if (conversionMode != null) 'conversion_mode': conversionMode,
+      if (allocationMethod != null) 'allocation_method': allocationMethod,
+      if (templateId != null) 'template_id': templateId,
       if (status != null) 'status': status,
       if (requiresApproval != null) 'requires_approval': requiresApproval,
+      if (yieldPercentage != null) 'yield_percentage': yieldPercentage,
       if (notes != null) 'notes': notes,
       if (createdBy != null) 'created_by': createdBy,
       if (creatorName != null) 'creator_name': creatorName,
@@ -19287,14 +19477,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
   StockConversionsCompanion copyWith({
     Value<String>? id,
     Value<String>? conversionNumber,
+    Value<String>? conversionType,
     Value<String>? fromOutletId,
     Value<String?>? fromOutletName,
     Value<String>? toOutletId,
     Value<String?>? toOutletName,
     Value<bool>? isCrossOutlet,
     Value<String>? conversionMode,
+    Value<String?>? allocationMethod,
+    Value<String?>? templateId,
     Value<String>? status,
     Value<bool>? requiresApproval,
+    Value<double?>? yieldPercentage,
     Value<String?>? notes,
     Value<String?>? createdBy,
     Value<String?>? creatorName,
@@ -19320,14 +19514,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     return StockConversionsCompanion(
       id: id ?? this.id,
       conversionNumber: conversionNumber ?? this.conversionNumber,
+      conversionType: conversionType ?? this.conversionType,
       fromOutletId: fromOutletId ?? this.fromOutletId,
       fromOutletName: fromOutletName ?? this.fromOutletName,
       toOutletId: toOutletId ?? this.toOutletId,
       toOutletName: toOutletName ?? this.toOutletName,
       isCrossOutlet: isCrossOutlet ?? this.isCrossOutlet,
       conversionMode: conversionMode ?? this.conversionMode,
+      allocationMethod: allocationMethod ?? this.allocationMethod,
+      templateId: templateId ?? this.templateId,
       status: status ?? this.status,
       requiresApproval: requiresApproval ?? this.requiresApproval,
+      yieldPercentage: yieldPercentage ?? this.yieldPercentage,
       notes: notes ?? this.notes,
       createdBy: createdBy ?? this.createdBy,
       creatorName: creatorName ?? this.creatorName,
@@ -19361,6 +19559,9 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     if (conversionNumber.present) {
       map['conversion_number'] = Variable<String>(conversionNumber.value);
     }
+    if (conversionType.present) {
+      map['conversion_type'] = Variable<String>(conversionType.value);
+    }
     if (fromOutletId.present) {
       map['from_outlet_id'] = Variable<String>(fromOutletId.value);
     }
@@ -19379,11 +19580,20 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     if (conversionMode.present) {
       map['conversion_mode'] = Variable<String>(conversionMode.value);
     }
+    if (allocationMethod.present) {
+      map['allocation_method'] = Variable<String>(allocationMethod.value);
+    }
+    if (templateId.present) {
+      map['template_id'] = Variable<String>(templateId.value);
+    }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
     if (requiresApproval.present) {
       map['requires_approval'] = Variable<bool>(requiresApproval.value);
+    }
+    if (yieldPercentage.present) {
+      map['yield_percentage'] = Variable<double>(yieldPercentage.value);
     }
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
@@ -19456,14 +19666,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     return (StringBuffer('StockConversionsCompanion(')
           ..write('id: $id, ')
           ..write('conversionNumber: $conversionNumber, ')
+          ..write('conversionType: $conversionType, ')
           ..write('fromOutletId: $fromOutletId, ')
           ..write('fromOutletName: $fromOutletName, ')
           ..write('toOutletId: $toOutletId, ')
           ..write('toOutletName: $toOutletName, ')
           ..write('isCrossOutlet: $isCrossOutlet, ')
           ..write('conversionMode: $conversionMode, ')
+          ..write('allocationMethod: $allocationMethod, ')
+          ..write('templateId: $templateId, ')
           ..write('status: $status, ')
           ..write('requiresApproval: $requiresApproval, ')
+          ..write('yieldPercentage: $yieldPercentage, ')
           ..write('notes: $notes, ')
           ..write('createdBy: $createdBy, ')
           ..write('creatorName: $creatorName, ')
@@ -21176,6 +21390,4014 @@ class StockConversionItemsCompanion
   }
 }
 
+class $StockConversionLinesTable extends StockConversionLines
+    with TableInfo<$StockConversionLinesTable, StockConversionLineRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockConversionLinesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stockConversionIdMeta = const VerificationMeta(
+    'stockConversionId',
+  );
+  @override
+  late final GeneratedColumn<String> stockConversionId =
+      GeneratedColumn<String>(
+        'stock_conversion_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES stock_conversions (id) ON DELETE CASCADE',
+        ),
+      );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _inventoryItemIdMeta = const VerificationMeta(
+    'inventoryItemId',
+  );
+  @override
+  late final GeneratedColumn<String> inventoryItemId = GeneratedColumn<String>(
+    'inventory_item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _codeMeta = const VerificationMeta('code');
+  @override
+  late final GeneratedColumn<String> code = GeneratedColumn<String>(
+    'code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _barcodeMeta = const VerificationMeta(
+    'barcode',
+  );
+  @override
+  late final GeneratedColumn<String> barcode = GeneratedColumn<String>(
+    'barcode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _uomMeta = const VerificationMeta('uom');
+  @override
+  late final GeneratedColumn<String> uom = GeneratedColumn<String>(
+    'uom',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Pcs'),
+  );
+  static const VerificationMeta _qtyMeta = const VerificationMeta('qty');
+  @override
+  late final GeneratedColumn<double> qty = GeneratedColumn<double>(
+    'qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _conversionFactorMeta = const VerificationMeta(
+    'conversionFactor',
+  );
+  @override
+  late final GeneratedColumn<double> conversionFactor = GeneratedColumn<double>(
+    'conversion_factor',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _referencePriceMeta = const VerificationMeta(
+    'referencePrice',
+  );
+  @override
+  late final GeneratedColumn<double> referencePrice = GeneratedColumn<double>(
+    'reference_price',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _costAllocationRatioMeta =
+      const VerificationMeta('costAllocationRatio');
+  @override
+  late final GeneratedColumn<double> costAllocationRatio =
+      GeneratedColumn<double>(
+        'cost_allocation_ratio',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _currentStockMeta = const VerificationMeta(
+    'currentStock',
+  );
+  @override
+  late final GeneratedColumn<double> currentStock = GeneratedColumn<double>(
+    'current_stock',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _currentCostMeta = const VerificationMeta(
+    'currentCost',
+  );
+  @override
+  late final GeneratedColumn<double> currentCost = GeneratedColumn<double>(
+    'current_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _unitCostMeta = const VerificationMeta(
+    'unitCost',
+  );
+  @override
+  late final GeneratedColumn<double> unitCost = GeneratedColumn<double>(
+    'unit_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalCostMeta = const VerificationMeta(
+    'totalCost',
+  );
+  @override
+  late final GeneratedColumn<double> totalCost = GeneratedColumn<double>(
+    'total_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stockBeforeMeta = const VerificationMeta(
+    'stockBefore',
+  );
+  @override
+  late final GeneratedColumn<double> stockBefore = GeneratedColumn<double>(
+    'stock_before',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stockAfterMeta = const VerificationMeta(
+    'stockAfter',
+  );
+  @override
+  late final GeneratedColumn<double> stockAfter = GeneratedColumn<double>(
+    'stock_after',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _qtyReceivedMeta = const VerificationMeta(
+    'qtyReceived',
+  );
+  @override
+  late final GeneratedColumn<double> qtyReceived = GeneratedColumn<double>(
+    'qty_received',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _qtyDifferenceMeta = const VerificationMeta(
+    'qtyDifference',
+  );
+  @override
+  late final GeneratedColumn<double> qtyDifference = GeneratedColumn<double>(
+    'qty_difference',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _differenceReasonMeta = const VerificationMeta(
+    'differenceReason',
+  );
+  @override
+  late final GeneratedColumn<String> differenceReason = GeneratedColumn<String>(
+    'difference_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    stockConversionId,
+    role,
+    sortOrder,
+    inventoryItemId,
+    name,
+    code,
+    barcode,
+    uom,
+    qty,
+    conversionFactor,
+    referencePrice,
+    costAllocationRatio,
+    currentStock,
+    currentCost,
+    unitCost,
+    totalCost,
+    stockBefore,
+    stockAfter,
+    qtyReceived,
+    qtyDifference,
+    differenceReason,
+    notes,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_conversion_lines';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockConversionLineRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('stock_conversion_id')) {
+      context.handle(
+        _stockConversionIdMeta,
+        stockConversionId.isAcceptableOrUnknown(
+          data['stock_conversion_id']!,
+          _stockConversionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_stockConversionIdMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+        _roleMeta,
+        role.isAcceptableOrUnknown(data['role']!, _roleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('inventory_item_id')) {
+      context.handle(
+        _inventoryItemIdMeta,
+        inventoryItemId.isAcceptableOrUnknown(
+          data['inventory_item_id']!,
+          _inventoryItemIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inventoryItemIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('code')) {
+      context.handle(
+        _codeMeta,
+        code.isAcceptableOrUnknown(data['code']!, _codeMeta),
+      );
+    }
+    if (data.containsKey('barcode')) {
+      context.handle(
+        _barcodeMeta,
+        barcode.isAcceptableOrUnknown(data['barcode']!, _barcodeMeta),
+      );
+    }
+    if (data.containsKey('uom')) {
+      context.handle(
+        _uomMeta,
+        uom.isAcceptableOrUnknown(data['uom']!, _uomMeta),
+      );
+    }
+    if (data.containsKey('qty')) {
+      context.handle(
+        _qtyMeta,
+        qty.isAcceptableOrUnknown(data['qty']!, _qtyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_qtyMeta);
+    }
+    if (data.containsKey('conversion_factor')) {
+      context.handle(
+        _conversionFactorMeta,
+        conversionFactor.isAcceptableOrUnknown(
+          data['conversion_factor']!,
+          _conversionFactorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reference_price')) {
+      context.handle(
+        _referencePriceMeta,
+        referencePrice.isAcceptableOrUnknown(
+          data['reference_price']!,
+          _referencePriceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cost_allocation_ratio')) {
+      context.handle(
+        _costAllocationRatioMeta,
+        costAllocationRatio.isAcceptableOrUnknown(
+          data['cost_allocation_ratio']!,
+          _costAllocationRatioMeta,
+        ),
+      );
+    }
+    if (data.containsKey('current_stock')) {
+      context.handle(
+        _currentStockMeta,
+        currentStock.isAcceptableOrUnknown(
+          data['current_stock']!,
+          _currentStockMeta,
+        ),
+      );
+    }
+    if (data.containsKey('current_cost')) {
+      context.handle(
+        _currentCostMeta,
+        currentCost.isAcceptableOrUnknown(
+          data['current_cost']!,
+          _currentCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('unit_cost')) {
+      context.handle(
+        _unitCostMeta,
+        unitCost.isAcceptableOrUnknown(data['unit_cost']!, _unitCostMeta),
+      );
+    }
+    if (data.containsKey('total_cost')) {
+      context.handle(
+        _totalCostMeta,
+        totalCost.isAcceptableOrUnknown(data['total_cost']!, _totalCostMeta),
+      );
+    }
+    if (data.containsKey('stock_before')) {
+      context.handle(
+        _stockBeforeMeta,
+        stockBefore.isAcceptableOrUnknown(
+          data['stock_before']!,
+          _stockBeforeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('stock_after')) {
+      context.handle(
+        _stockAfterMeta,
+        stockAfter.isAcceptableOrUnknown(data['stock_after']!, _stockAfterMeta),
+      );
+    }
+    if (data.containsKey('qty_received')) {
+      context.handle(
+        _qtyReceivedMeta,
+        qtyReceived.isAcceptableOrUnknown(
+          data['qty_received']!,
+          _qtyReceivedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_difference')) {
+      context.handle(
+        _qtyDifferenceMeta,
+        qtyDifference.isAcceptableOrUnknown(
+          data['qty_difference']!,
+          _qtyDifferenceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('difference_reason')) {
+      context.handle(
+        _differenceReasonMeta,
+        differenceReason.isAcceptableOrUnknown(
+          data['difference_reason']!,
+          _differenceReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockConversionLineRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockConversionLineRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      stockConversionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stock_conversion_id'],
+      )!,
+      role: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}role'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      inventoryItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inventory_item_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      code: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}code'],
+      ),
+      barcode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}barcode'],
+      ),
+      uom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uom'],
+      )!,
+      qty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty'],
+      )!,
+      conversionFactor: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}conversion_factor'],
+      ),
+      referencePrice: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}reference_price'],
+      ),
+      costAllocationRatio: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}cost_allocation_ratio'],
+      ),
+      currentStock: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_stock'],
+      ),
+      currentCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_cost'],
+      ),
+      unitCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}unit_cost'],
+      ),
+      totalCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_cost'],
+      ),
+      stockBefore: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}stock_before'],
+      ),
+      stockAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}stock_after'],
+      ),
+      qtyReceived: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_received'],
+      )!,
+      qtyDifference: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_difference'],
+      )!,
+      differenceReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}difference_reason'],
+      ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+    );
+  }
+
+  @override
+  $StockConversionLinesTable createAlias(String alias) {
+    return $StockConversionLinesTable(attachedDatabase, alias);
+  }
+}
+
+class StockConversionLineRow extends DataClass
+    implements Insertable<StockConversionLineRow> {
+  final String id;
+  final String stockConversionId;
+  final String role;
+  final int sortOrder;
+  final String inventoryItemId;
+  final String name;
+  final String? code;
+  final String? barcode;
+  final String uom;
+  final double qty;
+  final double? conversionFactor;
+  final double? referencePrice;
+  final double? costAllocationRatio;
+  final double? currentStock;
+  final double? currentCost;
+  final double? unitCost;
+  final double? totalCost;
+  final double? stockBefore;
+  final double? stockAfter;
+  final double qtyReceived;
+  final double qtyDifference;
+  final String? differenceReason;
+  final String? notes;
+  const StockConversionLineRow({
+    required this.id,
+    required this.stockConversionId,
+    required this.role,
+    required this.sortOrder,
+    required this.inventoryItemId,
+    required this.name,
+    this.code,
+    this.barcode,
+    required this.uom,
+    required this.qty,
+    this.conversionFactor,
+    this.referencePrice,
+    this.costAllocationRatio,
+    this.currentStock,
+    this.currentCost,
+    this.unitCost,
+    this.totalCost,
+    this.stockBefore,
+    this.stockAfter,
+    required this.qtyReceived,
+    required this.qtyDifference,
+    this.differenceReason,
+    this.notes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['stock_conversion_id'] = Variable<String>(stockConversionId);
+    map['role'] = Variable<String>(role);
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['inventory_item_id'] = Variable<String>(inventoryItemId);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || code != null) {
+      map['code'] = Variable<String>(code);
+    }
+    if (!nullToAbsent || barcode != null) {
+      map['barcode'] = Variable<String>(barcode);
+    }
+    map['uom'] = Variable<String>(uom);
+    map['qty'] = Variable<double>(qty);
+    if (!nullToAbsent || conversionFactor != null) {
+      map['conversion_factor'] = Variable<double>(conversionFactor);
+    }
+    if (!nullToAbsent || referencePrice != null) {
+      map['reference_price'] = Variable<double>(referencePrice);
+    }
+    if (!nullToAbsent || costAllocationRatio != null) {
+      map['cost_allocation_ratio'] = Variable<double>(costAllocationRatio);
+    }
+    if (!nullToAbsent || currentStock != null) {
+      map['current_stock'] = Variable<double>(currentStock);
+    }
+    if (!nullToAbsent || currentCost != null) {
+      map['current_cost'] = Variable<double>(currentCost);
+    }
+    if (!nullToAbsent || unitCost != null) {
+      map['unit_cost'] = Variable<double>(unitCost);
+    }
+    if (!nullToAbsent || totalCost != null) {
+      map['total_cost'] = Variable<double>(totalCost);
+    }
+    if (!nullToAbsent || stockBefore != null) {
+      map['stock_before'] = Variable<double>(stockBefore);
+    }
+    if (!nullToAbsent || stockAfter != null) {
+      map['stock_after'] = Variable<double>(stockAfter);
+    }
+    map['qty_received'] = Variable<double>(qtyReceived);
+    map['qty_difference'] = Variable<double>(qtyDifference);
+    if (!nullToAbsent || differenceReason != null) {
+      map['difference_reason'] = Variable<String>(differenceReason);
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    return map;
+  }
+
+  StockConversionLinesCompanion toCompanion(bool nullToAbsent) {
+    return StockConversionLinesCompanion(
+      id: Value(id),
+      stockConversionId: Value(stockConversionId),
+      role: Value(role),
+      sortOrder: Value(sortOrder),
+      inventoryItemId: Value(inventoryItemId),
+      name: Value(name),
+      code: code == null && nullToAbsent ? const Value.absent() : Value(code),
+      barcode: barcode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(barcode),
+      uom: Value(uom),
+      qty: Value(qty),
+      conversionFactor: conversionFactor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(conversionFactor),
+      referencePrice: referencePrice == null && nullToAbsent
+          ? const Value.absent()
+          : Value(referencePrice),
+      costAllocationRatio: costAllocationRatio == null && nullToAbsent
+          ? const Value.absent()
+          : Value(costAllocationRatio),
+      currentStock: currentStock == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentStock),
+      currentCost: currentCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentCost),
+      unitCost: unitCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unitCost),
+      totalCost: totalCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalCost),
+      stockBefore: stockBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stockBefore),
+      stockAfter: stockAfter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stockAfter),
+      qtyReceived: Value(qtyReceived),
+      qtyDifference: Value(qtyDifference),
+      differenceReason: differenceReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(differenceReason),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+    );
+  }
+
+  factory StockConversionLineRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockConversionLineRow(
+      id: serializer.fromJson<String>(json['id']),
+      stockConversionId: serializer.fromJson<String>(json['stockConversionId']),
+      role: serializer.fromJson<String>(json['role']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      inventoryItemId: serializer.fromJson<String>(json['inventoryItemId']),
+      name: serializer.fromJson<String>(json['name']),
+      code: serializer.fromJson<String?>(json['code']),
+      barcode: serializer.fromJson<String?>(json['barcode']),
+      uom: serializer.fromJson<String>(json['uom']),
+      qty: serializer.fromJson<double>(json['qty']),
+      conversionFactor: serializer.fromJson<double?>(json['conversionFactor']),
+      referencePrice: serializer.fromJson<double?>(json['referencePrice']),
+      costAllocationRatio: serializer.fromJson<double?>(
+        json['costAllocationRatio'],
+      ),
+      currentStock: serializer.fromJson<double?>(json['currentStock']),
+      currentCost: serializer.fromJson<double?>(json['currentCost']),
+      unitCost: serializer.fromJson<double?>(json['unitCost']),
+      totalCost: serializer.fromJson<double?>(json['totalCost']),
+      stockBefore: serializer.fromJson<double?>(json['stockBefore']),
+      stockAfter: serializer.fromJson<double?>(json['stockAfter']),
+      qtyReceived: serializer.fromJson<double>(json['qtyReceived']),
+      qtyDifference: serializer.fromJson<double>(json['qtyDifference']),
+      differenceReason: serializer.fromJson<String?>(json['differenceReason']),
+      notes: serializer.fromJson<String?>(json['notes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'stockConversionId': serializer.toJson<String>(stockConversionId),
+      'role': serializer.toJson<String>(role),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'inventoryItemId': serializer.toJson<String>(inventoryItemId),
+      'name': serializer.toJson<String>(name),
+      'code': serializer.toJson<String?>(code),
+      'barcode': serializer.toJson<String?>(barcode),
+      'uom': serializer.toJson<String>(uom),
+      'qty': serializer.toJson<double>(qty),
+      'conversionFactor': serializer.toJson<double?>(conversionFactor),
+      'referencePrice': serializer.toJson<double?>(referencePrice),
+      'costAllocationRatio': serializer.toJson<double?>(costAllocationRatio),
+      'currentStock': serializer.toJson<double?>(currentStock),
+      'currentCost': serializer.toJson<double?>(currentCost),
+      'unitCost': serializer.toJson<double?>(unitCost),
+      'totalCost': serializer.toJson<double?>(totalCost),
+      'stockBefore': serializer.toJson<double?>(stockBefore),
+      'stockAfter': serializer.toJson<double?>(stockAfter),
+      'qtyReceived': serializer.toJson<double>(qtyReceived),
+      'qtyDifference': serializer.toJson<double>(qtyDifference),
+      'differenceReason': serializer.toJson<String?>(differenceReason),
+      'notes': serializer.toJson<String?>(notes),
+    };
+  }
+
+  StockConversionLineRow copyWith({
+    String? id,
+    String? stockConversionId,
+    String? role,
+    int? sortOrder,
+    String? inventoryItemId,
+    String? name,
+    Value<String?> code = const Value.absent(),
+    Value<String?> barcode = const Value.absent(),
+    String? uom,
+    double? qty,
+    Value<double?> conversionFactor = const Value.absent(),
+    Value<double?> referencePrice = const Value.absent(),
+    Value<double?> costAllocationRatio = const Value.absent(),
+    Value<double?> currentStock = const Value.absent(),
+    Value<double?> currentCost = const Value.absent(),
+    Value<double?> unitCost = const Value.absent(),
+    Value<double?> totalCost = const Value.absent(),
+    Value<double?> stockBefore = const Value.absent(),
+    Value<double?> stockAfter = const Value.absent(),
+    double? qtyReceived,
+    double? qtyDifference,
+    Value<String?> differenceReason = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
+  }) => StockConversionLineRow(
+    id: id ?? this.id,
+    stockConversionId: stockConversionId ?? this.stockConversionId,
+    role: role ?? this.role,
+    sortOrder: sortOrder ?? this.sortOrder,
+    inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+    name: name ?? this.name,
+    code: code.present ? code.value : this.code,
+    barcode: barcode.present ? barcode.value : this.barcode,
+    uom: uom ?? this.uom,
+    qty: qty ?? this.qty,
+    conversionFactor: conversionFactor.present
+        ? conversionFactor.value
+        : this.conversionFactor,
+    referencePrice: referencePrice.present
+        ? referencePrice.value
+        : this.referencePrice,
+    costAllocationRatio: costAllocationRatio.present
+        ? costAllocationRatio.value
+        : this.costAllocationRatio,
+    currentStock: currentStock.present ? currentStock.value : this.currentStock,
+    currentCost: currentCost.present ? currentCost.value : this.currentCost,
+    unitCost: unitCost.present ? unitCost.value : this.unitCost,
+    totalCost: totalCost.present ? totalCost.value : this.totalCost,
+    stockBefore: stockBefore.present ? stockBefore.value : this.stockBefore,
+    stockAfter: stockAfter.present ? stockAfter.value : this.stockAfter,
+    qtyReceived: qtyReceived ?? this.qtyReceived,
+    qtyDifference: qtyDifference ?? this.qtyDifference,
+    differenceReason: differenceReason.present
+        ? differenceReason.value
+        : this.differenceReason,
+    notes: notes.present ? notes.value : this.notes,
+  );
+  StockConversionLineRow copyWithCompanion(StockConversionLinesCompanion data) {
+    return StockConversionLineRow(
+      id: data.id.present ? data.id.value : this.id,
+      stockConversionId: data.stockConversionId.present
+          ? data.stockConversionId.value
+          : this.stockConversionId,
+      role: data.role.present ? data.role.value : this.role,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      inventoryItemId: data.inventoryItemId.present
+          ? data.inventoryItemId.value
+          : this.inventoryItemId,
+      name: data.name.present ? data.name.value : this.name,
+      code: data.code.present ? data.code.value : this.code,
+      barcode: data.barcode.present ? data.barcode.value : this.barcode,
+      uom: data.uom.present ? data.uom.value : this.uom,
+      qty: data.qty.present ? data.qty.value : this.qty,
+      conversionFactor: data.conversionFactor.present
+          ? data.conversionFactor.value
+          : this.conversionFactor,
+      referencePrice: data.referencePrice.present
+          ? data.referencePrice.value
+          : this.referencePrice,
+      costAllocationRatio: data.costAllocationRatio.present
+          ? data.costAllocationRatio.value
+          : this.costAllocationRatio,
+      currentStock: data.currentStock.present
+          ? data.currentStock.value
+          : this.currentStock,
+      currentCost: data.currentCost.present
+          ? data.currentCost.value
+          : this.currentCost,
+      unitCost: data.unitCost.present ? data.unitCost.value : this.unitCost,
+      totalCost: data.totalCost.present ? data.totalCost.value : this.totalCost,
+      stockBefore: data.stockBefore.present
+          ? data.stockBefore.value
+          : this.stockBefore,
+      stockAfter: data.stockAfter.present
+          ? data.stockAfter.value
+          : this.stockAfter,
+      qtyReceived: data.qtyReceived.present
+          ? data.qtyReceived.value
+          : this.qtyReceived,
+      qtyDifference: data.qtyDifference.present
+          ? data.qtyDifference.value
+          : this.qtyDifference,
+      differenceReason: data.differenceReason.present
+          ? data.differenceReason.value
+          : this.differenceReason,
+      notes: data.notes.present ? data.notes.value : this.notes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockConversionLineRow(')
+          ..write('id: $id, ')
+          ..write('stockConversionId: $stockConversionId, ')
+          ..write('role: $role, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('name: $name, ')
+          ..write('code: $code, ')
+          ..write('barcode: $barcode, ')
+          ..write('uom: $uom, ')
+          ..write('qty: $qty, ')
+          ..write('conversionFactor: $conversionFactor, ')
+          ..write('referencePrice: $referencePrice, ')
+          ..write('costAllocationRatio: $costAllocationRatio, ')
+          ..write('currentStock: $currentStock, ')
+          ..write('currentCost: $currentCost, ')
+          ..write('unitCost: $unitCost, ')
+          ..write('totalCost: $totalCost, ')
+          ..write('stockBefore: $stockBefore, ')
+          ..write('stockAfter: $stockAfter, ')
+          ..write('qtyReceived: $qtyReceived, ')
+          ..write('qtyDifference: $qtyDifference, ')
+          ..write('differenceReason: $differenceReason, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    stockConversionId,
+    role,
+    sortOrder,
+    inventoryItemId,
+    name,
+    code,
+    barcode,
+    uom,
+    qty,
+    conversionFactor,
+    referencePrice,
+    costAllocationRatio,
+    currentStock,
+    currentCost,
+    unitCost,
+    totalCost,
+    stockBefore,
+    stockAfter,
+    qtyReceived,
+    qtyDifference,
+    differenceReason,
+    notes,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockConversionLineRow &&
+          other.id == this.id &&
+          other.stockConversionId == this.stockConversionId &&
+          other.role == this.role &&
+          other.sortOrder == this.sortOrder &&
+          other.inventoryItemId == this.inventoryItemId &&
+          other.name == this.name &&
+          other.code == this.code &&
+          other.barcode == this.barcode &&
+          other.uom == this.uom &&
+          other.qty == this.qty &&
+          other.conversionFactor == this.conversionFactor &&
+          other.referencePrice == this.referencePrice &&
+          other.costAllocationRatio == this.costAllocationRatio &&
+          other.currentStock == this.currentStock &&
+          other.currentCost == this.currentCost &&
+          other.unitCost == this.unitCost &&
+          other.totalCost == this.totalCost &&
+          other.stockBefore == this.stockBefore &&
+          other.stockAfter == this.stockAfter &&
+          other.qtyReceived == this.qtyReceived &&
+          other.qtyDifference == this.qtyDifference &&
+          other.differenceReason == this.differenceReason &&
+          other.notes == this.notes);
+}
+
+class StockConversionLinesCompanion
+    extends UpdateCompanion<StockConversionLineRow> {
+  final Value<String> id;
+  final Value<String> stockConversionId;
+  final Value<String> role;
+  final Value<int> sortOrder;
+  final Value<String> inventoryItemId;
+  final Value<String> name;
+  final Value<String?> code;
+  final Value<String?> barcode;
+  final Value<String> uom;
+  final Value<double> qty;
+  final Value<double?> conversionFactor;
+  final Value<double?> referencePrice;
+  final Value<double?> costAllocationRatio;
+  final Value<double?> currentStock;
+  final Value<double?> currentCost;
+  final Value<double?> unitCost;
+  final Value<double?> totalCost;
+  final Value<double?> stockBefore;
+  final Value<double?> stockAfter;
+  final Value<double> qtyReceived;
+  final Value<double> qtyDifference;
+  final Value<String?> differenceReason;
+  final Value<String?> notes;
+  final Value<int> rowid;
+  const StockConversionLinesCompanion({
+    this.id = const Value.absent(),
+    this.stockConversionId = const Value.absent(),
+    this.role = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.inventoryItemId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.code = const Value.absent(),
+    this.barcode = const Value.absent(),
+    this.uom = const Value.absent(),
+    this.qty = const Value.absent(),
+    this.conversionFactor = const Value.absent(),
+    this.referencePrice = const Value.absent(),
+    this.costAllocationRatio = const Value.absent(),
+    this.currentStock = const Value.absent(),
+    this.currentCost = const Value.absent(),
+    this.unitCost = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    this.stockBefore = const Value.absent(),
+    this.stockAfter = const Value.absent(),
+    this.qtyReceived = const Value.absent(),
+    this.qtyDifference = const Value.absent(),
+    this.differenceReason = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockConversionLinesCompanion.insert({
+    required String id,
+    required String stockConversionId,
+    required String role,
+    this.sortOrder = const Value.absent(),
+    required String inventoryItemId,
+    required String name,
+    this.code = const Value.absent(),
+    this.barcode = const Value.absent(),
+    this.uom = const Value.absent(),
+    required double qty,
+    this.conversionFactor = const Value.absent(),
+    this.referencePrice = const Value.absent(),
+    this.costAllocationRatio = const Value.absent(),
+    this.currentStock = const Value.absent(),
+    this.currentCost = const Value.absent(),
+    this.unitCost = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    this.stockBefore = const Value.absent(),
+    this.stockAfter = const Value.absent(),
+    this.qtyReceived = const Value.absent(),
+    this.qtyDifference = const Value.absent(),
+    this.differenceReason = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       stockConversionId = Value(stockConversionId),
+       role = Value(role),
+       inventoryItemId = Value(inventoryItemId),
+       name = Value(name),
+       qty = Value(qty);
+  static Insertable<StockConversionLineRow> custom({
+    Expression<String>? id,
+    Expression<String>? stockConversionId,
+    Expression<String>? role,
+    Expression<int>? sortOrder,
+    Expression<String>? inventoryItemId,
+    Expression<String>? name,
+    Expression<String>? code,
+    Expression<String>? barcode,
+    Expression<String>? uom,
+    Expression<double>? qty,
+    Expression<double>? conversionFactor,
+    Expression<double>? referencePrice,
+    Expression<double>? costAllocationRatio,
+    Expression<double>? currentStock,
+    Expression<double>? currentCost,
+    Expression<double>? unitCost,
+    Expression<double>? totalCost,
+    Expression<double>? stockBefore,
+    Expression<double>? stockAfter,
+    Expression<double>? qtyReceived,
+    Expression<double>? qtyDifference,
+    Expression<String>? differenceReason,
+    Expression<String>? notes,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (stockConversionId != null) 'stock_conversion_id': stockConversionId,
+      if (role != null) 'role': role,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (inventoryItemId != null) 'inventory_item_id': inventoryItemId,
+      if (name != null) 'name': name,
+      if (code != null) 'code': code,
+      if (barcode != null) 'barcode': barcode,
+      if (uom != null) 'uom': uom,
+      if (qty != null) 'qty': qty,
+      if (conversionFactor != null) 'conversion_factor': conversionFactor,
+      if (referencePrice != null) 'reference_price': referencePrice,
+      if (costAllocationRatio != null)
+        'cost_allocation_ratio': costAllocationRatio,
+      if (currentStock != null) 'current_stock': currentStock,
+      if (currentCost != null) 'current_cost': currentCost,
+      if (unitCost != null) 'unit_cost': unitCost,
+      if (totalCost != null) 'total_cost': totalCost,
+      if (stockBefore != null) 'stock_before': stockBefore,
+      if (stockAfter != null) 'stock_after': stockAfter,
+      if (qtyReceived != null) 'qty_received': qtyReceived,
+      if (qtyDifference != null) 'qty_difference': qtyDifference,
+      if (differenceReason != null) 'difference_reason': differenceReason,
+      if (notes != null) 'notes': notes,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockConversionLinesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? stockConversionId,
+    Value<String>? role,
+    Value<int>? sortOrder,
+    Value<String>? inventoryItemId,
+    Value<String>? name,
+    Value<String?>? code,
+    Value<String?>? barcode,
+    Value<String>? uom,
+    Value<double>? qty,
+    Value<double?>? conversionFactor,
+    Value<double?>? referencePrice,
+    Value<double?>? costAllocationRatio,
+    Value<double?>? currentStock,
+    Value<double?>? currentCost,
+    Value<double?>? unitCost,
+    Value<double?>? totalCost,
+    Value<double?>? stockBefore,
+    Value<double?>? stockAfter,
+    Value<double>? qtyReceived,
+    Value<double>? qtyDifference,
+    Value<String?>? differenceReason,
+    Value<String?>? notes,
+    Value<int>? rowid,
+  }) {
+    return StockConversionLinesCompanion(
+      id: id ?? this.id,
+      stockConversionId: stockConversionId ?? this.stockConversionId,
+      role: role ?? this.role,
+      sortOrder: sortOrder ?? this.sortOrder,
+      inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+      name: name ?? this.name,
+      code: code ?? this.code,
+      barcode: barcode ?? this.barcode,
+      uom: uom ?? this.uom,
+      qty: qty ?? this.qty,
+      conversionFactor: conversionFactor ?? this.conversionFactor,
+      referencePrice: referencePrice ?? this.referencePrice,
+      costAllocationRatio: costAllocationRatio ?? this.costAllocationRatio,
+      currentStock: currentStock ?? this.currentStock,
+      currentCost: currentCost ?? this.currentCost,
+      unitCost: unitCost ?? this.unitCost,
+      totalCost: totalCost ?? this.totalCost,
+      stockBefore: stockBefore ?? this.stockBefore,
+      stockAfter: stockAfter ?? this.stockAfter,
+      qtyReceived: qtyReceived ?? this.qtyReceived,
+      qtyDifference: qtyDifference ?? this.qtyDifference,
+      differenceReason: differenceReason ?? this.differenceReason,
+      notes: notes ?? this.notes,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (stockConversionId.present) {
+      map['stock_conversion_id'] = Variable<String>(stockConversionId.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (inventoryItemId.present) {
+      map['inventory_item_id'] = Variable<String>(inventoryItemId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (code.present) {
+      map['code'] = Variable<String>(code.value);
+    }
+    if (barcode.present) {
+      map['barcode'] = Variable<String>(barcode.value);
+    }
+    if (uom.present) {
+      map['uom'] = Variable<String>(uom.value);
+    }
+    if (qty.present) {
+      map['qty'] = Variable<double>(qty.value);
+    }
+    if (conversionFactor.present) {
+      map['conversion_factor'] = Variable<double>(conversionFactor.value);
+    }
+    if (referencePrice.present) {
+      map['reference_price'] = Variable<double>(referencePrice.value);
+    }
+    if (costAllocationRatio.present) {
+      map['cost_allocation_ratio'] = Variable<double>(
+        costAllocationRatio.value,
+      );
+    }
+    if (currentStock.present) {
+      map['current_stock'] = Variable<double>(currentStock.value);
+    }
+    if (currentCost.present) {
+      map['current_cost'] = Variable<double>(currentCost.value);
+    }
+    if (unitCost.present) {
+      map['unit_cost'] = Variable<double>(unitCost.value);
+    }
+    if (totalCost.present) {
+      map['total_cost'] = Variable<double>(totalCost.value);
+    }
+    if (stockBefore.present) {
+      map['stock_before'] = Variable<double>(stockBefore.value);
+    }
+    if (stockAfter.present) {
+      map['stock_after'] = Variable<double>(stockAfter.value);
+    }
+    if (qtyReceived.present) {
+      map['qty_received'] = Variable<double>(qtyReceived.value);
+    }
+    if (qtyDifference.present) {
+      map['qty_difference'] = Variable<double>(qtyDifference.value);
+    }
+    if (differenceReason.present) {
+      map['difference_reason'] = Variable<String>(differenceReason.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockConversionLinesCompanion(')
+          ..write('id: $id, ')
+          ..write('stockConversionId: $stockConversionId, ')
+          ..write('role: $role, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('name: $name, ')
+          ..write('code: $code, ')
+          ..write('barcode: $barcode, ')
+          ..write('uom: $uom, ')
+          ..write('qty: $qty, ')
+          ..write('conversionFactor: $conversionFactor, ')
+          ..write('referencePrice: $referencePrice, ')
+          ..write('costAllocationRatio: $costAllocationRatio, ')
+          ..write('currentStock: $currentStock, ')
+          ..write('currentCost: $currentCost, ')
+          ..write('unitCost: $unitCost, ')
+          ..write('totalCost: $totalCost, ')
+          ..write('stockBefore: $stockBefore, ')
+          ..write('stockAfter: $stockAfter, ')
+          ..write('qtyReceived: $qtyReceived, ')
+          ..write('qtyDifference: $qtyDifference, ')
+          ..write('differenceReason: $differenceReason, ')
+          ..write('notes: $notes, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StockTransfersTable extends StockTransfers
+    with TableInfo<$StockTransfersTable, StockTransferRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockTransfersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transferNumberMeta = const VerificationMeta(
+    'transferNumber',
+  );
+  @override
+  late final GeneratedColumn<String> transferNumber = GeneratedColumn<String>(
+    'transfer_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromOutletIdMeta = const VerificationMeta(
+    'fromOutletId',
+  );
+  @override
+  late final GeneratedColumn<String> fromOutletId = GeneratedColumn<String>(
+    'from_outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromOutletNameMeta = const VerificationMeta(
+    'fromOutletName',
+  );
+  @override
+  late final GeneratedColumn<String> fromOutletName = GeneratedColumn<String>(
+    'from_outlet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _toOutletIdMeta = const VerificationMeta(
+    'toOutletId',
+  );
+  @override
+  late final GeneratedColumn<String> toOutletId = GeneratedColumn<String>(
+    'to_outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _toOutletNameMeta = const VerificationMeta(
+    'toOutletName',
+  );
+  @override
+  late final GeneratedColumn<String> toOutletName = GeneratedColumn<String>(
+    'to_outlet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _transferModeMeta = const VerificationMeta(
+    'transferMode',
+  );
+  @override
+  late final GeneratedColumn<String> transferMode = GeneratedColumn<String>(
+    'transfer_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('direct'),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('draft'),
+  );
+  static const VerificationMeta _requiresApprovalMeta = const VerificationMeta(
+    'requiresApproval',
+  );
+  @override
+  late final GeneratedColumn<bool> requiresApproval = GeneratedColumn<bool>(
+    'requires_approval',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("requires_approval" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _requestedByMeta = const VerificationMeta(
+    'requestedBy',
+  );
+  @override
+  late final GeneratedColumn<String> requestedBy = GeneratedColumn<String>(
+    'requested_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _requesterNameMeta = const VerificationMeta(
+    'requesterName',
+  );
+  @override
+  late final GeneratedColumn<String> requesterName = GeneratedColumn<String>(
+    'requester_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approvedByMeta = const VerificationMeta(
+    'approvedBy',
+  );
+  @override
+  late final GeneratedColumn<String> approvedBy = GeneratedColumn<String>(
+    'approved_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _approverNameMeta = const VerificationMeta(
+    'approverName',
+  );
+  @override
+  late final GeneratedColumn<String> approverName = GeneratedColumn<String>(
+    'approver_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _shippedByMeta = const VerificationMeta(
+    'shippedBy',
+  );
+  @override
+  late final GeneratedColumn<String> shippedBy = GeneratedColumn<String>(
+    'shipped_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _shipperNameMeta = const VerificationMeta(
+    'shipperName',
+  );
+  @override
+  late final GeneratedColumn<String> shipperName = GeneratedColumn<String>(
+    'shipper_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _shippedAtMeta = const VerificationMeta(
+    'shippedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> shippedAt = GeneratedColumn<DateTime>(
+    'shipped_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receivedByMeta = const VerificationMeta(
+    'receivedBy',
+  );
+  @override
+  late final GeneratedColumn<String> receivedBy = GeneratedColumn<String>(
+    'received_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receiverNameMeta = const VerificationMeta(
+    'receiverName',
+  );
+  @override
+  late final GeneratedColumn<String> receiverName = GeneratedColumn<String>(
+    'receiver_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receivedAtMeta = const VerificationMeta(
+    'receivedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> receivedAt = GeneratedColumn<DateTime>(
+    'received_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectedByMeta = const VerificationMeta(
+    'rejectedBy',
+  );
+  @override
+  late final GeneratedColumn<String> rejectedBy = GeneratedColumn<String>(
+    'rejected_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejecterNameMeta = const VerificationMeta(
+    'rejecterName',
+  );
+  @override
+  late final GeneratedColumn<String> rejecterName = GeneratedColumn<String>(
+    'rejecter_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectedAtMeta = const VerificationMeta(
+    'rejectedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> rejectedAt = GeneratedColumn<DateTime>(
+    'rejected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectionReasonMeta = const VerificationMeta(
+    'rejectionReason',
+  );
+  @override
+  late final GeneratedColumn<String> rejectionReason = GeneratedColumn<String>(
+    'rejection_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedByMeta = const VerificationMeta(
+    'voidedBy',
+  );
+  @override
+  late final GeneratedColumn<String> voidedBy = GeneratedColumn<String>(
+    'voided_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedByNameMeta = const VerificationMeta(
+    'voidedByName',
+  );
+  @override
+  late final GeneratedColumn<String> voidedByName = GeneratedColumn<String>(
+    'voided_by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidedAtMeta = const VerificationMeta(
+    'voidedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> voidedAt = GeneratedColumn<DateTime>(
+    'voided_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voidReasonMeta = const VerificationMeta(
+    'voidReason',
+  );
+  @override
+  late final GeneratedColumn<String> voidReason = GeneratedColumn<String>(
+    'void_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _itemsCountMeta = const VerificationMeta(
+    'itemsCount',
+  );
+  @override
+  late final GeneratedColumn<int> itemsCount = GeneratedColumn<int>(
+    'items_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _canViewHppMeta = const VerificationMeta(
+    'canViewHpp',
+  );
+  @override
+  late final GeneratedColumn<bool> canViewHpp = GeneratedColumn<bool>(
+    'can_view_hpp',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_view_hpp" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _totalCostMeta = const VerificationMeta(
+    'totalCost',
+  );
+  @override
+  late final GeneratedColumn<double> totalCost = GeneratedColumn<double>(
+    'total_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    transferNumber,
+    fromOutletId,
+    fromOutletName,
+    toOutletId,
+    toOutletName,
+    transferMode,
+    status,
+    requiresApproval,
+    notes,
+    requestedBy,
+    requesterName,
+    approvedBy,
+    approverName,
+    shippedBy,
+    shipperName,
+    shippedAt,
+    receivedBy,
+    receiverName,
+    receivedAt,
+    rejectedBy,
+    rejecterName,
+    rejectedAt,
+    rejectionReason,
+    voidedBy,
+    voidedByName,
+    voidedAt,
+    voidReason,
+    itemsCount,
+    canViewHpp,
+    totalCost,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_transfers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockTransferRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('transfer_number')) {
+      context.handle(
+        _transferNumberMeta,
+        transferNumber.isAcceptableOrUnknown(
+          data['transfer_number']!,
+          _transferNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transferNumberMeta);
+    }
+    if (data.containsKey('from_outlet_id')) {
+      context.handle(
+        _fromOutletIdMeta,
+        fromOutletId.isAcceptableOrUnknown(
+          data['from_outlet_id']!,
+          _fromOutletIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fromOutletIdMeta);
+    }
+    if (data.containsKey('from_outlet_name')) {
+      context.handle(
+        _fromOutletNameMeta,
+        fromOutletName.isAcceptableOrUnknown(
+          data['from_outlet_name']!,
+          _fromOutletNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('to_outlet_id')) {
+      context.handle(
+        _toOutletIdMeta,
+        toOutletId.isAcceptableOrUnknown(
+          data['to_outlet_id']!,
+          _toOutletIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_toOutletIdMeta);
+    }
+    if (data.containsKey('to_outlet_name')) {
+      context.handle(
+        _toOutletNameMeta,
+        toOutletName.isAcceptableOrUnknown(
+          data['to_outlet_name']!,
+          _toOutletNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('transfer_mode')) {
+      context.handle(
+        _transferModeMeta,
+        transferMode.isAcceptableOrUnknown(
+          data['transfer_mode']!,
+          _transferModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('requires_approval')) {
+      context.handle(
+        _requiresApprovalMeta,
+        requiresApproval.isAcceptableOrUnknown(
+          data['requires_approval']!,
+          _requiresApprovalMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('requested_by')) {
+      context.handle(
+        _requestedByMeta,
+        requestedBy.isAcceptableOrUnknown(
+          data['requested_by']!,
+          _requestedByMeta,
+        ),
+      );
+    }
+    if (data.containsKey('requester_name')) {
+      context.handle(
+        _requesterNameMeta,
+        requesterName.isAcceptableOrUnknown(
+          data['requester_name']!,
+          _requesterNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('approved_by')) {
+      context.handle(
+        _approvedByMeta,
+        approvedBy.isAcceptableOrUnknown(data['approved_by']!, _approvedByMeta),
+      );
+    }
+    if (data.containsKey('approver_name')) {
+      context.handle(
+        _approverNameMeta,
+        approverName.isAcceptableOrUnknown(
+          data['approver_name']!,
+          _approverNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('shipped_by')) {
+      context.handle(
+        _shippedByMeta,
+        shippedBy.isAcceptableOrUnknown(data['shipped_by']!, _shippedByMeta),
+      );
+    }
+    if (data.containsKey('shipper_name')) {
+      context.handle(
+        _shipperNameMeta,
+        shipperName.isAcceptableOrUnknown(
+          data['shipper_name']!,
+          _shipperNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('shipped_at')) {
+      context.handle(
+        _shippedAtMeta,
+        shippedAt.isAcceptableOrUnknown(data['shipped_at']!, _shippedAtMeta),
+      );
+    }
+    if (data.containsKey('received_by')) {
+      context.handle(
+        _receivedByMeta,
+        receivedBy.isAcceptableOrUnknown(data['received_by']!, _receivedByMeta),
+      );
+    }
+    if (data.containsKey('receiver_name')) {
+      context.handle(
+        _receiverNameMeta,
+        receiverName.isAcceptableOrUnknown(
+          data['receiver_name']!,
+          _receiverNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('received_at')) {
+      context.handle(
+        _receivedAtMeta,
+        receivedAt.isAcceptableOrUnknown(data['received_at']!, _receivedAtMeta),
+      );
+    }
+    if (data.containsKey('rejected_by')) {
+      context.handle(
+        _rejectedByMeta,
+        rejectedBy.isAcceptableOrUnknown(data['rejected_by']!, _rejectedByMeta),
+      );
+    }
+    if (data.containsKey('rejecter_name')) {
+      context.handle(
+        _rejecterNameMeta,
+        rejecterName.isAcceptableOrUnknown(
+          data['rejecter_name']!,
+          _rejecterNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rejected_at')) {
+      context.handle(
+        _rejectedAtMeta,
+        rejectedAt.isAcceptableOrUnknown(data['rejected_at']!, _rejectedAtMeta),
+      );
+    }
+    if (data.containsKey('rejection_reason')) {
+      context.handle(
+        _rejectionReasonMeta,
+        rejectionReason.isAcceptableOrUnknown(
+          data['rejection_reason']!,
+          _rejectionReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('voided_by')) {
+      context.handle(
+        _voidedByMeta,
+        voidedBy.isAcceptableOrUnknown(data['voided_by']!, _voidedByMeta),
+      );
+    }
+    if (data.containsKey('voided_by_name')) {
+      context.handle(
+        _voidedByNameMeta,
+        voidedByName.isAcceptableOrUnknown(
+          data['voided_by_name']!,
+          _voidedByNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('voided_at')) {
+      context.handle(
+        _voidedAtMeta,
+        voidedAt.isAcceptableOrUnknown(data['voided_at']!, _voidedAtMeta),
+      );
+    }
+    if (data.containsKey('void_reason')) {
+      context.handle(
+        _voidReasonMeta,
+        voidReason.isAcceptableOrUnknown(data['void_reason']!, _voidReasonMeta),
+      );
+    }
+    if (data.containsKey('items_count')) {
+      context.handle(
+        _itemsCountMeta,
+        itemsCount.isAcceptableOrUnknown(data['items_count']!, _itemsCountMeta),
+      );
+    }
+    if (data.containsKey('can_view_hpp')) {
+      context.handle(
+        _canViewHppMeta,
+        canViewHpp.isAcceptableOrUnknown(
+          data['can_view_hpp']!,
+          _canViewHppMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_cost')) {
+      context.handle(
+        _totalCostMeta,
+        totalCost.isAcceptableOrUnknown(data['total_cost']!, _totalCostMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockTransferRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockTransferRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      transferNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transfer_number'],
+      )!,
+      fromOutletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_outlet_id'],
+      )!,
+      fromOutletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_outlet_name'],
+      ),
+      toOutletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_outlet_id'],
+      )!,
+      toOutletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_outlet_name'],
+      ),
+      transferMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transfer_mode'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      requiresApproval: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}requires_approval'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      requestedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}requested_by'],
+      ),
+      requesterName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}requester_name'],
+      ),
+      approvedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approved_by'],
+      ),
+      approverName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approver_name'],
+      ),
+      shippedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}shipped_by'],
+      ),
+      shipperName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}shipper_name'],
+      ),
+      shippedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}shipped_at'],
+      ),
+      receivedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}received_by'],
+      ),
+      receiverName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}receiver_name'],
+      ),
+      receivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}received_at'],
+      ),
+      rejectedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejected_by'],
+      ),
+      rejecterName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejecter_name'],
+      ),
+      rejectedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}rejected_at'],
+      ),
+      rejectionReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejection_reason'],
+      ),
+      voidedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voided_by'],
+      ),
+      voidedByName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}voided_by_name'],
+      ),
+      voidedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}voided_at'],
+      ),
+      voidReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}void_reason'],
+      ),
+      itemsCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}items_count'],
+      )!,
+      canViewHpp: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_view_hpp'],
+      )!,
+      totalCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_cost'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $StockTransfersTable createAlias(String alias) {
+    return $StockTransfersTable(attachedDatabase, alias);
+  }
+}
+
+class StockTransferRow extends DataClass
+    implements Insertable<StockTransferRow> {
+  final String id;
+  final String transferNumber;
+  final String fromOutletId;
+  final String? fromOutletName;
+  final String toOutletId;
+  final String? toOutletName;
+  final String transferMode;
+  final String status;
+  final bool requiresApproval;
+  final String? notes;
+  final String? requestedBy;
+  final String? requesterName;
+  final String? approvedBy;
+  final String? approverName;
+  final String? shippedBy;
+  final String? shipperName;
+  final DateTime? shippedAt;
+  final String? receivedBy;
+  final String? receiverName;
+  final DateTime? receivedAt;
+  final String? rejectedBy;
+  final String? rejecterName;
+  final DateTime? rejectedAt;
+  final String? rejectionReason;
+  final String? voidedBy;
+  final String? voidedByName;
+  final DateTime? voidedAt;
+  final String? voidReason;
+  final int itemsCount;
+  final bool canViewHpp;
+  final double? totalCost;
+  final DateTime createdAt;
+  final DateTime? updatedAt;
+  const StockTransferRow({
+    required this.id,
+    required this.transferNumber,
+    required this.fromOutletId,
+    this.fromOutletName,
+    required this.toOutletId,
+    this.toOutletName,
+    required this.transferMode,
+    required this.status,
+    required this.requiresApproval,
+    this.notes,
+    this.requestedBy,
+    this.requesterName,
+    this.approvedBy,
+    this.approverName,
+    this.shippedBy,
+    this.shipperName,
+    this.shippedAt,
+    this.receivedBy,
+    this.receiverName,
+    this.receivedAt,
+    this.rejectedBy,
+    this.rejecterName,
+    this.rejectedAt,
+    this.rejectionReason,
+    this.voidedBy,
+    this.voidedByName,
+    this.voidedAt,
+    this.voidReason,
+    required this.itemsCount,
+    required this.canViewHpp,
+    this.totalCost,
+    required this.createdAt,
+    this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['transfer_number'] = Variable<String>(transferNumber);
+    map['from_outlet_id'] = Variable<String>(fromOutletId);
+    if (!nullToAbsent || fromOutletName != null) {
+      map['from_outlet_name'] = Variable<String>(fromOutletName);
+    }
+    map['to_outlet_id'] = Variable<String>(toOutletId);
+    if (!nullToAbsent || toOutletName != null) {
+      map['to_outlet_name'] = Variable<String>(toOutletName);
+    }
+    map['transfer_mode'] = Variable<String>(transferMode);
+    map['status'] = Variable<String>(status);
+    map['requires_approval'] = Variable<bool>(requiresApproval);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || requestedBy != null) {
+      map['requested_by'] = Variable<String>(requestedBy);
+    }
+    if (!nullToAbsent || requesterName != null) {
+      map['requester_name'] = Variable<String>(requesterName);
+    }
+    if (!nullToAbsent || approvedBy != null) {
+      map['approved_by'] = Variable<String>(approvedBy);
+    }
+    if (!nullToAbsent || approverName != null) {
+      map['approver_name'] = Variable<String>(approverName);
+    }
+    if (!nullToAbsent || shippedBy != null) {
+      map['shipped_by'] = Variable<String>(shippedBy);
+    }
+    if (!nullToAbsent || shipperName != null) {
+      map['shipper_name'] = Variable<String>(shipperName);
+    }
+    if (!nullToAbsent || shippedAt != null) {
+      map['shipped_at'] = Variable<DateTime>(shippedAt);
+    }
+    if (!nullToAbsent || receivedBy != null) {
+      map['received_by'] = Variable<String>(receivedBy);
+    }
+    if (!nullToAbsent || receiverName != null) {
+      map['receiver_name'] = Variable<String>(receiverName);
+    }
+    if (!nullToAbsent || receivedAt != null) {
+      map['received_at'] = Variable<DateTime>(receivedAt);
+    }
+    if (!nullToAbsent || rejectedBy != null) {
+      map['rejected_by'] = Variable<String>(rejectedBy);
+    }
+    if (!nullToAbsent || rejecterName != null) {
+      map['rejecter_name'] = Variable<String>(rejecterName);
+    }
+    if (!nullToAbsent || rejectedAt != null) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt);
+    }
+    if (!nullToAbsent || rejectionReason != null) {
+      map['rejection_reason'] = Variable<String>(rejectionReason);
+    }
+    if (!nullToAbsent || voidedBy != null) {
+      map['voided_by'] = Variable<String>(voidedBy);
+    }
+    if (!nullToAbsent || voidedByName != null) {
+      map['voided_by_name'] = Variable<String>(voidedByName);
+    }
+    if (!nullToAbsent || voidedAt != null) {
+      map['voided_at'] = Variable<DateTime>(voidedAt);
+    }
+    if (!nullToAbsent || voidReason != null) {
+      map['void_reason'] = Variable<String>(voidReason);
+    }
+    map['items_count'] = Variable<int>(itemsCount);
+    map['can_view_hpp'] = Variable<bool>(canViewHpp);
+    if (!nullToAbsent || totalCost != null) {
+      map['total_cost'] = Variable<double>(totalCost);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    return map;
+  }
+
+  StockTransfersCompanion toCompanion(bool nullToAbsent) {
+    return StockTransfersCompanion(
+      id: Value(id),
+      transferNumber: Value(transferNumber),
+      fromOutletId: Value(fromOutletId),
+      fromOutletName: fromOutletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fromOutletName),
+      toOutletId: Value(toOutletId),
+      toOutletName: toOutletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toOutletName),
+      transferMode: Value(transferMode),
+      status: Value(status),
+      requiresApproval: Value(requiresApproval),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      requestedBy: requestedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(requestedBy),
+      requesterName: requesterName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(requesterName),
+      approvedBy: approvedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvedBy),
+      approverName: approverName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approverName),
+      shippedBy: shippedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(shippedBy),
+      shipperName: shipperName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(shipperName),
+      shippedAt: shippedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(shippedAt),
+      receivedBy: receivedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receivedBy),
+      receiverName: receiverName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receiverName),
+      receivedAt: receivedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(receivedAt),
+      rejectedBy: rejectedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedBy),
+      rejecterName: rejecterName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejecterName),
+      rejectedAt: rejectedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedAt),
+      rejectionReason: rejectionReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectionReason),
+      voidedBy: voidedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedBy),
+      voidedByName: voidedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedByName),
+      voidedAt: voidedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidedAt),
+      voidReason: voidReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(voidReason),
+      itemsCount: Value(itemsCount),
+      canViewHpp: Value(canViewHpp),
+      totalCost: totalCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalCost),
+      createdAt: Value(createdAt),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+    );
+  }
+
+  factory StockTransferRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockTransferRow(
+      id: serializer.fromJson<String>(json['id']),
+      transferNumber: serializer.fromJson<String>(json['transferNumber']),
+      fromOutletId: serializer.fromJson<String>(json['fromOutletId']),
+      fromOutletName: serializer.fromJson<String?>(json['fromOutletName']),
+      toOutletId: serializer.fromJson<String>(json['toOutletId']),
+      toOutletName: serializer.fromJson<String?>(json['toOutletName']),
+      transferMode: serializer.fromJson<String>(json['transferMode']),
+      status: serializer.fromJson<String>(json['status']),
+      requiresApproval: serializer.fromJson<bool>(json['requiresApproval']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      requestedBy: serializer.fromJson<String?>(json['requestedBy']),
+      requesterName: serializer.fromJson<String?>(json['requesterName']),
+      approvedBy: serializer.fromJson<String?>(json['approvedBy']),
+      approverName: serializer.fromJson<String?>(json['approverName']),
+      shippedBy: serializer.fromJson<String?>(json['shippedBy']),
+      shipperName: serializer.fromJson<String?>(json['shipperName']),
+      shippedAt: serializer.fromJson<DateTime?>(json['shippedAt']),
+      receivedBy: serializer.fromJson<String?>(json['receivedBy']),
+      receiverName: serializer.fromJson<String?>(json['receiverName']),
+      receivedAt: serializer.fromJson<DateTime?>(json['receivedAt']),
+      rejectedBy: serializer.fromJson<String?>(json['rejectedBy']),
+      rejecterName: serializer.fromJson<String?>(json['rejecterName']),
+      rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
+      rejectionReason: serializer.fromJson<String?>(json['rejectionReason']),
+      voidedBy: serializer.fromJson<String?>(json['voidedBy']),
+      voidedByName: serializer.fromJson<String?>(json['voidedByName']),
+      voidedAt: serializer.fromJson<DateTime?>(json['voidedAt']),
+      voidReason: serializer.fromJson<String?>(json['voidReason']),
+      itemsCount: serializer.fromJson<int>(json['itemsCount']),
+      canViewHpp: serializer.fromJson<bool>(json['canViewHpp']),
+      totalCost: serializer.fromJson<double?>(json['totalCost']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'transferNumber': serializer.toJson<String>(transferNumber),
+      'fromOutletId': serializer.toJson<String>(fromOutletId),
+      'fromOutletName': serializer.toJson<String?>(fromOutletName),
+      'toOutletId': serializer.toJson<String>(toOutletId),
+      'toOutletName': serializer.toJson<String?>(toOutletName),
+      'transferMode': serializer.toJson<String>(transferMode),
+      'status': serializer.toJson<String>(status),
+      'requiresApproval': serializer.toJson<bool>(requiresApproval),
+      'notes': serializer.toJson<String?>(notes),
+      'requestedBy': serializer.toJson<String?>(requestedBy),
+      'requesterName': serializer.toJson<String?>(requesterName),
+      'approvedBy': serializer.toJson<String?>(approvedBy),
+      'approverName': serializer.toJson<String?>(approverName),
+      'shippedBy': serializer.toJson<String?>(shippedBy),
+      'shipperName': serializer.toJson<String?>(shipperName),
+      'shippedAt': serializer.toJson<DateTime?>(shippedAt),
+      'receivedBy': serializer.toJson<String?>(receivedBy),
+      'receiverName': serializer.toJson<String?>(receiverName),
+      'receivedAt': serializer.toJson<DateTime?>(receivedAt),
+      'rejectedBy': serializer.toJson<String?>(rejectedBy),
+      'rejecterName': serializer.toJson<String?>(rejecterName),
+      'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
+      'rejectionReason': serializer.toJson<String?>(rejectionReason),
+      'voidedBy': serializer.toJson<String?>(voidedBy),
+      'voidedByName': serializer.toJson<String?>(voidedByName),
+      'voidedAt': serializer.toJson<DateTime?>(voidedAt),
+      'voidReason': serializer.toJson<String?>(voidReason),
+      'itemsCount': serializer.toJson<int>(itemsCount),
+      'canViewHpp': serializer.toJson<bool>(canViewHpp),
+      'totalCost': serializer.toJson<double?>(totalCost),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+    };
+  }
+
+  StockTransferRow copyWith({
+    String? id,
+    String? transferNumber,
+    String? fromOutletId,
+    Value<String?> fromOutletName = const Value.absent(),
+    String? toOutletId,
+    Value<String?> toOutletName = const Value.absent(),
+    String? transferMode,
+    String? status,
+    bool? requiresApproval,
+    Value<String?> notes = const Value.absent(),
+    Value<String?> requestedBy = const Value.absent(),
+    Value<String?> requesterName = const Value.absent(),
+    Value<String?> approvedBy = const Value.absent(),
+    Value<String?> approverName = const Value.absent(),
+    Value<String?> shippedBy = const Value.absent(),
+    Value<String?> shipperName = const Value.absent(),
+    Value<DateTime?> shippedAt = const Value.absent(),
+    Value<String?> receivedBy = const Value.absent(),
+    Value<String?> receiverName = const Value.absent(),
+    Value<DateTime?> receivedAt = const Value.absent(),
+    Value<String?> rejectedBy = const Value.absent(),
+    Value<String?> rejecterName = const Value.absent(),
+    Value<DateTime?> rejectedAt = const Value.absent(),
+    Value<String?> rejectionReason = const Value.absent(),
+    Value<String?> voidedBy = const Value.absent(),
+    Value<String?> voidedByName = const Value.absent(),
+    Value<DateTime?> voidedAt = const Value.absent(),
+    Value<String?> voidReason = const Value.absent(),
+    int? itemsCount,
+    bool? canViewHpp,
+    Value<double?> totalCost = const Value.absent(),
+    DateTime? createdAt,
+    Value<DateTime?> updatedAt = const Value.absent(),
+  }) => StockTransferRow(
+    id: id ?? this.id,
+    transferNumber: transferNumber ?? this.transferNumber,
+    fromOutletId: fromOutletId ?? this.fromOutletId,
+    fromOutletName: fromOutletName.present
+        ? fromOutletName.value
+        : this.fromOutletName,
+    toOutletId: toOutletId ?? this.toOutletId,
+    toOutletName: toOutletName.present ? toOutletName.value : this.toOutletName,
+    transferMode: transferMode ?? this.transferMode,
+    status: status ?? this.status,
+    requiresApproval: requiresApproval ?? this.requiresApproval,
+    notes: notes.present ? notes.value : this.notes,
+    requestedBy: requestedBy.present ? requestedBy.value : this.requestedBy,
+    requesterName: requesterName.present
+        ? requesterName.value
+        : this.requesterName,
+    approvedBy: approvedBy.present ? approvedBy.value : this.approvedBy,
+    approverName: approverName.present ? approverName.value : this.approverName,
+    shippedBy: shippedBy.present ? shippedBy.value : this.shippedBy,
+    shipperName: shipperName.present ? shipperName.value : this.shipperName,
+    shippedAt: shippedAt.present ? shippedAt.value : this.shippedAt,
+    receivedBy: receivedBy.present ? receivedBy.value : this.receivedBy,
+    receiverName: receiverName.present ? receiverName.value : this.receiverName,
+    receivedAt: receivedAt.present ? receivedAt.value : this.receivedAt,
+    rejectedBy: rejectedBy.present ? rejectedBy.value : this.rejectedBy,
+    rejecterName: rejecterName.present ? rejecterName.value : this.rejecterName,
+    rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
+    rejectionReason: rejectionReason.present
+        ? rejectionReason.value
+        : this.rejectionReason,
+    voidedBy: voidedBy.present ? voidedBy.value : this.voidedBy,
+    voidedByName: voidedByName.present ? voidedByName.value : this.voidedByName,
+    voidedAt: voidedAt.present ? voidedAt.value : this.voidedAt,
+    voidReason: voidReason.present ? voidReason.value : this.voidReason,
+    itemsCount: itemsCount ?? this.itemsCount,
+    canViewHpp: canViewHpp ?? this.canViewHpp,
+    totalCost: totalCost.present ? totalCost.value : this.totalCost,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+  );
+  StockTransferRow copyWithCompanion(StockTransfersCompanion data) {
+    return StockTransferRow(
+      id: data.id.present ? data.id.value : this.id,
+      transferNumber: data.transferNumber.present
+          ? data.transferNumber.value
+          : this.transferNumber,
+      fromOutletId: data.fromOutletId.present
+          ? data.fromOutletId.value
+          : this.fromOutletId,
+      fromOutletName: data.fromOutletName.present
+          ? data.fromOutletName.value
+          : this.fromOutletName,
+      toOutletId: data.toOutletId.present
+          ? data.toOutletId.value
+          : this.toOutletId,
+      toOutletName: data.toOutletName.present
+          ? data.toOutletName.value
+          : this.toOutletName,
+      transferMode: data.transferMode.present
+          ? data.transferMode.value
+          : this.transferMode,
+      status: data.status.present ? data.status.value : this.status,
+      requiresApproval: data.requiresApproval.present
+          ? data.requiresApproval.value
+          : this.requiresApproval,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      requestedBy: data.requestedBy.present
+          ? data.requestedBy.value
+          : this.requestedBy,
+      requesterName: data.requesterName.present
+          ? data.requesterName.value
+          : this.requesterName,
+      approvedBy: data.approvedBy.present
+          ? data.approvedBy.value
+          : this.approvedBy,
+      approverName: data.approverName.present
+          ? data.approverName.value
+          : this.approverName,
+      shippedBy: data.shippedBy.present ? data.shippedBy.value : this.shippedBy,
+      shipperName: data.shipperName.present
+          ? data.shipperName.value
+          : this.shipperName,
+      shippedAt: data.shippedAt.present ? data.shippedAt.value : this.shippedAt,
+      receivedBy: data.receivedBy.present
+          ? data.receivedBy.value
+          : this.receivedBy,
+      receiverName: data.receiverName.present
+          ? data.receiverName.value
+          : this.receiverName,
+      receivedAt: data.receivedAt.present
+          ? data.receivedAt.value
+          : this.receivedAt,
+      rejectedBy: data.rejectedBy.present
+          ? data.rejectedBy.value
+          : this.rejectedBy,
+      rejecterName: data.rejecterName.present
+          ? data.rejecterName.value
+          : this.rejecterName,
+      rejectedAt: data.rejectedAt.present
+          ? data.rejectedAt.value
+          : this.rejectedAt,
+      rejectionReason: data.rejectionReason.present
+          ? data.rejectionReason.value
+          : this.rejectionReason,
+      voidedBy: data.voidedBy.present ? data.voidedBy.value : this.voidedBy,
+      voidedByName: data.voidedByName.present
+          ? data.voidedByName.value
+          : this.voidedByName,
+      voidedAt: data.voidedAt.present ? data.voidedAt.value : this.voidedAt,
+      voidReason: data.voidReason.present
+          ? data.voidReason.value
+          : this.voidReason,
+      itemsCount: data.itemsCount.present
+          ? data.itemsCount.value
+          : this.itemsCount,
+      canViewHpp: data.canViewHpp.present
+          ? data.canViewHpp.value
+          : this.canViewHpp,
+      totalCost: data.totalCost.present ? data.totalCost.value : this.totalCost,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockTransferRow(')
+          ..write('id: $id, ')
+          ..write('transferNumber: $transferNumber, ')
+          ..write('fromOutletId: $fromOutletId, ')
+          ..write('fromOutletName: $fromOutletName, ')
+          ..write('toOutletId: $toOutletId, ')
+          ..write('toOutletName: $toOutletName, ')
+          ..write('transferMode: $transferMode, ')
+          ..write('status: $status, ')
+          ..write('requiresApproval: $requiresApproval, ')
+          ..write('notes: $notes, ')
+          ..write('requestedBy: $requestedBy, ')
+          ..write('requesterName: $requesterName, ')
+          ..write('approvedBy: $approvedBy, ')
+          ..write('approverName: $approverName, ')
+          ..write('shippedBy: $shippedBy, ')
+          ..write('shipperName: $shipperName, ')
+          ..write('shippedAt: $shippedAt, ')
+          ..write('receivedBy: $receivedBy, ')
+          ..write('receiverName: $receiverName, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('rejectedBy: $rejectedBy, ')
+          ..write('rejecterName: $rejecterName, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('rejectionReason: $rejectionReason, ')
+          ..write('voidedBy: $voidedBy, ')
+          ..write('voidedByName: $voidedByName, ')
+          ..write('voidedAt: $voidedAt, ')
+          ..write('voidReason: $voidReason, ')
+          ..write('itemsCount: $itemsCount, ')
+          ..write('canViewHpp: $canViewHpp, ')
+          ..write('totalCost: $totalCost, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    transferNumber,
+    fromOutletId,
+    fromOutletName,
+    toOutletId,
+    toOutletName,
+    transferMode,
+    status,
+    requiresApproval,
+    notes,
+    requestedBy,
+    requesterName,
+    approvedBy,
+    approverName,
+    shippedBy,
+    shipperName,
+    shippedAt,
+    receivedBy,
+    receiverName,
+    receivedAt,
+    rejectedBy,
+    rejecterName,
+    rejectedAt,
+    rejectionReason,
+    voidedBy,
+    voidedByName,
+    voidedAt,
+    voidReason,
+    itemsCount,
+    canViewHpp,
+    totalCost,
+    createdAt,
+    updatedAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockTransferRow &&
+          other.id == this.id &&
+          other.transferNumber == this.transferNumber &&
+          other.fromOutletId == this.fromOutletId &&
+          other.fromOutletName == this.fromOutletName &&
+          other.toOutletId == this.toOutletId &&
+          other.toOutletName == this.toOutletName &&
+          other.transferMode == this.transferMode &&
+          other.status == this.status &&
+          other.requiresApproval == this.requiresApproval &&
+          other.notes == this.notes &&
+          other.requestedBy == this.requestedBy &&
+          other.requesterName == this.requesterName &&
+          other.approvedBy == this.approvedBy &&
+          other.approverName == this.approverName &&
+          other.shippedBy == this.shippedBy &&
+          other.shipperName == this.shipperName &&
+          other.shippedAt == this.shippedAt &&
+          other.receivedBy == this.receivedBy &&
+          other.receiverName == this.receiverName &&
+          other.receivedAt == this.receivedAt &&
+          other.rejectedBy == this.rejectedBy &&
+          other.rejecterName == this.rejecterName &&
+          other.rejectedAt == this.rejectedAt &&
+          other.rejectionReason == this.rejectionReason &&
+          other.voidedBy == this.voidedBy &&
+          other.voidedByName == this.voidedByName &&
+          other.voidedAt == this.voidedAt &&
+          other.voidReason == this.voidReason &&
+          other.itemsCount == this.itemsCount &&
+          other.canViewHpp == this.canViewHpp &&
+          other.totalCost == this.totalCost &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
+  final Value<String> id;
+  final Value<String> transferNumber;
+  final Value<String> fromOutletId;
+  final Value<String?> fromOutletName;
+  final Value<String> toOutletId;
+  final Value<String?> toOutletName;
+  final Value<String> transferMode;
+  final Value<String> status;
+  final Value<bool> requiresApproval;
+  final Value<String?> notes;
+  final Value<String?> requestedBy;
+  final Value<String?> requesterName;
+  final Value<String?> approvedBy;
+  final Value<String?> approverName;
+  final Value<String?> shippedBy;
+  final Value<String?> shipperName;
+  final Value<DateTime?> shippedAt;
+  final Value<String?> receivedBy;
+  final Value<String?> receiverName;
+  final Value<DateTime?> receivedAt;
+  final Value<String?> rejectedBy;
+  final Value<String?> rejecterName;
+  final Value<DateTime?> rejectedAt;
+  final Value<String?> rejectionReason;
+  final Value<String?> voidedBy;
+  final Value<String?> voidedByName;
+  final Value<DateTime?> voidedAt;
+  final Value<String?> voidReason;
+  final Value<int> itemsCount;
+  final Value<bool> canViewHpp;
+  final Value<double?> totalCost;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> updatedAt;
+  final Value<int> rowid;
+  const StockTransfersCompanion({
+    this.id = const Value.absent(),
+    this.transferNumber = const Value.absent(),
+    this.fromOutletId = const Value.absent(),
+    this.fromOutletName = const Value.absent(),
+    this.toOutletId = const Value.absent(),
+    this.toOutletName = const Value.absent(),
+    this.transferMode = const Value.absent(),
+    this.status = const Value.absent(),
+    this.requiresApproval = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.requestedBy = const Value.absent(),
+    this.requesterName = const Value.absent(),
+    this.approvedBy = const Value.absent(),
+    this.approverName = const Value.absent(),
+    this.shippedBy = const Value.absent(),
+    this.shipperName = const Value.absent(),
+    this.shippedAt = const Value.absent(),
+    this.receivedBy = const Value.absent(),
+    this.receiverName = const Value.absent(),
+    this.receivedAt = const Value.absent(),
+    this.rejectedBy = const Value.absent(),
+    this.rejecterName = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    this.rejectionReason = const Value.absent(),
+    this.voidedBy = const Value.absent(),
+    this.voidedByName = const Value.absent(),
+    this.voidedAt = const Value.absent(),
+    this.voidReason = const Value.absent(),
+    this.itemsCount = const Value.absent(),
+    this.canViewHpp = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockTransfersCompanion.insert({
+    required String id,
+    required String transferNumber,
+    required String fromOutletId,
+    this.fromOutletName = const Value.absent(),
+    required String toOutletId,
+    this.toOutletName = const Value.absent(),
+    this.transferMode = const Value.absent(),
+    this.status = const Value.absent(),
+    this.requiresApproval = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.requestedBy = const Value.absent(),
+    this.requesterName = const Value.absent(),
+    this.approvedBy = const Value.absent(),
+    this.approverName = const Value.absent(),
+    this.shippedBy = const Value.absent(),
+    this.shipperName = const Value.absent(),
+    this.shippedAt = const Value.absent(),
+    this.receivedBy = const Value.absent(),
+    this.receiverName = const Value.absent(),
+    this.receivedAt = const Value.absent(),
+    this.rejectedBy = const Value.absent(),
+    this.rejecterName = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    this.rejectionReason = const Value.absent(),
+    this.voidedBy = const Value.absent(),
+    this.voidedByName = const Value.absent(),
+    this.voidedAt = const Value.absent(),
+    this.voidReason = const Value.absent(),
+    this.itemsCount = const Value.absent(),
+    this.canViewHpp = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    required DateTime createdAt,
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       transferNumber = Value(transferNumber),
+       fromOutletId = Value(fromOutletId),
+       toOutletId = Value(toOutletId),
+       createdAt = Value(createdAt);
+  static Insertable<StockTransferRow> custom({
+    Expression<String>? id,
+    Expression<String>? transferNumber,
+    Expression<String>? fromOutletId,
+    Expression<String>? fromOutletName,
+    Expression<String>? toOutletId,
+    Expression<String>? toOutletName,
+    Expression<String>? transferMode,
+    Expression<String>? status,
+    Expression<bool>? requiresApproval,
+    Expression<String>? notes,
+    Expression<String>? requestedBy,
+    Expression<String>? requesterName,
+    Expression<String>? approvedBy,
+    Expression<String>? approverName,
+    Expression<String>? shippedBy,
+    Expression<String>? shipperName,
+    Expression<DateTime>? shippedAt,
+    Expression<String>? receivedBy,
+    Expression<String>? receiverName,
+    Expression<DateTime>? receivedAt,
+    Expression<String>? rejectedBy,
+    Expression<String>? rejecterName,
+    Expression<DateTime>? rejectedAt,
+    Expression<String>? rejectionReason,
+    Expression<String>? voidedBy,
+    Expression<String>? voidedByName,
+    Expression<DateTime>? voidedAt,
+    Expression<String>? voidReason,
+    Expression<int>? itemsCount,
+    Expression<bool>? canViewHpp,
+    Expression<double>? totalCost,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (transferNumber != null) 'transfer_number': transferNumber,
+      if (fromOutletId != null) 'from_outlet_id': fromOutletId,
+      if (fromOutletName != null) 'from_outlet_name': fromOutletName,
+      if (toOutletId != null) 'to_outlet_id': toOutletId,
+      if (toOutletName != null) 'to_outlet_name': toOutletName,
+      if (transferMode != null) 'transfer_mode': transferMode,
+      if (status != null) 'status': status,
+      if (requiresApproval != null) 'requires_approval': requiresApproval,
+      if (notes != null) 'notes': notes,
+      if (requestedBy != null) 'requested_by': requestedBy,
+      if (requesterName != null) 'requester_name': requesterName,
+      if (approvedBy != null) 'approved_by': approvedBy,
+      if (approverName != null) 'approver_name': approverName,
+      if (shippedBy != null) 'shipped_by': shippedBy,
+      if (shipperName != null) 'shipper_name': shipperName,
+      if (shippedAt != null) 'shipped_at': shippedAt,
+      if (receivedBy != null) 'received_by': receivedBy,
+      if (receiverName != null) 'receiver_name': receiverName,
+      if (receivedAt != null) 'received_at': receivedAt,
+      if (rejectedBy != null) 'rejected_by': rejectedBy,
+      if (rejecterName != null) 'rejecter_name': rejecterName,
+      if (rejectedAt != null) 'rejected_at': rejectedAt,
+      if (rejectionReason != null) 'rejection_reason': rejectionReason,
+      if (voidedBy != null) 'voided_by': voidedBy,
+      if (voidedByName != null) 'voided_by_name': voidedByName,
+      if (voidedAt != null) 'voided_at': voidedAt,
+      if (voidReason != null) 'void_reason': voidReason,
+      if (itemsCount != null) 'items_count': itemsCount,
+      if (canViewHpp != null) 'can_view_hpp': canViewHpp,
+      if (totalCost != null) 'total_cost': totalCost,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockTransfersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? transferNumber,
+    Value<String>? fromOutletId,
+    Value<String?>? fromOutletName,
+    Value<String>? toOutletId,
+    Value<String?>? toOutletName,
+    Value<String>? transferMode,
+    Value<String>? status,
+    Value<bool>? requiresApproval,
+    Value<String?>? notes,
+    Value<String?>? requestedBy,
+    Value<String?>? requesterName,
+    Value<String?>? approvedBy,
+    Value<String?>? approverName,
+    Value<String?>? shippedBy,
+    Value<String?>? shipperName,
+    Value<DateTime?>? shippedAt,
+    Value<String?>? receivedBy,
+    Value<String?>? receiverName,
+    Value<DateTime?>? receivedAt,
+    Value<String?>? rejectedBy,
+    Value<String?>? rejecterName,
+    Value<DateTime?>? rejectedAt,
+    Value<String?>? rejectionReason,
+    Value<String?>? voidedBy,
+    Value<String?>? voidedByName,
+    Value<DateTime?>? voidedAt,
+    Value<String?>? voidReason,
+    Value<int>? itemsCount,
+    Value<bool>? canViewHpp,
+    Value<double?>? totalCost,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return StockTransfersCompanion(
+      id: id ?? this.id,
+      transferNumber: transferNumber ?? this.transferNumber,
+      fromOutletId: fromOutletId ?? this.fromOutletId,
+      fromOutletName: fromOutletName ?? this.fromOutletName,
+      toOutletId: toOutletId ?? this.toOutletId,
+      toOutletName: toOutletName ?? this.toOutletName,
+      transferMode: transferMode ?? this.transferMode,
+      status: status ?? this.status,
+      requiresApproval: requiresApproval ?? this.requiresApproval,
+      notes: notes ?? this.notes,
+      requestedBy: requestedBy ?? this.requestedBy,
+      requesterName: requesterName ?? this.requesterName,
+      approvedBy: approvedBy ?? this.approvedBy,
+      approverName: approverName ?? this.approverName,
+      shippedBy: shippedBy ?? this.shippedBy,
+      shipperName: shipperName ?? this.shipperName,
+      shippedAt: shippedAt ?? this.shippedAt,
+      receivedBy: receivedBy ?? this.receivedBy,
+      receiverName: receiverName ?? this.receiverName,
+      receivedAt: receivedAt ?? this.receivedAt,
+      rejectedBy: rejectedBy ?? this.rejectedBy,
+      rejecterName: rejecterName ?? this.rejecterName,
+      rejectedAt: rejectedAt ?? this.rejectedAt,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
+      voidedBy: voidedBy ?? this.voidedBy,
+      voidedByName: voidedByName ?? this.voidedByName,
+      voidedAt: voidedAt ?? this.voidedAt,
+      voidReason: voidReason ?? this.voidReason,
+      itemsCount: itemsCount ?? this.itemsCount,
+      canViewHpp: canViewHpp ?? this.canViewHpp,
+      totalCost: totalCost ?? this.totalCost,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (transferNumber.present) {
+      map['transfer_number'] = Variable<String>(transferNumber.value);
+    }
+    if (fromOutletId.present) {
+      map['from_outlet_id'] = Variable<String>(fromOutletId.value);
+    }
+    if (fromOutletName.present) {
+      map['from_outlet_name'] = Variable<String>(fromOutletName.value);
+    }
+    if (toOutletId.present) {
+      map['to_outlet_id'] = Variable<String>(toOutletId.value);
+    }
+    if (toOutletName.present) {
+      map['to_outlet_name'] = Variable<String>(toOutletName.value);
+    }
+    if (transferMode.present) {
+      map['transfer_mode'] = Variable<String>(transferMode.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (requiresApproval.present) {
+      map['requires_approval'] = Variable<bool>(requiresApproval.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (requestedBy.present) {
+      map['requested_by'] = Variable<String>(requestedBy.value);
+    }
+    if (requesterName.present) {
+      map['requester_name'] = Variable<String>(requesterName.value);
+    }
+    if (approvedBy.present) {
+      map['approved_by'] = Variable<String>(approvedBy.value);
+    }
+    if (approverName.present) {
+      map['approver_name'] = Variable<String>(approverName.value);
+    }
+    if (shippedBy.present) {
+      map['shipped_by'] = Variable<String>(shippedBy.value);
+    }
+    if (shipperName.present) {
+      map['shipper_name'] = Variable<String>(shipperName.value);
+    }
+    if (shippedAt.present) {
+      map['shipped_at'] = Variable<DateTime>(shippedAt.value);
+    }
+    if (receivedBy.present) {
+      map['received_by'] = Variable<String>(receivedBy.value);
+    }
+    if (receiverName.present) {
+      map['receiver_name'] = Variable<String>(receiverName.value);
+    }
+    if (receivedAt.present) {
+      map['received_at'] = Variable<DateTime>(receivedAt.value);
+    }
+    if (rejectedBy.present) {
+      map['rejected_by'] = Variable<String>(rejectedBy.value);
+    }
+    if (rejecterName.present) {
+      map['rejecter_name'] = Variable<String>(rejecterName.value);
+    }
+    if (rejectedAt.present) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt.value);
+    }
+    if (rejectionReason.present) {
+      map['rejection_reason'] = Variable<String>(rejectionReason.value);
+    }
+    if (voidedBy.present) {
+      map['voided_by'] = Variable<String>(voidedBy.value);
+    }
+    if (voidedByName.present) {
+      map['voided_by_name'] = Variable<String>(voidedByName.value);
+    }
+    if (voidedAt.present) {
+      map['voided_at'] = Variable<DateTime>(voidedAt.value);
+    }
+    if (voidReason.present) {
+      map['void_reason'] = Variable<String>(voidReason.value);
+    }
+    if (itemsCount.present) {
+      map['items_count'] = Variable<int>(itemsCount.value);
+    }
+    if (canViewHpp.present) {
+      map['can_view_hpp'] = Variable<bool>(canViewHpp.value);
+    }
+    if (totalCost.present) {
+      map['total_cost'] = Variable<double>(totalCost.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockTransfersCompanion(')
+          ..write('id: $id, ')
+          ..write('transferNumber: $transferNumber, ')
+          ..write('fromOutletId: $fromOutletId, ')
+          ..write('fromOutletName: $fromOutletName, ')
+          ..write('toOutletId: $toOutletId, ')
+          ..write('toOutletName: $toOutletName, ')
+          ..write('transferMode: $transferMode, ')
+          ..write('status: $status, ')
+          ..write('requiresApproval: $requiresApproval, ')
+          ..write('notes: $notes, ')
+          ..write('requestedBy: $requestedBy, ')
+          ..write('requesterName: $requesterName, ')
+          ..write('approvedBy: $approvedBy, ')
+          ..write('approverName: $approverName, ')
+          ..write('shippedBy: $shippedBy, ')
+          ..write('shipperName: $shipperName, ')
+          ..write('shippedAt: $shippedAt, ')
+          ..write('receivedBy: $receivedBy, ')
+          ..write('receiverName: $receiverName, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('rejectedBy: $rejectedBy, ')
+          ..write('rejecterName: $rejecterName, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('rejectionReason: $rejectionReason, ')
+          ..write('voidedBy: $voidedBy, ')
+          ..write('voidedByName: $voidedByName, ')
+          ..write('voidedAt: $voidedAt, ')
+          ..write('voidReason: $voidReason, ')
+          ..write('itemsCount: $itemsCount, ')
+          ..write('canViewHpp: $canViewHpp, ')
+          ..write('totalCost: $totalCost, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StockTransferItemsTable extends StockTransferItems
+    with TableInfo<$StockTransferItemsTable, StockTransferItemRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockTransferItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stockTransferIdMeta = const VerificationMeta(
+    'stockTransferId',
+  );
+  @override
+  late final GeneratedColumn<String> stockTransferId = GeneratedColumn<String>(
+    'stock_transfer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES stock_transfers (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _inventoryItemIdMeta = const VerificationMeta(
+    'inventoryItemId',
+  );
+  @override
+  late final GeneratedColumn<String> inventoryItemId = GeneratedColumn<String>(
+    'inventory_item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _skuMeta = const VerificationMeta('sku');
+  @override
+  late final GeneratedColumn<String> sku = GeneratedColumn<String>(
+    'sku',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _barcodeMeta = const VerificationMeta(
+    'barcode',
+  );
+  @override
+  late final GeneratedColumn<String> barcode = GeneratedColumn<String>(
+    'barcode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _uomMeta = const VerificationMeta('uom');
+  @override
+  late final GeneratedColumn<String> uom = GeneratedColumn<String>(
+    'uom',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Pcs'),
+  );
+  static const VerificationMeta _qtyMeta = const VerificationMeta('qty');
+  @override
+  late final GeneratedColumn<double> qty = GeneratedColumn<double>(
+    'qty',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _qtyReceivedMeta = const VerificationMeta(
+    'qtyReceived',
+  );
+  @override
+  late final GeneratedColumn<double> qtyReceived = GeneratedColumn<double>(
+    'qty_received',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _qtyDifferenceMeta = const VerificationMeta(
+    'qtyDifference',
+  );
+  @override
+  late final GeneratedColumn<double> qtyDifference = GeneratedColumn<double>(
+    'qty_difference',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
+  static const VerificationMeta _differenceReasonMeta = const VerificationMeta(
+    'differenceReason',
+  );
+  @override
+  late final GeneratedColumn<String> differenceReason = GeneratedColumn<String>(
+    'difference_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _currentStockMeta = const VerificationMeta(
+    'currentStock',
+  );
+  @override
+  late final GeneratedColumn<double> currentStock = GeneratedColumn<double>(
+    'current_stock',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _currentCostMeta = const VerificationMeta(
+    'currentCost',
+  );
+  @override
+  late final GeneratedColumn<double> currentCost = GeneratedColumn<double>(
+    'current_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _unitCostMeta = const VerificationMeta(
+    'unitCost',
+  );
+  @override
+  late final GeneratedColumn<double> unitCost = GeneratedColumn<double>(
+    'unit_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalCostMeta = const VerificationMeta(
+    'totalCost',
+  );
+  @override
+  late final GeneratedColumn<double> totalCost = GeneratedColumn<double>(
+    'total_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    stockTransferId,
+    inventoryItemId,
+    name,
+    sku,
+    barcode,
+    uom,
+    qty,
+    qtyReceived,
+    qtyDifference,
+    differenceReason,
+    currentStock,
+    currentCost,
+    unitCost,
+    totalCost,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_transfer_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockTransferItemRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('stock_transfer_id')) {
+      context.handle(
+        _stockTransferIdMeta,
+        stockTransferId.isAcceptableOrUnknown(
+          data['stock_transfer_id']!,
+          _stockTransferIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_stockTransferIdMeta);
+    }
+    if (data.containsKey('inventory_item_id')) {
+      context.handle(
+        _inventoryItemIdMeta,
+        inventoryItemId.isAcceptableOrUnknown(
+          data['inventory_item_id']!,
+          _inventoryItemIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inventoryItemIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('sku')) {
+      context.handle(
+        _skuMeta,
+        sku.isAcceptableOrUnknown(data['sku']!, _skuMeta),
+      );
+    }
+    if (data.containsKey('barcode')) {
+      context.handle(
+        _barcodeMeta,
+        barcode.isAcceptableOrUnknown(data['barcode']!, _barcodeMeta),
+      );
+    }
+    if (data.containsKey('uom')) {
+      context.handle(
+        _uomMeta,
+        uom.isAcceptableOrUnknown(data['uom']!, _uomMeta),
+      );
+    }
+    if (data.containsKey('qty')) {
+      context.handle(
+        _qtyMeta,
+        qty.isAcceptableOrUnknown(data['qty']!, _qtyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_qtyMeta);
+    }
+    if (data.containsKey('qty_received')) {
+      context.handle(
+        _qtyReceivedMeta,
+        qtyReceived.isAcceptableOrUnknown(
+          data['qty_received']!,
+          _qtyReceivedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('qty_difference')) {
+      context.handle(
+        _qtyDifferenceMeta,
+        qtyDifference.isAcceptableOrUnknown(
+          data['qty_difference']!,
+          _qtyDifferenceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('difference_reason')) {
+      context.handle(
+        _differenceReasonMeta,
+        differenceReason.isAcceptableOrUnknown(
+          data['difference_reason']!,
+          _differenceReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('current_stock')) {
+      context.handle(
+        _currentStockMeta,
+        currentStock.isAcceptableOrUnknown(
+          data['current_stock']!,
+          _currentStockMeta,
+        ),
+      );
+    }
+    if (data.containsKey('current_cost')) {
+      context.handle(
+        _currentCostMeta,
+        currentCost.isAcceptableOrUnknown(
+          data['current_cost']!,
+          _currentCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('unit_cost')) {
+      context.handle(
+        _unitCostMeta,
+        unitCost.isAcceptableOrUnknown(data['unit_cost']!, _unitCostMeta),
+      );
+    }
+    if (data.containsKey('total_cost')) {
+      context.handle(
+        _totalCostMeta,
+        totalCost.isAcceptableOrUnknown(data['total_cost']!, _totalCostMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockTransferItemRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockTransferItemRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      stockTransferId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stock_transfer_id'],
+      )!,
+      inventoryItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inventory_item_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      sku: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sku'],
+      ),
+      barcode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}barcode'],
+      ),
+      uom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uom'],
+      )!,
+      qty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty'],
+      )!,
+      qtyReceived: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_received'],
+      )!,
+      qtyDifference: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_difference'],
+      )!,
+      differenceReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}difference_reason'],
+      ),
+      currentStock: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_stock'],
+      ),
+      currentCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}current_cost'],
+      ),
+      unitCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}unit_cost'],
+      ),
+      totalCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_cost'],
+      ),
+    );
+  }
+
+  @override
+  $StockTransferItemsTable createAlias(String alias) {
+    return $StockTransferItemsTable(attachedDatabase, alias);
+  }
+}
+
+class StockTransferItemRow extends DataClass
+    implements Insertable<StockTransferItemRow> {
+  final String id;
+  final String stockTransferId;
+  final String inventoryItemId;
+  final String name;
+  final String? sku;
+  final String? barcode;
+  final String uom;
+  final double qty;
+  final double qtyReceived;
+  final double qtyDifference;
+  final String? differenceReason;
+  final double? currentStock;
+  final double? currentCost;
+  final double? unitCost;
+  final double? totalCost;
+  const StockTransferItemRow({
+    required this.id,
+    required this.stockTransferId,
+    required this.inventoryItemId,
+    required this.name,
+    this.sku,
+    this.barcode,
+    required this.uom,
+    required this.qty,
+    required this.qtyReceived,
+    required this.qtyDifference,
+    this.differenceReason,
+    this.currentStock,
+    this.currentCost,
+    this.unitCost,
+    this.totalCost,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['stock_transfer_id'] = Variable<String>(stockTransferId);
+    map['inventory_item_id'] = Variable<String>(inventoryItemId);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || sku != null) {
+      map['sku'] = Variable<String>(sku);
+    }
+    if (!nullToAbsent || barcode != null) {
+      map['barcode'] = Variable<String>(barcode);
+    }
+    map['uom'] = Variable<String>(uom);
+    map['qty'] = Variable<double>(qty);
+    map['qty_received'] = Variable<double>(qtyReceived);
+    map['qty_difference'] = Variable<double>(qtyDifference);
+    if (!nullToAbsent || differenceReason != null) {
+      map['difference_reason'] = Variable<String>(differenceReason);
+    }
+    if (!nullToAbsent || currentStock != null) {
+      map['current_stock'] = Variable<double>(currentStock);
+    }
+    if (!nullToAbsent || currentCost != null) {
+      map['current_cost'] = Variable<double>(currentCost);
+    }
+    if (!nullToAbsent || unitCost != null) {
+      map['unit_cost'] = Variable<double>(unitCost);
+    }
+    if (!nullToAbsent || totalCost != null) {
+      map['total_cost'] = Variable<double>(totalCost);
+    }
+    return map;
+  }
+
+  StockTransferItemsCompanion toCompanion(bool nullToAbsent) {
+    return StockTransferItemsCompanion(
+      id: Value(id),
+      stockTransferId: Value(stockTransferId),
+      inventoryItemId: Value(inventoryItemId),
+      name: Value(name),
+      sku: sku == null && nullToAbsent ? const Value.absent() : Value(sku),
+      barcode: barcode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(barcode),
+      uom: Value(uom),
+      qty: Value(qty),
+      qtyReceived: Value(qtyReceived),
+      qtyDifference: Value(qtyDifference),
+      differenceReason: differenceReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(differenceReason),
+      currentStock: currentStock == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentStock),
+      currentCost: currentCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(currentCost),
+      unitCost: unitCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unitCost),
+      totalCost: totalCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalCost),
+    );
+  }
+
+  factory StockTransferItemRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockTransferItemRow(
+      id: serializer.fromJson<String>(json['id']),
+      stockTransferId: serializer.fromJson<String>(json['stockTransferId']),
+      inventoryItemId: serializer.fromJson<String>(json['inventoryItemId']),
+      name: serializer.fromJson<String>(json['name']),
+      sku: serializer.fromJson<String?>(json['sku']),
+      barcode: serializer.fromJson<String?>(json['barcode']),
+      uom: serializer.fromJson<String>(json['uom']),
+      qty: serializer.fromJson<double>(json['qty']),
+      qtyReceived: serializer.fromJson<double>(json['qtyReceived']),
+      qtyDifference: serializer.fromJson<double>(json['qtyDifference']),
+      differenceReason: serializer.fromJson<String?>(json['differenceReason']),
+      currentStock: serializer.fromJson<double?>(json['currentStock']),
+      currentCost: serializer.fromJson<double?>(json['currentCost']),
+      unitCost: serializer.fromJson<double?>(json['unitCost']),
+      totalCost: serializer.fromJson<double?>(json['totalCost']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'stockTransferId': serializer.toJson<String>(stockTransferId),
+      'inventoryItemId': serializer.toJson<String>(inventoryItemId),
+      'name': serializer.toJson<String>(name),
+      'sku': serializer.toJson<String?>(sku),
+      'barcode': serializer.toJson<String?>(barcode),
+      'uom': serializer.toJson<String>(uom),
+      'qty': serializer.toJson<double>(qty),
+      'qtyReceived': serializer.toJson<double>(qtyReceived),
+      'qtyDifference': serializer.toJson<double>(qtyDifference),
+      'differenceReason': serializer.toJson<String?>(differenceReason),
+      'currentStock': serializer.toJson<double?>(currentStock),
+      'currentCost': serializer.toJson<double?>(currentCost),
+      'unitCost': serializer.toJson<double?>(unitCost),
+      'totalCost': serializer.toJson<double?>(totalCost),
+    };
+  }
+
+  StockTransferItemRow copyWith({
+    String? id,
+    String? stockTransferId,
+    String? inventoryItemId,
+    String? name,
+    Value<String?> sku = const Value.absent(),
+    Value<String?> barcode = const Value.absent(),
+    String? uom,
+    double? qty,
+    double? qtyReceived,
+    double? qtyDifference,
+    Value<String?> differenceReason = const Value.absent(),
+    Value<double?> currentStock = const Value.absent(),
+    Value<double?> currentCost = const Value.absent(),
+    Value<double?> unitCost = const Value.absent(),
+    Value<double?> totalCost = const Value.absent(),
+  }) => StockTransferItemRow(
+    id: id ?? this.id,
+    stockTransferId: stockTransferId ?? this.stockTransferId,
+    inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+    name: name ?? this.name,
+    sku: sku.present ? sku.value : this.sku,
+    barcode: barcode.present ? barcode.value : this.barcode,
+    uom: uom ?? this.uom,
+    qty: qty ?? this.qty,
+    qtyReceived: qtyReceived ?? this.qtyReceived,
+    qtyDifference: qtyDifference ?? this.qtyDifference,
+    differenceReason: differenceReason.present
+        ? differenceReason.value
+        : this.differenceReason,
+    currentStock: currentStock.present ? currentStock.value : this.currentStock,
+    currentCost: currentCost.present ? currentCost.value : this.currentCost,
+    unitCost: unitCost.present ? unitCost.value : this.unitCost,
+    totalCost: totalCost.present ? totalCost.value : this.totalCost,
+  );
+  StockTransferItemRow copyWithCompanion(StockTransferItemsCompanion data) {
+    return StockTransferItemRow(
+      id: data.id.present ? data.id.value : this.id,
+      stockTransferId: data.stockTransferId.present
+          ? data.stockTransferId.value
+          : this.stockTransferId,
+      inventoryItemId: data.inventoryItemId.present
+          ? data.inventoryItemId.value
+          : this.inventoryItemId,
+      name: data.name.present ? data.name.value : this.name,
+      sku: data.sku.present ? data.sku.value : this.sku,
+      barcode: data.barcode.present ? data.barcode.value : this.barcode,
+      uom: data.uom.present ? data.uom.value : this.uom,
+      qty: data.qty.present ? data.qty.value : this.qty,
+      qtyReceived: data.qtyReceived.present
+          ? data.qtyReceived.value
+          : this.qtyReceived,
+      qtyDifference: data.qtyDifference.present
+          ? data.qtyDifference.value
+          : this.qtyDifference,
+      differenceReason: data.differenceReason.present
+          ? data.differenceReason.value
+          : this.differenceReason,
+      currentStock: data.currentStock.present
+          ? data.currentStock.value
+          : this.currentStock,
+      currentCost: data.currentCost.present
+          ? data.currentCost.value
+          : this.currentCost,
+      unitCost: data.unitCost.present ? data.unitCost.value : this.unitCost,
+      totalCost: data.totalCost.present ? data.totalCost.value : this.totalCost,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockTransferItemRow(')
+          ..write('id: $id, ')
+          ..write('stockTransferId: $stockTransferId, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('name: $name, ')
+          ..write('sku: $sku, ')
+          ..write('barcode: $barcode, ')
+          ..write('uom: $uom, ')
+          ..write('qty: $qty, ')
+          ..write('qtyReceived: $qtyReceived, ')
+          ..write('qtyDifference: $qtyDifference, ')
+          ..write('differenceReason: $differenceReason, ')
+          ..write('currentStock: $currentStock, ')
+          ..write('currentCost: $currentCost, ')
+          ..write('unitCost: $unitCost, ')
+          ..write('totalCost: $totalCost')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    stockTransferId,
+    inventoryItemId,
+    name,
+    sku,
+    barcode,
+    uom,
+    qty,
+    qtyReceived,
+    qtyDifference,
+    differenceReason,
+    currentStock,
+    currentCost,
+    unitCost,
+    totalCost,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockTransferItemRow &&
+          other.id == this.id &&
+          other.stockTransferId == this.stockTransferId &&
+          other.inventoryItemId == this.inventoryItemId &&
+          other.name == this.name &&
+          other.sku == this.sku &&
+          other.barcode == this.barcode &&
+          other.uom == this.uom &&
+          other.qty == this.qty &&
+          other.qtyReceived == this.qtyReceived &&
+          other.qtyDifference == this.qtyDifference &&
+          other.differenceReason == this.differenceReason &&
+          other.currentStock == this.currentStock &&
+          other.currentCost == this.currentCost &&
+          other.unitCost == this.unitCost &&
+          other.totalCost == this.totalCost);
+}
+
+class StockTransferItemsCompanion
+    extends UpdateCompanion<StockTransferItemRow> {
+  final Value<String> id;
+  final Value<String> stockTransferId;
+  final Value<String> inventoryItemId;
+  final Value<String> name;
+  final Value<String?> sku;
+  final Value<String?> barcode;
+  final Value<String> uom;
+  final Value<double> qty;
+  final Value<double> qtyReceived;
+  final Value<double> qtyDifference;
+  final Value<String?> differenceReason;
+  final Value<double?> currentStock;
+  final Value<double?> currentCost;
+  final Value<double?> unitCost;
+  final Value<double?> totalCost;
+  final Value<int> rowid;
+  const StockTransferItemsCompanion({
+    this.id = const Value.absent(),
+    this.stockTransferId = const Value.absent(),
+    this.inventoryItemId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.sku = const Value.absent(),
+    this.barcode = const Value.absent(),
+    this.uom = const Value.absent(),
+    this.qty = const Value.absent(),
+    this.qtyReceived = const Value.absent(),
+    this.qtyDifference = const Value.absent(),
+    this.differenceReason = const Value.absent(),
+    this.currentStock = const Value.absent(),
+    this.currentCost = const Value.absent(),
+    this.unitCost = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockTransferItemsCompanion.insert({
+    required String id,
+    required String stockTransferId,
+    required String inventoryItemId,
+    required String name,
+    this.sku = const Value.absent(),
+    this.barcode = const Value.absent(),
+    this.uom = const Value.absent(),
+    required double qty,
+    this.qtyReceived = const Value.absent(),
+    this.qtyDifference = const Value.absent(),
+    this.differenceReason = const Value.absent(),
+    this.currentStock = const Value.absent(),
+    this.currentCost = const Value.absent(),
+    this.unitCost = const Value.absent(),
+    this.totalCost = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       stockTransferId = Value(stockTransferId),
+       inventoryItemId = Value(inventoryItemId),
+       name = Value(name),
+       qty = Value(qty);
+  static Insertable<StockTransferItemRow> custom({
+    Expression<String>? id,
+    Expression<String>? stockTransferId,
+    Expression<String>? inventoryItemId,
+    Expression<String>? name,
+    Expression<String>? sku,
+    Expression<String>? barcode,
+    Expression<String>? uom,
+    Expression<double>? qty,
+    Expression<double>? qtyReceived,
+    Expression<double>? qtyDifference,
+    Expression<String>? differenceReason,
+    Expression<double>? currentStock,
+    Expression<double>? currentCost,
+    Expression<double>? unitCost,
+    Expression<double>? totalCost,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (stockTransferId != null) 'stock_transfer_id': stockTransferId,
+      if (inventoryItemId != null) 'inventory_item_id': inventoryItemId,
+      if (name != null) 'name': name,
+      if (sku != null) 'sku': sku,
+      if (barcode != null) 'barcode': barcode,
+      if (uom != null) 'uom': uom,
+      if (qty != null) 'qty': qty,
+      if (qtyReceived != null) 'qty_received': qtyReceived,
+      if (qtyDifference != null) 'qty_difference': qtyDifference,
+      if (differenceReason != null) 'difference_reason': differenceReason,
+      if (currentStock != null) 'current_stock': currentStock,
+      if (currentCost != null) 'current_cost': currentCost,
+      if (unitCost != null) 'unit_cost': unitCost,
+      if (totalCost != null) 'total_cost': totalCost,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockTransferItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? stockTransferId,
+    Value<String>? inventoryItemId,
+    Value<String>? name,
+    Value<String?>? sku,
+    Value<String?>? barcode,
+    Value<String>? uom,
+    Value<double>? qty,
+    Value<double>? qtyReceived,
+    Value<double>? qtyDifference,
+    Value<String?>? differenceReason,
+    Value<double?>? currentStock,
+    Value<double?>? currentCost,
+    Value<double?>? unitCost,
+    Value<double?>? totalCost,
+    Value<int>? rowid,
+  }) {
+    return StockTransferItemsCompanion(
+      id: id ?? this.id,
+      stockTransferId: stockTransferId ?? this.stockTransferId,
+      inventoryItemId: inventoryItemId ?? this.inventoryItemId,
+      name: name ?? this.name,
+      sku: sku ?? this.sku,
+      barcode: barcode ?? this.barcode,
+      uom: uom ?? this.uom,
+      qty: qty ?? this.qty,
+      qtyReceived: qtyReceived ?? this.qtyReceived,
+      qtyDifference: qtyDifference ?? this.qtyDifference,
+      differenceReason: differenceReason ?? this.differenceReason,
+      currentStock: currentStock ?? this.currentStock,
+      currentCost: currentCost ?? this.currentCost,
+      unitCost: unitCost ?? this.unitCost,
+      totalCost: totalCost ?? this.totalCost,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (stockTransferId.present) {
+      map['stock_transfer_id'] = Variable<String>(stockTransferId.value);
+    }
+    if (inventoryItemId.present) {
+      map['inventory_item_id'] = Variable<String>(inventoryItemId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (sku.present) {
+      map['sku'] = Variable<String>(sku.value);
+    }
+    if (barcode.present) {
+      map['barcode'] = Variable<String>(barcode.value);
+    }
+    if (uom.present) {
+      map['uom'] = Variable<String>(uom.value);
+    }
+    if (qty.present) {
+      map['qty'] = Variable<double>(qty.value);
+    }
+    if (qtyReceived.present) {
+      map['qty_received'] = Variable<double>(qtyReceived.value);
+    }
+    if (qtyDifference.present) {
+      map['qty_difference'] = Variable<double>(qtyDifference.value);
+    }
+    if (differenceReason.present) {
+      map['difference_reason'] = Variable<String>(differenceReason.value);
+    }
+    if (currentStock.present) {
+      map['current_stock'] = Variable<double>(currentStock.value);
+    }
+    if (currentCost.present) {
+      map['current_cost'] = Variable<double>(currentCost.value);
+    }
+    if (unitCost.present) {
+      map['unit_cost'] = Variable<double>(unitCost.value);
+    }
+    if (totalCost.present) {
+      map['total_cost'] = Variable<double>(totalCost.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockTransferItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('stockTransferId: $stockTransferId, ')
+          ..write('inventoryItemId: $inventoryItemId, ')
+          ..write('name: $name, ')
+          ..write('sku: $sku, ')
+          ..write('barcode: $barcode, ')
+          ..write('uom: $uom, ')
+          ..write('qty: $qty, ')
+          ..write('qtyReceived: $qtyReceived, ')
+          ..write('qtyDifference: $qtyDifference, ')
+          ..write('differenceReason: $differenceReason, ')
+          ..write('currentStock: $currentStock, ')
+          ..write('currentCost: $currentCost, ')
+          ..write('unitCost: $unitCost, ')
+          ..write('totalCost: $totalCost, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -21236,6 +25458,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $StockConversionItemsTable stockConversionItems =
       $StockConversionItemsTable(this);
+  late final $StockConversionLinesTable stockConversionLines =
+      $StockConversionLinesTable(this);
+  late final $StockTransfersTable stockTransfers = $StockTransfersTable(this);
+  late final $StockTransferItemsTable stockTransferItems =
+      $StockTransferItemsTable(this);
   late final Index idxVariantGroupsProductId = Index(
     'idx_variant_groups_product_id',
     'CREATE INDEX idx_variant_groups_product_id ON variant_groups (product_id)',
@@ -21304,6 +25531,22 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_stock_conv_items_conv_id',
     'CREATE INDEX idx_stock_conv_items_conv_id ON stock_conversion_items (stock_conversion_id)',
   );
+  late final Index idxStockConvLinesConvId = Index(
+    'idx_stock_conv_lines_conv_id',
+    'CREATE INDEX idx_stock_conv_lines_conv_id ON stock_conversion_lines (stock_conversion_id)',
+  );
+  late final Index idxStockTfStatusCreated = Index(
+    'idx_stock_tf_status_created',
+    'CREATE INDEX idx_stock_tf_status_created ON stock_transfers (status, created_at)',
+  );
+  late final Index idxStockTfNumber = Index(
+    'idx_stock_tf_number',
+    'CREATE INDEX idx_stock_tf_number ON stock_transfers (transfer_number)',
+  );
+  late final Index idxStockTfItemsTfId = Index(
+    'idx_stock_tf_items_tf_id',
+    'CREATE INDEX idx_stock_tf_items_tf_id ON stock_transfer_items (stock_transfer_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -21341,6 +25584,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stockAdjustmentItems,
     stockConversions,
     stockConversionItems,
+    stockConversionLines,
+    stockTransfers,
+    stockTransferItems,
     idxVariantGroupsProductId,
     idxProductModifierGroupsProductId,
     idxProductPricesProductId,
@@ -21358,6 +25604,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxStockConvStatusCreated,
     idxStockConvNumber,
     idxStockConvItemsConvId,
+    idxStockConvLinesConvId,
+    idxStockTfStatusCreated,
+    idxStockTfNumber,
+    idxStockTfItemsTfId,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -21374,6 +25624,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('stock_conversion_items', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'stock_conversions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('stock_conversion_lines', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'stock_transfers',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('stock_transfer_items', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -35466,14 +39730,18 @@ typedef $$StockConversionsTableCreateCompanionBuilder =
     StockConversionsCompanion Function({
       required String id,
       required String conversionNumber,
+      Value<String> conversionType,
       required String fromOutletId,
       Value<String?> fromOutletName,
       required String toOutletId,
       Value<String?> toOutletName,
       Value<bool> isCrossOutlet,
       Value<String> conversionMode,
+      Value<String?> allocationMethod,
+      Value<String?> templateId,
       Value<String> status,
       Value<bool> requiresApproval,
+      Value<double?> yieldPercentage,
       Value<String?> notes,
       Value<String?> createdBy,
       Value<String?> creatorName,
@@ -35500,14 +39768,18 @@ typedef $$StockConversionsTableUpdateCompanionBuilder =
     StockConversionsCompanion Function({
       Value<String> id,
       Value<String> conversionNumber,
+      Value<String> conversionType,
       Value<String> fromOutletId,
       Value<String?> fromOutletName,
       Value<String> toOutletId,
       Value<String?> toOutletName,
       Value<bool> isCrossOutlet,
       Value<String> conversionMode,
+      Value<String?> allocationMethod,
+      Value<String?> templateId,
       Value<String> status,
       Value<bool> requiresApproval,
+      Value<double?> yieldPercentage,
       Value<String?> notes,
       Value<String?> createdBy,
       Value<String?> creatorName,
@@ -35573,6 +39845,36 @@ final class $$StockConversionsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $StockConversionLinesTable,
+    List<StockConversionLineRow>
+  >
+  _stockConversionLinesRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.stockConversionLines,
+    aliasName:
+        'stock_conversions__id__stock_conversion_lines__stock_conversion_id',
+  );
+
+  $$StockConversionLinesTableProcessedTableManager
+  get stockConversionLinesRefs {
+    final manager =
+        $$StockConversionLinesTableTableManager(
+          $_db,
+          $_db.stockConversionLines,
+        ).filter(
+          (f) => f.stockConversionId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockConversionLinesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$StockConversionsTableFilterComposer
@@ -35591,6 +39893,11 @@ class $$StockConversionsTableFilterComposer
 
   ColumnFilters<String> get conversionNumber => $composableBuilder(
     column: $table.conversionNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get conversionType => $composableBuilder(
+    column: $table.conversionType,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -35624,6 +39931,16 @@ class $$StockConversionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get allocationMethod => $composableBuilder(
+    column: $table.allocationMethod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnFilters(column),
@@ -35631,6 +39948,11 @@ class $$StockConversionsTableFilterComposer
 
   ColumnFilters<bool> get requiresApproval => $composableBuilder(
     column: $table.requiresApproval,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get yieldPercentage => $composableBuilder(
+    column: $table.yieldPercentage,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -35758,6 +40080,31 @@ class $$StockConversionsTableFilterComposer
     );
     return f(composer);
   }
+
+  Expression<bool> stockConversionLinesRefs(
+    Expression<bool> Function($$StockConversionLinesTableFilterComposer f) f,
+  ) {
+    final $$StockConversionLinesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockConversionLines,
+      getReferencedColumn: (t) => t.stockConversionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionLinesTableFilterComposer(
+            $db: $db,
+            $table: $db.stockConversionLines,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$StockConversionsTableOrderingComposer
@@ -35776,6 +40123,11 @@ class $$StockConversionsTableOrderingComposer
 
   ColumnOrderings<String> get conversionNumber => $composableBuilder(
     column: $table.conversionNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get conversionType => $composableBuilder(
+    column: $table.conversionType,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -35809,6 +40161,16 @@ class $$StockConversionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get allocationMethod => $composableBuilder(
+    column: $table.allocationMethod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnOrderings(column),
@@ -35816,6 +40178,11 @@ class $$StockConversionsTableOrderingComposer
 
   ColumnOrderings<bool> get requiresApproval => $composableBuilder(
     column: $table.requiresApproval,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get yieldPercentage => $composableBuilder(
+    column: $table.yieldPercentage,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -35937,6 +40304,11 @@ class $$StockConversionsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get conversionType => $composableBuilder(
+    column: $table.conversionType,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get fromOutletId => $composableBuilder(
     column: $table.fromOutletId,
     builder: (column) => column,
@@ -35967,11 +40339,26 @@ class $$StockConversionsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get allocationMethod => $composableBuilder(
+    column: $table.allocationMethod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
   GeneratedColumn<bool> get requiresApproval => $composableBuilder(
     column: $table.requiresApproval,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get yieldPercentage => $composableBuilder(
+    column: $table.yieldPercentage,
     builder: (column) => column,
   );
 
@@ -36086,6 +40473,32 @@ class $$StockConversionsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> stockConversionLinesRefs<T extends Object>(
+    Expression<T> Function($$StockConversionLinesTableAnnotationComposer a) f,
+  ) {
+    final $$StockConversionLinesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.stockConversionLines,
+          getReferencedColumn: (t) => t.stockConversionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StockConversionLinesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.stockConversionLines,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$StockConversionsTableTableManager
@@ -36101,7 +40514,10 @@ class $$StockConversionsTableTableManager
           $$StockConversionsTableUpdateCompanionBuilder,
           (StockConversionRow, $$StockConversionsTableReferences),
           StockConversionRow,
-          PrefetchHooks Function({bool stockConversionItemsRefs})
+          PrefetchHooks Function({
+            bool stockConversionItemsRefs,
+            bool stockConversionLinesRefs,
+          })
         > {
   $$StockConversionsTableTableManager(
     _$AppDatabase db,
@@ -36120,14 +40536,18 @@ class $$StockConversionsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> conversionNumber = const Value.absent(),
+                Value<String> conversionType = const Value.absent(),
                 Value<String> fromOutletId = const Value.absent(),
                 Value<String?> fromOutletName = const Value.absent(),
                 Value<String> toOutletId = const Value.absent(),
                 Value<String?> toOutletName = const Value.absent(),
                 Value<bool> isCrossOutlet = const Value.absent(),
                 Value<String> conversionMode = const Value.absent(),
+                Value<String?> allocationMethod = const Value.absent(),
+                Value<String?> templateId = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<bool> requiresApproval = const Value.absent(),
+                Value<double?> yieldPercentage = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<String?> creatorName = const Value.absent(),
@@ -36152,14 +40572,18 @@ class $$StockConversionsTableTableManager
               }) => StockConversionsCompanion(
                 id: id,
                 conversionNumber: conversionNumber,
+                conversionType: conversionType,
                 fromOutletId: fromOutletId,
                 fromOutletName: fromOutletName,
                 toOutletId: toOutletId,
                 toOutletName: toOutletName,
                 isCrossOutlet: isCrossOutlet,
                 conversionMode: conversionMode,
+                allocationMethod: allocationMethod,
+                templateId: templateId,
                 status: status,
                 requiresApproval: requiresApproval,
+                yieldPercentage: yieldPercentage,
                 notes: notes,
                 createdBy: createdBy,
                 creatorName: creatorName,
@@ -36186,14 +40610,18 @@ class $$StockConversionsTableTableManager
               ({
                 required String id,
                 required String conversionNumber,
+                Value<String> conversionType = const Value.absent(),
                 required String fromOutletId,
                 Value<String?> fromOutletName = const Value.absent(),
                 required String toOutletId,
                 Value<String?> toOutletName = const Value.absent(),
                 Value<bool> isCrossOutlet = const Value.absent(),
                 Value<String> conversionMode = const Value.absent(),
+                Value<String?> allocationMethod = const Value.absent(),
+                Value<String?> templateId = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<bool> requiresApproval = const Value.absent(),
+                Value<double?> yieldPercentage = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<String?> creatorName = const Value.absent(),
@@ -36218,14 +40646,18 @@ class $$StockConversionsTableTableManager
               }) => StockConversionsCompanion.insert(
                 id: id,
                 conversionNumber: conversionNumber,
+                conversionType: conversionType,
                 fromOutletId: fromOutletId,
                 fromOutletName: fromOutletName,
                 toOutletId: toOutletId,
                 toOutletName: toOutletName,
                 isCrossOutlet: isCrossOutlet,
                 conversionMode: conversionMode,
+                allocationMethod: allocationMethod,
+                templateId: templateId,
                 status: status,
                 requiresApproval: requiresApproval,
+                yieldPercentage: yieldPercentage,
                 notes: notes,
                 createdBy: createdBy,
                 creatorName: creatorName,
@@ -36256,40 +40688,66 @@ class $$StockConversionsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({stockConversionItemsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [
-                if (stockConversionItemsRefs) db.stockConversionItems,
-              ],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (stockConversionItemsRefs)
-                    await $_getPrefetchedData<
-                      StockConversionRow,
-                      $StockConversionsTable,
-                      StockConversionItemRow
-                    >(
-                      currentTable: table,
-                      referencedTable: $$StockConversionsTableReferences
-                          ._stockConversionItemsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$StockConversionsTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).stockConversionItemsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where(
-                            (e) => e.stockConversionId == item.id,
-                          ),
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({
+                stockConversionItemsRefs = false,
+                stockConversionLinesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (stockConversionItemsRefs) db.stockConversionItems,
+                    if (stockConversionLinesRefs) db.stockConversionLines,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (stockConversionItemsRefs)
+                        await $_getPrefetchedData<
+                          StockConversionRow,
+                          $StockConversionsTable,
+                          StockConversionItemRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StockConversionsTableReferences
+                              ._stockConversionItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StockConversionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockConversionItemsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.stockConversionId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (stockConversionLinesRefs)
+                        await $_getPrefetchedData<
+                          StockConversionRow,
+                          $StockConversionsTable,
+                          StockConversionLineRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StockConversionsTableReferences
+                              ._stockConversionLinesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StockConversionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockConversionLinesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.stockConversionId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -36306,7 +40764,10 @@ typedef $$StockConversionsTableProcessedTableManager =
       $$StockConversionsTableUpdateCompanionBuilder,
       (StockConversionRow, $$StockConversionsTableReferences),
       StockConversionRow,
-      PrefetchHooks Function({bool stockConversionItemsRefs})
+      PrefetchHooks Function({
+        bool stockConversionItemsRefs,
+        bool stockConversionLinesRefs,
+      })
     >;
 typedef $$StockConversionItemsTableCreateCompanionBuilder =
     StockConversionItemsCompanion Function({
@@ -37146,6 +41607,2146 @@ typedef $$StockConversionItemsTableProcessedTableManager =
       StockConversionItemRow,
       PrefetchHooks Function({bool stockConversionId})
     >;
+typedef $$StockConversionLinesTableCreateCompanionBuilder =
+    StockConversionLinesCompanion Function({
+      required String id,
+      required String stockConversionId,
+      required String role,
+      Value<int> sortOrder,
+      required String inventoryItemId,
+      required String name,
+      Value<String?> code,
+      Value<String?> barcode,
+      Value<String> uom,
+      required double qty,
+      Value<double?> conversionFactor,
+      Value<double?> referencePrice,
+      Value<double?> costAllocationRatio,
+      Value<double?> currentStock,
+      Value<double?> currentCost,
+      Value<double?> unitCost,
+      Value<double?> totalCost,
+      Value<double?> stockBefore,
+      Value<double?> stockAfter,
+      Value<double> qtyReceived,
+      Value<double> qtyDifference,
+      Value<String?> differenceReason,
+      Value<String?> notes,
+      Value<int> rowid,
+    });
+typedef $$StockConversionLinesTableUpdateCompanionBuilder =
+    StockConversionLinesCompanion Function({
+      Value<String> id,
+      Value<String> stockConversionId,
+      Value<String> role,
+      Value<int> sortOrder,
+      Value<String> inventoryItemId,
+      Value<String> name,
+      Value<String?> code,
+      Value<String?> barcode,
+      Value<String> uom,
+      Value<double> qty,
+      Value<double?> conversionFactor,
+      Value<double?> referencePrice,
+      Value<double?> costAllocationRatio,
+      Value<double?> currentStock,
+      Value<double?> currentCost,
+      Value<double?> unitCost,
+      Value<double?> totalCost,
+      Value<double?> stockBefore,
+      Value<double?> stockAfter,
+      Value<double> qtyReceived,
+      Value<double> qtyDifference,
+      Value<String?> differenceReason,
+      Value<String?> notes,
+      Value<int> rowid,
+    });
+
+final class $$StockConversionLinesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockConversionLinesTable,
+          StockConversionLineRow
+        > {
+  $$StockConversionLinesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StockConversionsTable _stockConversionIdTable(_$AppDatabase db) =>
+      db.stockConversions.createAlias(
+        'stock_conversion_lines__stock_conversion_id__stock_conversions__id',
+      );
+
+  $$StockConversionsTableProcessedTableManager get stockConversionId {
+    final $_column = $_itemColumn<String>('stock_conversion_id')!;
+
+    final manager = $$StockConversionsTableTableManager(
+      $_db,
+      $_db.stockConversions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_stockConversionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StockConversionLinesTableFilterComposer
+    extends Composer<_$AppDatabase, $StockConversionLinesTable> {
+  $$StockConversionLinesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get code => $composableBuilder(
+    column: $table.code,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uom => $composableBuilder(
+    column: $table.uom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qty => $composableBuilder(
+    column: $table.qty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get conversionFactor => $composableBuilder(
+    column: $table.conversionFactor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get referencePrice => $composableBuilder(
+    column: $table.referencePrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get costAllocationRatio => $composableBuilder(
+    column: $table.costAllocationRatio,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentStock => $composableBuilder(
+    column: $table.currentStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentCost => $composableBuilder(
+    column: $table.currentCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get unitCost => $composableBuilder(
+    column: $table.unitCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalCost => $composableBuilder(
+    column: $table.totalCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stockBefore => $composableBuilder(
+    column: $table.stockBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stockAfter => $composableBuilder(
+    column: $table.stockAfter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StockConversionsTableFilterComposer get stockConversionId {
+    final $$StockConversionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockConversionId,
+      referencedTable: $db.stockConversions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockConversions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockConversionLinesTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockConversionLinesTable> {
+  $$StockConversionLinesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get code => $composableBuilder(
+    column: $table.code,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uom => $composableBuilder(
+    column: $table.uom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qty => $composableBuilder(
+    column: $table.qty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get conversionFactor => $composableBuilder(
+    column: $table.conversionFactor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get referencePrice => $composableBuilder(
+    column: $table.referencePrice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get costAllocationRatio => $composableBuilder(
+    column: $table.costAllocationRatio,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentStock => $composableBuilder(
+    column: $table.currentStock,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentCost => $composableBuilder(
+    column: $table.currentCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get unitCost => $composableBuilder(
+    column: $table.unitCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalCost => $composableBuilder(
+    column: $table.totalCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get stockBefore => $composableBuilder(
+    column: $table.stockBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get stockAfter => $composableBuilder(
+    column: $table.stockAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StockConversionsTableOrderingComposer get stockConversionId {
+    final $$StockConversionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockConversionId,
+      referencedTable: $db.stockConversions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.stockConversions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockConversionLinesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockConversionLinesTable> {
+  $$StockConversionLinesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get code =>
+      $composableBuilder(column: $table.code, builder: (column) => column);
+
+  GeneratedColumn<String> get barcode =>
+      $composableBuilder(column: $table.barcode, builder: (column) => column);
+
+  GeneratedColumn<String> get uom =>
+      $composableBuilder(column: $table.uom, builder: (column) => column);
+
+  GeneratedColumn<double> get qty =>
+      $composableBuilder(column: $table.qty, builder: (column) => column);
+
+  GeneratedColumn<double> get conversionFactor => $composableBuilder(
+    column: $table.conversionFactor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get referencePrice => $composableBuilder(
+    column: $table.referencePrice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get costAllocationRatio => $composableBuilder(
+    column: $table.costAllocationRatio,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get currentStock => $composableBuilder(
+    column: $table.currentStock,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get currentCost => $composableBuilder(
+    column: $table.currentCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get unitCost =>
+      $composableBuilder(column: $table.unitCost, builder: (column) => column);
+
+  GeneratedColumn<double> get totalCost =>
+      $composableBuilder(column: $table.totalCost, builder: (column) => column);
+
+  GeneratedColumn<double> get stockBefore => $composableBuilder(
+    column: $table.stockBefore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get stockAfter => $composableBuilder(
+    column: $table.stockAfter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  $$StockConversionsTableAnnotationComposer get stockConversionId {
+    final $$StockConversionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockConversionId,
+      referencedTable: $db.stockConversions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockConversionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockConversions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockConversionLinesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockConversionLinesTable,
+          StockConversionLineRow,
+          $$StockConversionLinesTableFilterComposer,
+          $$StockConversionLinesTableOrderingComposer,
+          $$StockConversionLinesTableAnnotationComposer,
+          $$StockConversionLinesTableCreateCompanionBuilder,
+          $$StockConversionLinesTableUpdateCompanionBuilder,
+          (StockConversionLineRow, $$StockConversionLinesTableReferences),
+          StockConversionLineRow,
+          PrefetchHooks Function({bool stockConversionId})
+        > {
+  $$StockConversionLinesTableTableManager(
+    _$AppDatabase db,
+    $StockConversionLinesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockConversionLinesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockConversionLinesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$StockConversionLinesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> stockConversionId = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String> inventoryItemId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> code = const Value.absent(),
+                Value<String?> barcode = const Value.absent(),
+                Value<String> uom = const Value.absent(),
+                Value<double> qty = const Value.absent(),
+                Value<double?> conversionFactor = const Value.absent(),
+                Value<double?> referencePrice = const Value.absent(),
+                Value<double?> costAllocationRatio = const Value.absent(),
+                Value<double?> currentStock = const Value.absent(),
+                Value<double?> currentCost = const Value.absent(),
+                Value<double?> unitCost = const Value.absent(),
+                Value<double?> totalCost = const Value.absent(),
+                Value<double?> stockBefore = const Value.absent(),
+                Value<double?> stockAfter = const Value.absent(),
+                Value<double> qtyReceived = const Value.absent(),
+                Value<double> qtyDifference = const Value.absent(),
+                Value<String?> differenceReason = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockConversionLinesCompanion(
+                id: id,
+                stockConversionId: stockConversionId,
+                role: role,
+                sortOrder: sortOrder,
+                inventoryItemId: inventoryItemId,
+                name: name,
+                code: code,
+                barcode: barcode,
+                uom: uom,
+                qty: qty,
+                conversionFactor: conversionFactor,
+                referencePrice: referencePrice,
+                costAllocationRatio: costAllocationRatio,
+                currentStock: currentStock,
+                currentCost: currentCost,
+                unitCost: unitCost,
+                totalCost: totalCost,
+                stockBefore: stockBefore,
+                stockAfter: stockAfter,
+                qtyReceived: qtyReceived,
+                qtyDifference: qtyDifference,
+                differenceReason: differenceReason,
+                notes: notes,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String stockConversionId,
+                required String role,
+                Value<int> sortOrder = const Value.absent(),
+                required String inventoryItemId,
+                required String name,
+                Value<String?> code = const Value.absent(),
+                Value<String?> barcode = const Value.absent(),
+                Value<String> uom = const Value.absent(),
+                required double qty,
+                Value<double?> conversionFactor = const Value.absent(),
+                Value<double?> referencePrice = const Value.absent(),
+                Value<double?> costAllocationRatio = const Value.absent(),
+                Value<double?> currentStock = const Value.absent(),
+                Value<double?> currentCost = const Value.absent(),
+                Value<double?> unitCost = const Value.absent(),
+                Value<double?> totalCost = const Value.absent(),
+                Value<double?> stockBefore = const Value.absent(),
+                Value<double?> stockAfter = const Value.absent(),
+                Value<double> qtyReceived = const Value.absent(),
+                Value<double> qtyDifference = const Value.absent(),
+                Value<String?> differenceReason = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockConversionLinesCompanion.insert(
+                id: id,
+                stockConversionId: stockConversionId,
+                role: role,
+                sortOrder: sortOrder,
+                inventoryItemId: inventoryItemId,
+                name: name,
+                code: code,
+                barcode: barcode,
+                uom: uom,
+                qty: qty,
+                conversionFactor: conversionFactor,
+                referencePrice: referencePrice,
+                costAllocationRatio: costAllocationRatio,
+                currentStock: currentStock,
+                currentCost: currentCost,
+                unitCost: unitCost,
+                totalCost: totalCost,
+                stockBefore: stockBefore,
+                stockAfter: stockAfter,
+                qtyReceived: qtyReceived,
+                qtyDifference: qtyDifference,
+                differenceReason: differenceReason,
+                notes: notes,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$StockConversionLinesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stockConversionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (stockConversionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.stockConversionId,
+                                referencedTable:
+                                    $$StockConversionLinesTableReferences
+                                        ._stockConversionIdTable(db),
+                                referencedColumn:
+                                    $$StockConversionLinesTableReferences
+                                        ._stockConversionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StockConversionLinesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockConversionLinesTable,
+      StockConversionLineRow,
+      $$StockConversionLinesTableFilterComposer,
+      $$StockConversionLinesTableOrderingComposer,
+      $$StockConversionLinesTableAnnotationComposer,
+      $$StockConversionLinesTableCreateCompanionBuilder,
+      $$StockConversionLinesTableUpdateCompanionBuilder,
+      (StockConversionLineRow, $$StockConversionLinesTableReferences),
+      StockConversionLineRow,
+      PrefetchHooks Function({bool stockConversionId})
+    >;
+typedef $$StockTransfersTableCreateCompanionBuilder =
+    StockTransfersCompanion Function({
+      required String id,
+      required String transferNumber,
+      required String fromOutletId,
+      Value<String?> fromOutletName,
+      required String toOutletId,
+      Value<String?> toOutletName,
+      Value<String> transferMode,
+      Value<String> status,
+      Value<bool> requiresApproval,
+      Value<String?> notes,
+      Value<String?> requestedBy,
+      Value<String?> requesterName,
+      Value<String?> approvedBy,
+      Value<String?> approverName,
+      Value<String?> shippedBy,
+      Value<String?> shipperName,
+      Value<DateTime?> shippedAt,
+      Value<String?> receivedBy,
+      Value<String?> receiverName,
+      Value<DateTime?> receivedAt,
+      Value<String?> rejectedBy,
+      Value<String?> rejecterName,
+      Value<DateTime?> rejectedAt,
+      Value<String?> rejectionReason,
+      Value<String?> voidedBy,
+      Value<String?> voidedByName,
+      Value<DateTime?> voidedAt,
+      Value<String?> voidReason,
+      Value<int> itemsCount,
+      Value<bool> canViewHpp,
+      Value<double?> totalCost,
+      required DateTime createdAt,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$StockTransfersTableUpdateCompanionBuilder =
+    StockTransfersCompanion Function({
+      Value<String> id,
+      Value<String> transferNumber,
+      Value<String> fromOutletId,
+      Value<String?> fromOutletName,
+      Value<String> toOutletId,
+      Value<String?> toOutletName,
+      Value<String> transferMode,
+      Value<String> status,
+      Value<bool> requiresApproval,
+      Value<String?> notes,
+      Value<String?> requestedBy,
+      Value<String?> requesterName,
+      Value<String?> approvedBy,
+      Value<String?> approverName,
+      Value<String?> shippedBy,
+      Value<String?> shipperName,
+      Value<DateTime?> shippedAt,
+      Value<String?> receivedBy,
+      Value<String?> receiverName,
+      Value<DateTime?> receivedAt,
+      Value<String?> rejectedBy,
+      Value<String?> rejecterName,
+      Value<DateTime?> rejectedAt,
+      Value<String?> rejectionReason,
+      Value<String?> voidedBy,
+      Value<String?> voidedByName,
+      Value<DateTime?> voidedAt,
+      Value<String?> voidReason,
+      Value<int> itemsCount,
+      Value<bool> canViewHpp,
+      Value<double?> totalCost,
+      Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$StockTransfersTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $StockTransfersTable, StockTransferRow> {
+  $$StockTransfersTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<
+    $StockTransferItemsTable,
+    List<StockTransferItemRow>
+  >
+  _stockTransferItemsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.stockTransferItems,
+        aliasName:
+            'stock_transfers__id__stock_transfer_items__stock_transfer_id',
+      );
+
+  $$StockTransferItemsTableProcessedTableManager get stockTransferItemsRefs {
+    final manager =
+        $$StockTransferItemsTableTableManager(
+          $_db,
+          $_db.stockTransferItems,
+        ).filter(
+          (f) => f.stockTransferId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockTransferItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$StockTransfersTableFilterComposer
+    extends Composer<_$AppDatabase, $StockTransfersTable> {
+  $$StockTransfersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transferNumber => $composableBuilder(
+    column: $table.transferNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromOutletId => $composableBuilder(
+    column: $table.fromOutletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromOutletName => $composableBuilder(
+    column: $table.fromOutletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toOutletId => $composableBuilder(
+    column: $table.toOutletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toOutletName => $composableBuilder(
+    column: $table.toOutletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transferMode => $composableBuilder(
+    column: $table.transferMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requestedBy => $composableBuilder(
+    column: $table.requestedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requesterName => $composableBuilder(
+    column: $table.requesterName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get shippedBy => $composableBuilder(
+    column: $table.shippedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get shipperName => $composableBuilder(
+    column: $table.shipperName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get shippedAt => $composableBuilder(
+    column: $table.shippedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receivedBy => $composableBuilder(
+    column: $table.receivedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get receiverName => $composableBuilder(
+    column: $table.receiverName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get receivedAt => $composableBuilder(
+    column: $table.receivedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidedBy => $composableBuilder(
+    column: $table.voidedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get voidedAt => $composableBuilder(
+    column: $table.voidedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canViewHpp => $composableBuilder(
+    column: $table.canViewHpp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalCost => $composableBuilder(
+    column: $table.totalCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> stockTransferItemsRefs(
+    Expression<bool> Function($$StockTransferItemsTableFilterComposer f) f,
+  ) {
+    final $$StockTransferItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockTransferItems,
+      getReferencedColumn: (t) => t.stockTransferId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockTransferItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockTransferItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$StockTransfersTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockTransfersTable> {
+  $$StockTransfersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transferNumber => $composableBuilder(
+    column: $table.transferNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fromOutletId => $composableBuilder(
+    column: $table.fromOutletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fromOutletName => $composableBuilder(
+    column: $table.fromOutletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toOutletId => $composableBuilder(
+    column: $table.toOutletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toOutletName => $composableBuilder(
+    column: $table.toOutletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transferMode => $composableBuilder(
+    column: $table.transferMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requestedBy => $composableBuilder(
+    column: $table.requestedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requesterName => $composableBuilder(
+    column: $table.requesterName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get shippedBy => $composableBuilder(
+    column: $table.shippedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get shipperName => $composableBuilder(
+    column: $table.shipperName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get shippedAt => $composableBuilder(
+    column: $table.shippedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receivedBy => $composableBuilder(
+    column: $table.receivedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get receiverName => $composableBuilder(
+    column: $table.receiverName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get receivedAt => $composableBuilder(
+    column: $table.receivedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidedBy => $composableBuilder(
+    column: $table.voidedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get voidedAt => $composableBuilder(
+    column: $table.voidedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get canViewHpp => $composableBuilder(
+    column: $table.canViewHpp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalCost => $composableBuilder(
+    column: $table.totalCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StockTransfersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockTransfersTable> {
+  $$StockTransfersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get transferNumber => $composableBuilder(
+    column: $table.transferNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fromOutletId => $composableBuilder(
+    column: $table.fromOutletId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fromOutletName => $composableBuilder(
+    column: $table.fromOutletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toOutletId => $composableBuilder(
+    column: $table.toOutletId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toOutletName => $composableBuilder(
+    column: $table.toOutletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get transferMode => $composableBuilder(
+    column: $table.transferMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<bool> get requiresApproval => $composableBuilder(
+    column: $table.requiresApproval,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get requestedBy => $composableBuilder(
+    column: $table.requestedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get requesterName => $composableBuilder(
+    column: $table.requesterName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approvedBy => $composableBuilder(
+    column: $table.approvedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approverName => $composableBuilder(
+    column: $table.approverName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get shippedBy =>
+      $composableBuilder(column: $table.shippedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get shipperName => $composableBuilder(
+    column: $table.shipperName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get shippedAt =>
+      $composableBuilder(column: $table.shippedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get receivedBy => $composableBuilder(
+    column: $table.receivedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get receiverName => $composableBuilder(
+    column: $table.receiverName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get receivedAt => $composableBuilder(
+    column: $table.receivedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get voidedBy =>
+      $composableBuilder(column: $table.voidedBy, builder: (column) => column);
+
+  GeneratedColumn<String> get voidedByName => $composableBuilder(
+    column: $table.voidedByName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get voidedAt =>
+      $composableBuilder(column: $table.voidedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get voidReason => $composableBuilder(
+    column: $table.voidReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get itemsCount => $composableBuilder(
+    column: $table.itemsCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canViewHpp => $composableBuilder(
+    column: $table.canViewHpp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalCost =>
+      $composableBuilder(column: $table.totalCost, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> stockTransferItemsRefs<T extends Object>(
+    Expression<T> Function($$StockTransferItemsTableAnnotationComposer a) f,
+  ) {
+    final $$StockTransferItemsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.stockTransferItems,
+          getReferencedColumn: (t) => t.stockTransferId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StockTransferItemsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.stockTransferItems,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$StockTransfersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockTransfersTable,
+          StockTransferRow,
+          $$StockTransfersTableFilterComposer,
+          $$StockTransfersTableOrderingComposer,
+          $$StockTransfersTableAnnotationComposer,
+          $$StockTransfersTableCreateCompanionBuilder,
+          $$StockTransfersTableUpdateCompanionBuilder,
+          (StockTransferRow, $$StockTransfersTableReferences),
+          StockTransferRow,
+          PrefetchHooks Function({bool stockTransferItemsRefs})
+        > {
+  $$StockTransfersTableTableManager(
+    _$AppDatabase db,
+    $StockTransfersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockTransfersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockTransfersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockTransfersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> transferNumber = const Value.absent(),
+                Value<String> fromOutletId = const Value.absent(),
+                Value<String?> fromOutletName = const Value.absent(),
+                Value<String> toOutletId = const Value.absent(),
+                Value<String?> toOutletName = const Value.absent(),
+                Value<String> transferMode = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<bool> requiresApproval = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> requestedBy = const Value.absent(),
+                Value<String?> requesterName = const Value.absent(),
+                Value<String?> approvedBy = const Value.absent(),
+                Value<String?> approverName = const Value.absent(),
+                Value<String?> shippedBy = const Value.absent(),
+                Value<String?> shipperName = const Value.absent(),
+                Value<DateTime?> shippedAt = const Value.absent(),
+                Value<String?> receivedBy = const Value.absent(),
+                Value<String?> receiverName = const Value.absent(),
+                Value<DateTime?> receivedAt = const Value.absent(),
+                Value<String?> rejectedBy = const Value.absent(),
+                Value<String?> rejecterName = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<String?> rejectionReason = const Value.absent(),
+                Value<String?> voidedBy = const Value.absent(),
+                Value<String?> voidedByName = const Value.absent(),
+                Value<DateTime?> voidedAt = const Value.absent(),
+                Value<String?> voidReason = const Value.absent(),
+                Value<int> itemsCount = const Value.absent(),
+                Value<bool> canViewHpp = const Value.absent(),
+                Value<double?> totalCost = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockTransfersCompanion(
+                id: id,
+                transferNumber: transferNumber,
+                fromOutletId: fromOutletId,
+                fromOutletName: fromOutletName,
+                toOutletId: toOutletId,
+                toOutletName: toOutletName,
+                transferMode: transferMode,
+                status: status,
+                requiresApproval: requiresApproval,
+                notes: notes,
+                requestedBy: requestedBy,
+                requesterName: requesterName,
+                approvedBy: approvedBy,
+                approverName: approverName,
+                shippedBy: shippedBy,
+                shipperName: shipperName,
+                shippedAt: shippedAt,
+                receivedBy: receivedBy,
+                receiverName: receiverName,
+                receivedAt: receivedAt,
+                rejectedBy: rejectedBy,
+                rejecterName: rejecterName,
+                rejectedAt: rejectedAt,
+                rejectionReason: rejectionReason,
+                voidedBy: voidedBy,
+                voidedByName: voidedByName,
+                voidedAt: voidedAt,
+                voidReason: voidReason,
+                itemsCount: itemsCount,
+                canViewHpp: canViewHpp,
+                totalCost: totalCost,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String transferNumber,
+                required String fromOutletId,
+                Value<String?> fromOutletName = const Value.absent(),
+                required String toOutletId,
+                Value<String?> toOutletName = const Value.absent(),
+                Value<String> transferMode = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<bool> requiresApproval = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> requestedBy = const Value.absent(),
+                Value<String?> requesterName = const Value.absent(),
+                Value<String?> approvedBy = const Value.absent(),
+                Value<String?> approverName = const Value.absent(),
+                Value<String?> shippedBy = const Value.absent(),
+                Value<String?> shipperName = const Value.absent(),
+                Value<DateTime?> shippedAt = const Value.absent(),
+                Value<String?> receivedBy = const Value.absent(),
+                Value<String?> receiverName = const Value.absent(),
+                Value<DateTime?> receivedAt = const Value.absent(),
+                Value<String?> rejectedBy = const Value.absent(),
+                Value<String?> rejecterName = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<String?> rejectionReason = const Value.absent(),
+                Value<String?> voidedBy = const Value.absent(),
+                Value<String?> voidedByName = const Value.absent(),
+                Value<DateTime?> voidedAt = const Value.absent(),
+                Value<String?> voidReason = const Value.absent(),
+                Value<int> itemsCount = const Value.absent(),
+                Value<bool> canViewHpp = const Value.absent(),
+                Value<double?> totalCost = const Value.absent(),
+                required DateTime createdAt,
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockTransfersCompanion.insert(
+                id: id,
+                transferNumber: transferNumber,
+                fromOutletId: fromOutletId,
+                fromOutletName: fromOutletName,
+                toOutletId: toOutletId,
+                toOutletName: toOutletName,
+                transferMode: transferMode,
+                status: status,
+                requiresApproval: requiresApproval,
+                notes: notes,
+                requestedBy: requestedBy,
+                requesterName: requesterName,
+                approvedBy: approvedBy,
+                approverName: approverName,
+                shippedBy: shippedBy,
+                shipperName: shipperName,
+                shippedAt: shippedAt,
+                receivedBy: receivedBy,
+                receiverName: receiverName,
+                receivedAt: receivedAt,
+                rejectedBy: rejectedBy,
+                rejecterName: rejecterName,
+                rejectedAt: rejectedAt,
+                rejectionReason: rejectionReason,
+                voidedBy: voidedBy,
+                voidedByName: voidedByName,
+                voidedAt: voidedAt,
+                voidReason: voidReason,
+                itemsCount: itemsCount,
+                canViewHpp: canViewHpp,
+                totalCost: totalCost,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$StockTransfersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stockTransferItemsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (stockTransferItemsRefs) db.stockTransferItems,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (stockTransferItemsRefs)
+                    await $_getPrefetchedData<
+                      StockTransferRow,
+                      $StockTransfersTable,
+                      StockTransferItemRow
+                    >(
+                      currentTable: table,
+                      referencedTable: $$StockTransfersTableReferences
+                          ._stockTransferItemsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$StockTransfersTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).stockTransferItemsRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where(
+                            (e) => e.stockTransferId == item.id,
+                          ),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StockTransfersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockTransfersTable,
+      StockTransferRow,
+      $$StockTransfersTableFilterComposer,
+      $$StockTransfersTableOrderingComposer,
+      $$StockTransfersTableAnnotationComposer,
+      $$StockTransfersTableCreateCompanionBuilder,
+      $$StockTransfersTableUpdateCompanionBuilder,
+      (StockTransferRow, $$StockTransfersTableReferences),
+      StockTransferRow,
+      PrefetchHooks Function({bool stockTransferItemsRefs})
+    >;
+typedef $$StockTransferItemsTableCreateCompanionBuilder =
+    StockTransferItemsCompanion Function({
+      required String id,
+      required String stockTransferId,
+      required String inventoryItemId,
+      required String name,
+      Value<String?> sku,
+      Value<String?> barcode,
+      Value<String> uom,
+      required double qty,
+      Value<double> qtyReceived,
+      Value<double> qtyDifference,
+      Value<String?> differenceReason,
+      Value<double?> currentStock,
+      Value<double?> currentCost,
+      Value<double?> unitCost,
+      Value<double?> totalCost,
+      Value<int> rowid,
+    });
+typedef $$StockTransferItemsTableUpdateCompanionBuilder =
+    StockTransferItemsCompanion Function({
+      Value<String> id,
+      Value<String> stockTransferId,
+      Value<String> inventoryItemId,
+      Value<String> name,
+      Value<String?> sku,
+      Value<String?> barcode,
+      Value<String> uom,
+      Value<double> qty,
+      Value<double> qtyReceived,
+      Value<double> qtyDifference,
+      Value<String?> differenceReason,
+      Value<double?> currentStock,
+      Value<double?> currentCost,
+      Value<double?> unitCost,
+      Value<double?> totalCost,
+      Value<int> rowid,
+    });
+
+final class $$StockTransferItemsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockTransferItemsTable,
+          StockTransferItemRow
+        > {
+  $$StockTransferItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StockTransfersTable _stockTransferIdTable(_$AppDatabase db) =>
+      db.stockTransfers.createAlias(
+        'stock_transfer_items__stock_transfer_id__stock_transfers__id',
+      );
+
+  $$StockTransfersTableProcessedTableManager get stockTransferId {
+    final $_column = $_itemColumn<String>('stock_transfer_id')!;
+
+    final manager = $$StockTransfersTableTableManager(
+      $_db,
+      $_db.stockTransfers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_stockTransferIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StockTransferItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockTransferItemsTable> {
+  $$StockTransferItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sku => $composableBuilder(
+    column: $table.sku,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uom => $composableBuilder(
+    column: $table.uom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qty => $composableBuilder(
+    column: $table.qty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentStock => $composableBuilder(
+    column: $table.currentStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get currentCost => $composableBuilder(
+    column: $table.currentCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get unitCost => $composableBuilder(
+    column: $table.unitCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalCost => $composableBuilder(
+    column: $table.totalCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StockTransfersTableFilterComposer get stockTransferId {
+    final $$StockTransfersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockTransferId,
+      referencedTable: $db.stockTransfers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockTransfersTableFilterComposer(
+            $db: $db,
+            $table: $db.stockTransfers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockTransferItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockTransferItemsTable> {
+  $$StockTransferItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sku => $composableBuilder(
+    column: $table.sku,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get barcode => $composableBuilder(
+    column: $table.barcode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uom => $composableBuilder(
+    column: $table.uom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qty => $composableBuilder(
+    column: $table.qty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentStock => $composableBuilder(
+    column: $table.currentStock,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get currentCost => $composableBuilder(
+    column: $table.currentCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get unitCost => $composableBuilder(
+    column: $table.unitCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalCost => $composableBuilder(
+    column: $table.totalCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StockTransfersTableOrderingComposer get stockTransferId {
+    final $$StockTransfersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockTransferId,
+      referencedTable: $db.stockTransfers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockTransfersTableOrderingComposer(
+            $db: $db,
+            $table: $db.stockTransfers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockTransferItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockTransferItemsTable> {
+  $$StockTransferItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get inventoryItemId => $composableBuilder(
+    column: $table.inventoryItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get sku =>
+      $composableBuilder(column: $table.sku, builder: (column) => column);
+
+  GeneratedColumn<String> get barcode =>
+      $composableBuilder(column: $table.barcode, builder: (column) => column);
+
+  GeneratedColumn<String> get uom =>
+      $composableBuilder(column: $table.uom, builder: (column) => column);
+
+  GeneratedColumn<double> get qty =>
+      $composableBuilder(column: $table.qty, builder: (column) => column);
+
+  GeneratedColumn<double> get qtyReceived => $composableBuilder(
+    column: $table.qtyReceived,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get qtyDifference => $composableBuilder(
+    column: $table.qtyDifference,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get differenceReason => $composableBuilder(
+    column: $table.differenceReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get currentStock => $composableBuilder(
+    column: $table.currentStock,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get currentCost => $composableBuilder(
+    column: $table.currentCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get unitCost =>
+      $composableBuilder(column: $table.unitCost, builder: (column) => column);
+
+  GeneratedColumn<double> get totalCost =>
+      $composableBuilder(column: $table.totalCost, builder: (column) => column);
+
+  $$StockTransfersTableAnnotationComposer get stockTransferId {
+    final $$StockTransfersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.stockTransferId,
+      referencedTable: $db.stockTransfers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockTransfersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockTransfers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockTransferItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockTransferItemsTable,
+          StockTransferItemRow,
+          $$StockTransferItemsTableFilterComposer,
+          $$StockTransferItemsTableOrderingComposer,
+          $$StockTransferItemsTableAnnotationComposer,
+          $$StockTransferItemsTableCreateCompanionBuilder,
+          $$StockTransferItemsTableUpdateCompanionBuilder,
+          (StockTransferItemRow, $$StockTransferItemsTableReferences),
+          StockTransferItemRow,
+          PrefetchHooks Function({bool stockTransferId})
+        > {
+  $$StockTransferItemsTableTableManager(
+    _$AppDatabase db,
+    $StockTransferItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockTransferItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockTransferItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockTransferItemsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> stockTransferId = const Value.absent(),
+                Value<String> inventoryItemId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> sku = const Value.absent(),
+                Value<String?> barcode = const Value.absent(),
+                Value<String> uom = const Value.absent(),
+                Value<double> qty = const Value.absent(),
+                Value<double> qtyReceived = const Value.absent(),
+                Value<double> qtyDifference = const Value.absent(),
+                Value<String?> differenceReason = const Value.absent(),
+                Value<double?> currentStock = const Value.absent(),
+                Value<double?> currentCost = const Value.absent(),
+                Value<double?> unitCost = const Value.absent(),
+                Value<double?> totalCost = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockTransferItemsCompanion(
+                id: id,
+                stockTransferId: stockTransferId,
+                inventoryItemId: inventoryItemId,
+                name: name,
+                sku: sku,
+                barcode: barcode,
+                uom: uom,
+                qty: qty,
+                qtyReceived: qtyReceived,
+                qtyDifference: qtyDifference,
+                differenceReason: differenceReason,
+                currentStock: currentStock,
+                currentCost: currentCost,
+                unitCost: unitCost,
+                totalCost: totalCost,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String stockTransferId,
+                required String inventoryItemId,
+                required String name,
+                Value<String?> sku = const Value.absent(),
+                Value<String?> barcode = const Value.absent(),
+                Value<String> uom = const Value.absent(),
+                required double qty,
+                Value<double> qtyReceived = const Value.absent(),
+                Value<double> qtyDifference = const Value.absent(),
+                Value<String?> differenceReason = const Value.absent(),
+                Value<double?> currentStock = const Value.absent(),
+                Value<double?> currentCost = const Value.absent(),
+                Value<double?> unitCost = const Value.absent(),
+                Value<double?> totalCost = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockTransferItemsCompanion.insert(
+                id: id,
+                stockTransferId: stockTransferId,
+                inventoryItemId: inventoryItemId,
+                name: name,
+                sku: sku,
+                barcode: barcode,
+                uom: uom,
+                qty: qty,
+                qtyReceived: qtyReceived,
+                qtyDifference: qtyDifference,
+                differenceReason: differenceReason,
+                currentStock: currentStock,
+                currentCost: currentCost,
+                unitCost: unitCost,
+                totalCost: totalCost,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$StockTransferItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({stockTransferId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (stockTransferId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.stockTransferId,
+                                referencedTable:
+                                    $$StockTransferItemsTableReferences
+                                        ._stockTransferIdTable(db),
+                                referencedColumn:
+                                    $$StockTransferItemsTableReferences
+                                        ._stockTransferIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StockTransferItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockTransferItemsTable,
+      StockTransferItemRow,
+      $$StockTransferItemsTableFilterComposer,
+      $$StockTransferItemsTableOrderingComposer,
+      $$StockTransferItemsTableAnnotationComposer,
+      $$StockTransferItemsTableCreateCompanionBuilder,
+      $$StockTransferItemsTableUpdateCompanionBuilder,
+      (StockTransferItemRow, $$StockTransferItemsTableReferences),
+      StockTransferItemRow,
+      PrefetchHooks Function({bool stockTransferId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -37228,4 +43829,10 @@ class $AppDatabaseManager {
       $$StockConversionsTableTableManager(_db, _db.stockConversions);
   $$StockConversionItemsTableTableManager get stockConversionItems =>
       $$StockConversionItemsTableTableManager(_db, _db.stockConversionItems);
+  $$StockConversionLinesTableTableManager get stockConversionLines =>
+      $$StockConversionLinesTableTableManager(_db, _db.stockConversionLines);
+  $$StockTransfersTableTableManager get stockTransfers =>
+      $$StockTransfersTableTableManager(_db, _db.stockTransfers);
+  $$StockTransferItemsTableTableManager get stockTransferItems =>
+      $$StockTransferItemsTableTableManager(_db, _db.stockTransferItems);
 }

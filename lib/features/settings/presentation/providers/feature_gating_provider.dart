@@ -47,6 +47,10 @@ class FeatureGatingService {
   bool canUseStockConversions() =>
       canUseInventoryManagement() && hasFeature('stock_conversions');
 
+  /// Fitur Mutasi Stok Antar-Outlet (setara Web /inventories/transfers)
+  bool canUseStockTransfers() =>
+      canUseInventoryManagement() && hasFeature('stock_transfers');
+
   /// Evaluasi apakah PIN supervisor boleh aktif berdasarkan ketersediaan fitur DOUBLE_AUTHORIZATION
   bool isSupervisorPinAllowed(bool configuredSetting) {
     return canUseDoubleAuthorization() && configuredSetting;

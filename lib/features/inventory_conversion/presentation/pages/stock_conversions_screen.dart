@@ -163,6 +163,11 @@ class _StockConversionsScreenState
           row.status != filter.status) {
         return false;
       }
+      if (filter.conversionKind != null &&
+          filter.conversionKind!.isNotEmpty &&
+          row.conversionType != filter.conversionKind) {
+        return false;
+      }
       if (currentOutletId != null && currentOutletId.isNotEmpty) {
         switch (filter.conversionType) {
           case StockConversionDirectionFilter.intra:
@@ -447,6 +452,25 @@ class _StockConversionsScreenState
                         ref
                             .read(stockConversionFilterProvider.notifier)
                             .setStatus(val);
+                        _fetchRemote(page: 1);
+                      },
+                    ),
+                    SolluFilterDropdown<String?>(
+                      label: 'Tipe SKU',
+                      value: filter.conversionKind,
+                      allOptionLabel: 'Semua Tipe',
+                      options: StockConversionType.values
+                          .map(
+                            (t) => SolluFilterOption<String?>(
+                              value: t.value,
+                              label: t.shortLabel,
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        ref
+                            .read(stockConversionFilterProvider.notifier)
+                            .setConversionKind(val);
                         _fetchRemote(page: 1);
                       },
                     ),
@@ -954,7 +978,20 @@ class _StockConversionsScreenState
                         flex: 12,
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: _scopeBadge(row.isCrossOutlet),
+                          child: Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              _typeBadge(
+                                StockConversionType.fromValue(row.conversionType),
+                              ),
+                              if (policy.conversionSettings.allowCrossOutlet)
+                                _scopeBadge(row.isCrossOutlet),
+                              if (row.yieldPercentage != null &&
+                                  row.yieldPercentage! > 100.5)
+                                _overYieldBadge(row.yieldPercentage!),
+                            ],
+                          ),
                         ),
                       ),
                       Expanded(
@@ -1062,13 +1099,24 @@ class _StockConversionsScreenState
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        row.conversionNumber,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.bold,
-                          color: SolluColors.textDark,
-                        ),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              row.conversionNumber,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _typeBadge(
+                            StockConversionType.fromValue(row.conversionType),
+                          ),
+                        ],
                       ),
                     ),
                     _statusBadge(status),
@@ -1280,6 +1328,44 @@ class _StockConversionsScreenState
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _typeBadge(StockConversionType convType) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: convType.backgroundColor,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: convType.borderColor),
+      ),
+      child: Text(
+        convType.badgeLabel,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: convType.textColor,
+        ),
+      ),
+    );
+  }
+
+  Widget _overYieldBadge(double yieldPct) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF3C7),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Text(
+        '+${(yieldPct - 100).toStringAsFixed(1)}%',
+        style: const TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: SolluColors.warning,
         ),
       ),
     );

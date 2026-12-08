@@ -77,23 +77,48 @@ class _ConversionReceiveDialogState
   late final List<_ReceiveLineDraft> _lines;
   bool _isSubmitting = false;
 
+  bool get _isMultiLine =>
+      widget.conversion.typeEnum != StockConversionType.oneToOne;
+
   @override
   void initState() {
     super.initState();
-    _lines = widget.conversion.items
-        .map(
-          (i) => _ReceiveLineDraft(
-            itemId: i.id,
-            sourceName: i.sourceName,
-            sourceQty: i.sourceQty,
-            sourceUom: i.sourceUom,
-            targetName: i.targetName,
-            targetCode: i.targetCode,
-            targetQty: i.targetQty,
-            targetUom: i.targetUom,
-          ),
-        )
-        .toList();
+    if (_isMultiLine) {
+      _lines = widget.conversion.targetLines
+          .map(
+            (l) => _ReceiveLineDraft(
+              itemId: l.id,
+              sourceName: widget.conversion.sourceLines
+                  .map((s) => s.name)
+                  .join(', '),
+              sourceQty: widget.conversion.sourceLines.fold<double>(
+                0.0,
+                (sum, s) => sum + s.qty,
+              ),
+              sourceUom: '',
+              targetName: l.name,
+              targetCode: l.code,
+              targetQty: l.qty,
+              targetUom: l.uom,
+            ),
+          )
+          .toList();
+    } else {
+      _lines = widget.conversion.items
+          .map(
+            (i) => _ReceiveLineDraft(
+              itemId: i.id,
+              sourceName: i.sourceName,
+              sourceQty: i.sourceQty,
+              sourceUom: i.sourceUom,
+              targetName: i.targetName,
+              targetCode: i.targetCode,
+              targetQty: i.targetQty,
+              targetUom: i.targetUom,
+            ),
+          )
+          .toList();
+    }
   }
 
   @override
@@ -147,6 +172,17 @@ class _ConversionReceiveDialogState
 
     setState(() => _isSubmitting = true);
 
+    final payloadRows = _lines
+        .map(
+          (l) => {
+            'id': l.itemId,
+            'qty_received': l.qtyReceived,
+            if (l.difference > 0.0001 && l.reasonCtrl.text.trim().isNotEmpty)
+              'difference_reason': l.reasonCtrl.text.trim(),
+          },
+        )
+        .toList();
+
     final result = await ref
         .read(stockConversionRepositoryProvider)
         .receiveConversion(
@@ -154,17 +190,8 @@ class _ConversionReceiveDialogState
           actorId: actorId,
           supervisorId: auth.supervisorId,
           supervisorPin: auth.supervisorPin,
-          receivedItems: _lines
-              .map(
-                (l) => {
-                  'id': l.itemId,
-                  'qty_received': l.qtyReceived,
-                  if (l.difference > 0.0001 &&
-                      l.reasonCtrl.text.trim().isNotEmpty)
-                    'difference_reason': l.reasonCtrl.text.trim(),
-                },
-              )
-              .toList(),
+          receivedItems: _isMultiLine ? const [] : payloadRows,
+          receivedLines: _isMultiLine ? payloadRows : const [],
         );
 
     if (!mounted) return;

@@ -21,14 +21,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final revokedMsg = ref
+      final feedback = ref
           .read(authNotifierProvider.notifier)
-          .consumeSessionRevokedMessage();
-      if (revokedMsg != null && revokedMsg.isNotEmpty) {
+          .consumeLoginFeedback();
+      if (feedback != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(revokedMsg),
-            backgroundColor: SolluColors.danger,
+            content: Text(feedback.message),
+            backgroundColor: feedback.isError
+                ? SolluColors.danger
+                : SolluColors.success,
           ),
         );
       }

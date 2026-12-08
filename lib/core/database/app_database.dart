@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:sollu_pos_client/core/database/tables/inventory_adjustment_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/inventory_conversion_tables.dart';
+import 'package:sollu_pos_client/core/database/tables/inventory_transfer_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/master_data_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/sync_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/transaction_tables.dart';
@@ -48,6 +49,9 @@ part 'app_database.g.dart';
     StockAdjustmentItems,
     StockConversions,
     StockConversionItems,
+    StockConversionLines,
+    StockTransfers,
+    StockTransferItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -55,7 +59,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 21;
 
   @override
   MigrationStrategy get migration {
@@ -275,6 +279,50 @@ class AppDatabase extends _$AppDatabase {
           );
           await customStatement(
             'CREATE INDEX IF NOT EXISTS idx_stock_conv_items_conv_id ON stock_conversion_items (stock_conversion_id);',
+          );
+        }
+        if (from < 20) {
+          final convCols = await customSelect(
+            "PRAGMA table_info('stock_conversions')",
+          ).get();
+          final convNames = convCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!convNames.contains('conversion_type')) {
+            await m.addColumn(stockConversions, stockConversions.conversionType);
+          }
+          if (!convNames.contains('allocation_method')) {
+            await m.addColumn(
+              stockConversions,
+              stockConversions.allocationMethod,
+            );
+          }
+          if (!convNames.contains('template_id')) {
+            await m.addColumn(stockConversions, stockConversions.templateId);
+          }
+          if (!convNames.contains('yield_percentage')) {
+            await m.addColumn(
+              stockConversions,
+              stockConversions.yieldPercentage,
+            );
+          }
+
+          await m.createTable(stockConversionLines);
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_conv_lines_conv_id ON stock_conversion_lines (stock_conversion_id);',
+          );
+        }
+        if (from < 21) {
+          await m.createTable(stockTransfers);
+          await m.createTable(stockTransferItems);
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_tf_status_created ON stock_transfers (status, created_at);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_tf_number ON stock_transfers (transfer_number);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_stock_tf_items_tf_id ON stock_transfer_items (stock_transfer_id);',
           );
         }
       },

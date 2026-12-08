@@ -175,6 +175,7 @@ void main() {
         final crossDoc = StockConversionRow(
           id: 'conv-1',
           conversionNumber: 'CNV-001',
+          conversionType: 'one_to_one',
           fromOutletId: 'outlet-a',
           toOutletId: 'outlet-b',
           isCrossOutlet: true,
@@ -199,6 +200,61 @@ void main() {
         expect(
           spvVisibleHpp.canReceiveAtCurrentOutlet(crossDoc, 'outlet-b'),
           isTrue,
+        );
+
+        // 4. Forced with_receipt for destination without access & cross-outlet completed void guard
+        final noAccessDest = DestinationOutletModel.fromApiJson({
+          'id': 'outlet-c',
+          'name': 'Cabang C',
+          'is_stock_frozen': false,
+          'has_access': false,
+        });
+        expect(
+          spvVisibleHpp.requiresForcedReceiptForDestination(noAccessDest),
+          isTrue,
+        );
+        expect(
+          ownerHiddenHpp.requiresForcedReceiptForDestination(noAccessDest),
+          isFalse,
+        );
+
+        final completedCrossDoc = StockConversionRow(
+          id: 'conv-done',
+          conversionNumber: 'CNV-002',
+          conversionType: 'one_to_one',
+          fromOutletId: 'outlet-a',
+          toOutletId: 'outlet-c',
+          isCrossOutlet: true,
+          conversionMode: StockConversionMode.withReceipt.value,
+          status: StockConversionStatus.completed.value,
+          requiresApproval: false,
+          createdBy: 'u-staff',
+          itemsCount: 1,
+          canViewHpp: false,
+          createdAt: DateTime.now(),
+          isOffline: false,
+          syncStatus: 'synced',
+        );
+        expect(
+          spvVisibleHpp.needsSupervisorPinForVoidConversion(
+            completedCrossDoc,
+            actorOutletIds: const ['outlet-a'],
+          ),
+          isTrue,
+        );
+        expect(
+          spvVisibleHpp.canShowVoidActionFor(
+            completedCrossDoc,
+            actorOutletIds: const ['outlet-a'],
+          ),
+          isTrue, // enableSupervisorPin=true allows PIN prompt
+        );
+        expect(
+          staffHiddenHpp.canShowVoidActionFor(
+            completedCrossDoc,
+            actorOutletIds: const ['outlet-a'],
+          ),
+          isFalse,
         );
       },
     );
@@ -358,6 +414,241 @@ void main() {
             );
         expect(pdfBytesVisible.isNotEmpty, isTrue);
         expect(pdfBytesHidden.isNotEmpty, isTrue);
+      },
+    );
+
+    test(
+      'OneToManyAllocationCalculator enforces PSAK 14 value conservation, yield levels, and salesValue weighting',
+      () {
+        // Case A: Exact 100% yield rice 25Kg (1 Karung = Rp 300.000 -> 15 Kg [1:25] + 20 Pouch 500gr [1:50])
+        final exactTargets = [
+          ConversionFormMultiLine(
+            inventoryItemId: 't-kg',
+            name: 'Beras 1Kg',
+            uom: 'Kg',
+            qty: 15,
+            conversionFactor: 25,
+          ),
+          ConversionFormMultiLine(
+            inventoryItemId: 't-pouch',
+            name: 'Beras 500Gr',
+            uom: 'Pcs',
+            qty: 20,
+            conversionFactor: 50,
+          ),
+        ];
+        final exactYield = OneToManyAllocationCalculator.evaluateYield(
+          method: StockConversionAllocationMethod.conversionFactor,
+          sourceQty: 1.0,
+          targets: exactTargets,
+        );
+        expect(exactYield, isNotNull);
+        expect(exactYield!.yieldPercentage, 100.0);
+        expect(exactYield.level, SmartYieldLevel.exact);
+
+        final exactAllocs = OneToManyAllocationCalculator.computeAllocations(
+          method: StockConversionAllocationMethod.conversionFactor,
+          totalSourceCost: 300000,
+          targets: exactTargets,
+        );
+        expect(exactAllocs.length, 2);
+        // 15/25 = 0.6 -> 60% = Rp 180.000 (unit Rp 12.000); 20/50 = 0.4 -> 40% = Rp 120.000 (unit Rp 6.000)
+        expect(exactAllocs[0].ratio, closeTo(0.6, 0.0001));
+        expect(exactAllocs[0].totalCost, closeTo(180000, 0.01));
+        expect(exactAllocs[0].unitCost, closeTo(12000, 0.01));
+        expect(exactAllocs[1].ratio, closeTo(0.4, 0.0001));
+        expect(exactAllocs[1].totalCost, closeTo(120000, 0.01));
+        expect(exactAllocs[1].unitCost, closeTo(6000, 0.01));
+
+        // Case B: Under-yield (< 99.5%) and Over-yield (> 100.5%)
+        final underYield = OneToManyAllocationCalculator.evaluateYield(
+          method: StockConversionAllocationMethod.conversionFactor,
+          sourceQty: 1.0,
+          targets: [
+            ConversionFormMultiLine(
+              inventoryItemId: 't-1',
+              qty: 20,
+              conversionFactor: 25,
+            ),
+            ConversionFormMultiLine(
+              inventoryItemId: 't-2',
+              qty: 5,
+              conversionFactor: 50,
+            ),
+          ],
+        );
+        expect(underYield!.yieldPercentage, 90.0);
+        expect(underYield.level, SmartYieldLevel.under);
+
+        final overYield = OneToManyAllocationCalculator.evaluateYield(
+          method: StockConversionAllocationMethod.conversionFactor,
+          sourceQty: 1.0,
+          targets: [
+            ConversionFormMultiLine(
+              inventoryItemId: 't-1',
+              qty: 22,
+              conversionFactor: 25,
+            ),
+            ConversionFormMultiLine(
+              inventoryItemId: 't-2',
+              qty: 10,
+              conversionFactor: 50,
+            ),
+          ],
+        );
+        expect(overYield!.yieldPercentage, 108.0);
+        expect(overYield.level, SmartYieldLevel.over);
+
+        // Case C: Sales Value PSAK 14 + residual conservation (3 targets dividing 100.000 evenly by odd prices)
+        final salesTargets = [
+          ConversionFormMultiLine(
+            inventoryItemId: 'dada',
+            qty: 2,
+            sellingPrice: 35000,
+          ),
+          ConversionFormMultiLine(
+            inventoryItemId: 'paha',
+            qty: 2,
+            sellingPrice: 25000,
+          ),
+          ConversionFormMultiLine(
+            inventoryItemId: 'ceker',
+            qty: 1,
+            sellingPrice: 15000,
+          ),
+        ];
+        final salesAllocs = OneToManyAllocationCalculator.computeAllocations(
+          method: StockConversionAllocationMethod.salesValue,
+          totalSourceCost: 100000,
+          targets: salesTargets,
+        );
+        final sumAllocated = salesAllocs.fold<double>(
+          0.0,
+          (sum, a) => sum + a.totalCost,
+        );
+        expect(sumAllocated, closeTo(100000.0, 0.0001));
+      },
+    );
+
+    test(
+      'Repository creates offline Many-to-One & One-to-Many conversions in Drift v20 with lines, reservations & PDF',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(() async => db.close());
+
+        await settingsService.saveOutletProfile({
+          'id': 'outlet-a',
+          'name': 'Outlet Pusat',
+        });
+
+        final dioClient = DioClient(SecureStorageService())
+          ..dio.interceptors.insert(0, _OfflineInterceptor());
+        final repo = StockConversionRepository(
+          db: db,
+          dioClient: dioClient,
+          outboxDao: SyncOutboxDao(db),
+          settingsService: settingsService,
+        );
+
+        // Many-to-One Assembly offline
+        final m2oRes = await repo.createConversion(
+          actorId: 'u-1',
+          actorName: 'Kasir A',
+          isDraft: false,
+          requiresSupervision: false,
+          conversionMode: StockConversionMode.direct,
+          canViewHpp: true,
+          conversionType: StockConversionType.manyToOne,
+          sources: [
+            ConversionFormMultiLine(
+              inventoryItemId: 'sirup',
+              name: 'Sirup Marjan',
+              uom: 'Btl',
+              currentStock: 10,
+              averageCost: 20000,
+              qty: 2,
+            ),
+            ConversionFormMultiLine(
+              inventoryItemId: 'biskuit',
+              name: 'Biskuit Kaleng',
+              uom: 'Klg',
+              currentStock: 10,
+              averageCost: 30000,
+              qty: 1,
+            ),
+          ],
+          targets: [
+            ConversionFormMultiLine(
+              inventoryItemId: 'parcel',
+              name: 'Parcel Lebaran',
+              uom: 'Paket',
+              currentStock: 0,
+              qty: 1,
+            ),
+          ],
+        );
+
+        expect(m2oRes.success, isTrue);
+        expect(m2oRes.detail, isNotNull);
+        expect(m2oRes.detail!.typeEnum, StockConversionType.manyToOne);
+        expect(m2oRes.detail!.sourceLines.length, 2);
+        expect(m2oRes.detail!.targetLines.length, 1);
+        expect(m2oRes.detail!.targetLines.first.totalCost, closeTo(70000, 0.01));
+
+        // One-to-Many Split offline
+        final o2mRes = await repo.createConversion(
+          actorId: 'u-1',
+          actorName: 'Kasir A',
+          isDraft: false,
+          requiresSupervision: false,
+          conversionMode: StockConversionMode.direct,
+          canViewHpp: true,
+          conversionType: StockConversionType.oneToMany,
+          allocationMethod: StockConversionAllocationMethod.conversionFactor,
+          sources: [
+            ConversionFormMultiLine(
+              inventoryItemId: 'beras-25kg',
+              name: 'Beras 25Kg',
+              uom: 'Sak',
+              currentStock: 5,
+              averageCost: 300000,
+              qty: 1,
+            ),
+          ],
+          targets: [
+            ConversionFormMultiLine(
+              inventoryItemId: 'beras-1kg',
+              name: 'Beras 1Kg',
+              uom: 'Kg',
+              qty: 15,
+              conversionFactor: 25,
+            ),
+            ConversionFormMultiLine(
+              inventoryItemId: 'beras-500g',
+              name: 'Beras 500Gr',
+              uom: 'Pcs',
+              qty: 20,
+              conversionFactor: 50,
+            ),
+          ],
+        );
+
+        expect(o2mRes.success, isTrue);
+        expect(o2mRes.detail, isNotNull);
+        expect(o2mRes.detail!.typeEnum, StockConversionType.oneToMany);
+        expect(o2mRes.detail!.sourceLines.length, 1);
+        expect(o2mRes.detail!.targetLines.length, 2);
+        expect(o2mRes.detail!.header.yieldPercentage, closeTo(100.0, 0.01));
+
+        final lines = await db.select(db.stockConversionLines).get();
+        expect(lines.length, 6); // 3 for M2O + 3 for O2M
+
+        final pdfO2m = await StockConversionPdfService.buildBeritaAcaraPdf(
+          detail: o2mRes.detail!,
+          canViewHpp: true,
+          outletName: 'Outlet Pusat',
+        );
+        expect(pdfO2m.isNotEmpty, isTrue);
       },
     );
   });

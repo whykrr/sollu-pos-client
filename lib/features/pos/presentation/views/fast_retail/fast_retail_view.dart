@@ -252,7 +252,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     _ensureOmniFocused();
   }
 
-  void _handleItemPickedFromDropdown(PosItem item) {
+  void _handleItemPickedFromDropdown(PosItem item, [int multiplier = 1]) {
     // Kasir Cepat selalu menambahkan item diskrit langsung ke keranjang tanpa VariantDialog
     final cartItem = CartItem(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -267,7 +267,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
       variantCombination: item.variantCombination,
       trackInventory: item.trackInventory,
       price: item.price,
-      qty: 1,
+      qty: multiplier > 0 ? multiplier : 1,
       barcode: item.barcode,
       sku: item.sku,
     );
@@ -607,6 +607,8 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
             onFocusTable: () => _tableFocusNode.requestFocus(),
             onBarcodeOrSearchSubmit: _handleBarcodeOrSearchSubmit,
             onItemPickedFromDropdown: _handleItemPickedFromDropdown,
+            onItemPickedWithMultiplier: (item, mult) =>
+                _handleItemPickedFromDropdown(item, mult),
             onEmptyEnterCheckout: _handleEmptyEnterCheckout,
             onClearCartRequested: _handleClearCartConfirmation,
             onBackToDashboard: _handleBackToDashboard,

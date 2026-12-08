@@ -22,6 +22,17 @@ class StockConversionRepository {
   final OutletSettingsService _settingsService;
   final SyncEngine? _syncEngine;
   final Uuid _uuid = const Uuid();
+  final Map<String, List<String>> _actorOutletIdsCache = {};
+
+  List<String>? getCachedActorOutletIds(String? actorId) {
+    if (actorId == null || actorId.isEmpty) return null;
+    return _actorOutletIdsCache[actorId];
+  }
+
+  void _cacheActorOutletIds(String? actorId, dynamic rawIds) {
+    if (actorId == null || actorId.isEmpty || rawIds is! List) return;
+    _actorOutletIdsCache[actorId] = rawIds.map((e) => e.toString()).toList();
+  }
 
   StockConversionRepository({
     required AppDatabase db,
@@ -59,7 +70,11 @@ class StockConversionRepository {
       final items = await (_db.select(_db.stockConversionItems)
             ..where((t) => t.stockConversionId.equals(id)))
           .get();
-      return StockConversionWithItems(header: header, items: items);
+      final lines = await (_db.select(_db.stockConversionLines)
+            ..where((t) => t.stockConversionId.equals(id))
+            ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
+          .get();
+      return StockConversionWithItems(header: header, items: items, lines: lines);
     });
   }
 
@@ -72,7 +87,11 @@ class StockConversionRepository {
     final items = await (_db.select(_db.stockConversionItems)
           ..where((t) => t.stockConversionId.equals(id)))
         .get();
-    return StockConversionWithItems(header: header, items: items);
+    final lines = await (_db.select(_db.stockConversionLines)
+          ..where((t) => t.stockConversionId.equals(id))
+          ..orderBy([(t) => OrderingTerm.asc(t.sortOrder)]))
+        .get();
+    return StockConversionWithItems(header: header, items: items, lines: lines);
   }
 
   /// Reactive stream of convertible items in the current POS outlet
@@ -93,6 +112,12 @@ class StockConversionRepository {
               (SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id),
               0.0
             ) AS effective_stock,
+            COALESCE(
+              (SELECT amount FROM product_prices WHERE inventory_item_id = i.id LIMIT 1),
+              (SELECT amount FROM product_prices WHERE product_item_id = pi.id LIMIT 1),
+              (SELECT amount FROM product_prices WHERE product_id = p.id AND product_item_id IS NULL LIMIT 1),
+              0.0
+            ) AS selling_price,
             COALESCE(i.average_cost, 0.0) AS average_cost
           FROM inventories i
           INNER JOIN product_items pi ON pi.id = i.product_item_id
@@ -106,6 +131,7 @@ class StockConversionRepository {
             _db.inventories,
             _db.productItems,
             _db.products,
+            _db.productPrices,
             _db.localStockReservations,
           },
         )
@@ -120,6 +146,7 @@ class StockConversionRepository {
                   barcode: r.readNullable<String>('barcode'),
                   uom: r.read<String>('uom'),
                   effectiveStock: r.read<double>('effective_stock'),
+                  sellingPrice: r.read<double>('selling_price'),
                   averageCost: includeCost ? r.read<double>('average_cost') : null,
                 ),
               )
@@ -151,6 +178,10 @@ class StockConversionRepository {
       if (filter.status != null && filter.status!.isNotEmpty) {
         queryParams['status'] = filter.status;
       }
+      if (filter.conversionKind != null &&
+          filter.conversionKind!.isNotEmpty) {
+        queryParams['conversion_kind'] = filter.conversionKind;
+      }
       if (range.from != null) {
         queryParams['date_from'] = DateFormat('yyyy-MM-dd').format(range.from!);
       }
@@ -176,6 +207,7 @@ class StockConversionRepository {
           Map<String, dynamic>.from(data['policy'] as Map),
         );
       }
+      _cacheActorOutletIds(actorId, data['actor_outlet_ids']);
 
       final rawList = data['conversions'];
       final convMaps = rawList is List
@@ -230,6 +262,7 @@ class StockConversionRepository {
           Map<String, dynamic>.from(data['policy'] as Map),
         );
       }
+      _cacheActorOutletIds(actorId, data['actor_outlet_ids']);
 
       if (data['conversion'] is Map) {
         await _upsertSyncedConversions(
@@ -273,6 +306,41 @@ class StockConversionRepository {
         .toList();
   }
 
+  Future<Map<String, double>> resolveConversionFactors({
+    String? actorId,
+    required String sourceInventoryItemId,
+    required List<String> targetInventoryItemIds,
+  }) async {
+    if (sourceInventoryItemId.isEmpty || targetInventoryItemIds.isEmpty) {
+      return const {};
+    }
+    try {
+      final response = await _dioClient.dio.get(
+        ApiEndpoints.stockConversionResolveFactorsV2,
+        queryParameters: {
+          'actor_id': ?actorId,
+          'source_inventory_item_id': sourceInventoryItemId,
+          'target_inventory_item_ids[]': targetInventoryItemIds,
+        },
+      );
+      final data = _extractDataMap(response.data);
+      final factorsRaw = data?['factors'];
+      if (factorsRaw is! Map) return const {};
+      final result = <String, double>{};
+      factorsRaw.forEach((key, val) {
+        if (val is Map && val['conversion_factor'] != null) {
+          final parsed = _parseDouble(val['conversion_factor']);
+          if (parsed != null && parsed > 0) {
+            result[key.toString()] = parsed;
+          }
+        }
+      });
+      return result;
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<({bool allowCrossOutlet, List<DestinationOutletModel> outlets})>
   fetchDestinationOutlets({String? actorId}) async {
     try {
@@ -281,6 +349,7 @@ class StockConversionRepository {
         queryParameters: actorId != null ? {'actor_id': actorId} : null,
       );
       final data = _extractDataMap(response.data);
+      _cacheActorOutletIds(actorId, data?['actor_outlet_ids']);
       final allow = data?['allow_cross_outlet'] == true;
       final rawOutlets = data?['outlets'];
       final outlets = rawOutlets is List
@@ -315,15 +384,25 @@ class StockConversionRepository {
     required bool requiresSupervision,
     required StockConversionMode conversionMode,
     required bool canViewHpp,
-    required List<ConversionFormLineItem> items,
+    StockConversionType conversionType = StockConversionType.oneToOne,
+    StockConversionAllocationMethod? allocationMethod,
+    String? templateId,
+    bool saveAsTemplate = false,
+    String? templateName,
+    List<ConversionFormLineItem> items = const [],
+    List<ConversionFormMultiLine> sources = const [],
+    List<ConversionFormMultiLine> targets = const [],
     String? notes,
   }) async {
-    if (items.isEmpty || items.any((i) => !i.isComplete)) {
-      return const ConversionActionResult(
-        success: false,
-        message:
-            'Lengkapi barang sumber, barang tujuan, dan kuantitas konversi yang valid.',
-      );
+    final validationMsg = _validateFormPayload(
+      conversionType: conversionType,
+      allocationMethod: allocationMethod,
+      items: items,
+      sources: sources,
+      targets: targets,
+    );
+    if (validationMsg != null) {
+      return ConversionActionResult(success: false, message: validationMsg);
     }
 
     final profile = _settingsService.getOutletProfile();
@@ -339,14 +418,39 @@ class StockConversionRepository {
 
     final conversionId = _uuid.v4();
     final now = DateTime.now();
-    final apiPayload = {
+    final apiPayload = <String, dynamic>{
       'id': conversionId,
       'actor_id': actorId,
       if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
+      'conversion_type': conversionType.value,
+      if (conversionType == StockConversionType.oneToMany)
+        'allocation_method':
+            (allocationMethod ?? StockConversionAllocationMethod.conversionFactor)
+                .value,
+      if (templateId != null && templateId.isNotEmpty) 'template_id': templateId,
+      if (conversionType != StockConversionType.oneToOne && saveAsTemplate)
+        'save_as_template': true,
+      if (templateName != null && templateName.trim().isNotEmpty)
+        'template_name': templateName.trim(),
       'occurred_at': now.toIso8601String(),
       'notes': notes?.trim().isNotEmpty == true ? notes!.trim() : null,
       'is_draft': isDraft,
-      'items': items.map((e) => e.toApiJson()).toList(),
+      if (conversionType == StockConversionType.oneToOne)
+        'items': items.map((e) => e.toApiJson()).toList()
+      else ...{
+        'sources': sources.map((s) => s.toApiJson()).toList(),
+        'targets': targets
+            .map(
+              (t) => t.toApiJson(
+                includeConversionFactor:
+                    conversionType == StockConversionType.oneToMany &&
+                    (allocationMethod ??
+                            StockConversionAllocationMethod.conversionFactor) ==
+                        StockConversionAllocationMethod.conversionFactor,
+              ),
+            )
+            .toList(),
+      },
     };
 
     // 1. Try Online Direct first
@@ -393,27 +497,55 @@ class StockConversionRepository {
                     ? StockConversionStatus.waitingReceipt
                     : StockConversionStatus.completed));
 
-    final stockErr = _validateCumulativeLocalStock(targetStatus, items);
+    final stockErr = conversionType == StockConversionType.oneToOne
+        ? _validateCumulativeLocalStock(targetStatus, items)
+        : _validateMultiTypeLocalStock(targetStatus, sources);
     if (stockErr != null) {
       return ConversionActionResult(success: false, message: stockErr);
     }
 
     final localNumber = 'CNV-LOCAL-${DateFormat('HHmmss').format(now)}';
-    final reservations = _buildOfflineReservations(targetStatus, items);
+    final reservations = conversionType == StockConversionType.oneToOne
+        ? _buildOfflineReservations(targetStatus, items)
+        : _buildMultiTypeOfflineReservations(targetStatus, sources, targets);
+
+    final yieldEval = conversionType == StockConversionType.oneToMany
+        ? OneToManyAllocationCalculator.evaluateYield(
+            method:
+                allocationMethod ??
+                StockConversionAllocationMethod.conversionFactor,
+            sourceQty: sources.first.qty,
+            targets: targets,
+          )
+        : null;
+
+    final itemsCountValue = conversionType == StockConversionType.oneToOne
+        ? items.length
+        : (sources.length + targets.length);
 
     await _db.transaction(() async {
       await _db.into(_db.stockConversions).insert(
             StockConversionsCompanion.insert(
               id: conversionId,
               conversionNumber: localNumber,
+              conversionType: Value(conversionType.value),
               fromOutletId: fromOutletId,
               fromOutletName: Value(fromOutletName),
               toOutletId: resolvedToOutletId,
               toOutletName: Value(resolvedToOutletName),
               isCrossOutlet: const Value(false),
               conversionMode: Value(conversionMode.value),
+              allocationMethod: Value(
+                conversionType == StockConversionType.oneToMany
+                    ? (allocationMethod ??
+                              StockConversionAllocationMethod.conversionFactor)
+                          .value
+                    : null,
+              ),
+              templateId: Value(templateId),
               status: Value(targetStatus.value),
               requiresApproval: Value(requiresSupervision),
+              yieldPercentage: Value(yieldEval?.yieldPercentage),
               notes: Value(
                 notes?.trim().isNotEmpty == true ? notes!.trim() : null,
               ),
@@ -448,7 +580,7 @@ class StockConversionRepository {
               receivedAt: Value(
                 targetStatus == StockConversionStatus.completed ? now : null,
               ),
-              itemsCount: Value(items.length),
+              itemsCount: Value(itemsCountValue),
               canViewHpp: Value(canViewHpp),
               createdAt: now,
               updatedAt: Value(now),
@@ -457,12 +589,26 @@ class StockConversionRepository {
             ),
           );
 
-      await _insertOfflineLineItems(
-        conversionId: conversionId,
-        targetStatus: targetStatus,
-        canViewHpp: canViewHpp,
-        items: items,
-      );
+      if (conversionType == StockConversionType.oneToOne) {
+        await _insertOfflineLineItems(
+          conversionId: conversionId,
+          targetStatus: targetStatus,
+          canViewHpp: canViewHpp,
+          items: items,
+        );
+      } else {
+        await _insertOfflineMultiLines(
+          conversionId: conversionId,
+          conversionType: conversionType,
+          allocationMethod:
+              allocationMethod ??
+              StockConversionAllocationMethod.conversionFactor,
+          targetStatus: targetStatus,
+          canViewHpp: canViewHpp,
+          sources: sources,
+          targets: targets,
+        );
+      }
 
       await _outboxDao.enqueueOperation(
         operationType: 'stock_conversion.create',
@@ -496,15 +642,25 @@ class StockConversionRepository {
     required bool requiresSupervision,
     required StockConversionMode conversionMode,
     required bool canViewHpp,
-    required List<ConversionFormLineItem> items,
+    StockConversionType conversionType = StockConversionType.oneToOne,
+    StockConversionAllocationMethod? allocationMethod,
+    String? templateId,
+    bool saveAsTemplate = false,
+    String? templateName,
+    List<ConversionFormLineItem> items = const [],
+    List<ConversionFormMultiLine> sources = const [],
+    List<ConversionFormMultiLine> targets = const [],
     String? notes,
   }) async {
-    if (items.isEmpty || items.any((i) => !i.isComplete)) {
-      return const ConversionActionResult(
-        success: false,
-        message:
-            'Lengkapi barang sumber, barang tujuan, dan kuantitas konversi yang valid.',
-      );
+    final validationMsg = _validateFormPayload(
+      conversionType: conversionType,
+      allocationMethod: allocationMethod,
+      items: items,
+      sources: sources,
+      targets: targets,
+    );
+    if (validationMsg != null) {
+      return ConversionActionResult(success: false, message: validationMsg);
     }
 
     final existing = await getLocalConversionDetail(conversionId);
@@ -523,13 +679,38 @@ class StockConversionRepository {
             : (profile?['name']?.toString() ?? 'Outlet');
     final isCrossOutlet = resolvedToOutletId != fromOutletId;
 
-    final apiPayload = {
+    final apiPayload = <String, dynamic>{
       'id': conversionId,
       'actor_id': actorId,
       if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
+      'conversion_type': conversionType.value,
+      if (conversionType == StockConversionType.oneToMany)
+        'allocation_method':
+            (allocationMethod ?? StockConversionAllocationMethod.conversionFactor)
+                .value,
+      if (templateId != null && templateId.isNotEmpty) 'template_id': templateId,
+      if (conversionType != StockConversionType.oneToOne && saveAsTemplate)
+        'save_as_template': true,
+      if (templateName != null && templateName.trim().isNotEmpty)
+        'template_name': templateName.trim(),
       'notes': notes?.trim().isNotEmpty == true ? notes!.trim() : null,
       'is_draft': isDraft,
-      'items': items.map((e) => e.toApiJson()).toList(),
+      if (conversionType == StockConversionType.oneToOne)
+        'items': items.map((e) => e.toApiJson()).toList()
+      else ...{
+        'sources': sources.map((s) => s.toApiJson()).toList(),
+        'targets': targets
+            .map(
+              (t) => t.toApiJson(
+                includeConversionFactor:
+                    conversionType == StockConversionType.oneToMany &&
+                    (allocationMethod ??
+                            StockConversionAllocationMethod.conversionFactor) ==
+                        StockConversionAllocationMethod.conversionFactor,
+              ),
+            )
+            .toList(),
+      },
     };
 
     if (!isLocalOnlyUnpushed) {
@@ -583,25 +764,55 @@ class StockConversionRepository {
                     ? StockConversionStatus.waitingReceipt
                     : StockConversionStatus.completed));
 
-    final stockErr = _validateCumulativeLocalStock(targetStatus, items);
+    final stockErr = conversionType == StockConversionType.oneToOne
+        ? _validateCumulativeLocalStock(targetStatus, items)
+        : _validateMultiTypeLocalStock(targetStatus, sources);
     if (stockErr != null) {
       return ConversionActionResult(success: false, message: stockErr);
     }
 
     final now = DateTime.now();
-    final reservations = _buildOfflineReservations(targetStatus, items);
+    final reservations = conversionType == StockConversionType.oneToOne
+        ? _buildOfflineReservations(targetStatus, items)
+        : _buildMultiTypeOfflineReservations(targetStatus, sources, targets);
+
+    final yieldEval = conversionType == StockConversionType.oneToMany
+        ? OneToManyAllocationCalculator.evaluateYield(
+            method:
+                allocationMethod ??
+                StockConversionAllocationMethod.conversionFactor,
+            sourceQty: sources.first.qty,
+            targets: targets,
+          )
+        : null;
+
+    final itemsCountValue = conversionType == StockConversionType.oneToOne
+        ? items.length
+        : (sources.length + targets.length);
 
     await _db.transaction(() async {
       await (_db.update(
         _db.stockConversions,
       )..where((t) => t.id.equals(conversionId))).write(
         StockConversionsCompanion(
+          conversionType: Value(conversionType.value),
           toOutletId: Value(resolvedToOutletId),
           toOutletName: Value(resolvedToOutletName),
           isCrossOutlet: const Value(false),
           conversionMode: Value(conversionMode.value),
+          allocationMethod: Value(
+            conversionType == StockConversionType.oneToMany
+                ? (allocationMethod ??
+                          StockConversionAllocationMethod.conversionFactor)
+                      .value
+                : null,
+          ),
+          templateId: Value(
+            conversionType == StockConversionType.oneToOne ? null : templateId,
+          ),
           status: Value(targetStatus.value),
           requiresApproval: Value(requiresSupervision),
+          yieldPercentage: Value(yieldEval?.yieldPercentage),
           notes: Value(
             notes?.trim().isNotEmpty == true ? notes!.trim() : null,
           ),
@@ -632,7 +843,7 @@ class StockConversionRepository {
           receivedAt: Value(
             targetStatus == StockConversionStatus.completed ? now : null,
           ),
-          itemsCount: Value(items.length),
+          itemsCount: Value(itemsCountValue),
           canViewHpp: Value(canViewHpp),
           updatedAt: Value(now),
           isOffline: const Value(true),
@@ -643,13 +854,30 @@ class StockConversionRepository {
       await (_db.delete(
         _db.stockConversionItems,
       )..where((t) => t.stockConversionId.equals(conversionId))).go();
+      await (_db.delete(
+        _db.stockConversionLines,
+      )..where((t) => t.stockConversionId.equals(conversionId))).go();
 
-      await _insertOfflineLineItems(
-        conversionId: conversionId,
-        targetStatus: targetStatus,
-        canViewHpp: canViewHpp,
-        items: items,
-      );
+      if (conversionType == StockConversionType.oneToOne) {
+        await _insertOfflineLineItems(
+          conversionId: conversionId,
+          targetStatus: targetStatus,
+          canViewHpp: canViewHpp,
+          items: items,
+        );
+      } else {
+        await _insertOfflineMultiLines(
+          conversionId: conversionId,
+          conversionType: conversionType,
+          allocationMethod:
+              allocationMethod ??
+              StockConversionAllocationMethod.conversionFactor,
+          targetStatus: targetStatus,
+          canViewHpp: canViewHpp,
+          sources: sources,
+          targets: targets,
+        );
+      }
 
       await _outboxDao.enqueueOperation(
         operationType: 'stock_conversion.update',
@@ -837,7 +1065,8 @@ class StockConversionRepository {
   Future<ConversionActionResult> receiveConversion({
     required String conversionId,
     required String actorId,
-    required List<Map<String, dynamic>> receivedItems,
+    List<Map<String, dynamic>> receivedItems = const [],
+    List<Map<String, dynamic>> receivedLines = const [],
     String? supervisorId,
     String? supervisorPin,
   }) async {
@@ -848,7 +1077,10 @@ class StockConversionRepository {
           'actor_id': actorId,
           'supervisor_id': ?supervisorId,
           'supervisor_pin': ?supervisorPin,
-          'items': receivedItems,
+          if (receivedLines.isNotEmpty)
+            'lines': receivedLines
+          else
+            'items': receivedItems,
         },
       );
       final data = _extractDataMap(response.data);
@@ -919,6 +1151,7 @@ class StockConversionRepository {
   Future<List<ConversionTemplateModel>> fetchTemplates({
     String? actorId,
     String search = '',
+    String? templateType,
     bool filterByOutlet = true,
     String? toOutletId,
     bool? isActive,
@@ -929,6 +1162,8 @@ class StockConversionRepository {
       queryParameters: {
         'actor_id': ?actorId,
         if (search.trim().isNotEmpty) 'search': search.trim(),
+        if (templateType != null && templateType.isNotEmpty)
+          'template_type': templateType,
         'filter_by_outlet': filterByOutlet ? '1' : '0',
         if (toOutletId != null && toOutletId.isNotEmpty)
           'to_outlet_id': toOutletId,
@@ -951,12 +1186,16 @@ class StockConversionRepository {
   Future<ConversionTemplateActionResult> createTemplate({
     required String actorId,
     String? name,
-    required String sourceInventoryItemId,
-    required String targetInventoryItemId,
-    required double sourceQty,
-    required double targetQty,
+    StockConversionType templateType = StockConversionType.oneToOne,
+    StockConversionAllocationMethod? allocationMethod,
+    String sourceInventoryItemId = '',
+    String targetInventoryItemId = '',
+    double sourceQty = 1,
+    double targetQty = 1,
     bool isBidirectional = false,
     bool isActive = true,
+    List<Map<String, dynamic>> sources = const [],
+    List<Map<String, dynamic>> targets = const [],
   }) async {
     try {
       final response = await _dioClient.dio.post(
@@ -964,11 +1203,22 @@ class StockConversionRepository {
         data: {
           'actor_id': actorId,
           if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
-          'source_inventory_item_id': sourceInventoryItemId,
-          'target_inventory_item_id': targetInventoryItemId,
-          'source_qty': sourceQty,
-          'target_qty': targetQty,
-          'is_bidirectional': isBidirectional,
+          'template_type': templateType.value,
+          if (templateType == StockConversionType.oneToMany)
+            'allocation_method':
+                (allocationMethod ??
+                        StockConversionAllocationMethod.conversionFactor)
+                    .value,
+          if (templateType == StockConversionType.oneToOne) ...{
+            'source_inventory_item_id': sourceInventoryItemId,
+            'target_inventory_item_id': targetInventoryItemId,
+            'source_qty': sourceQty,
+            'target_qty': targetQty,
+            'is_bidirectional': isBidirectional,
+          } else ...{
+            'sources': sources,
+            'targets': targets,
+          },
           'is_active': isActive,
         },
       );
@@ -998,12 +1248,16 @@ class StockConversionRepository {
     required String templateId,
     required String actorId,
     String? name,
-    required String sourceInventoryItemId,
-    required String targetInventoryItemId,
-    required double sourceQty,
-    required double targetQty,
+    StockConversionType templateType = StockConversionType.oneToOne,
+    StockConversionAllocationMethod? allocationMethod,
+    String sourceInventoryItemId = '',
+    String targetInventoryItemId = '',
+    double sourceQty = 1,
+    double targetQty = 1,
     bool isBidirectional = false,
     bool isActive = true,
+    List<Map<String, dynamic>> sources = const [],
+    List<Map<String, dynamic>> targets = const [],
   }) async {
     try {
       final response = await _dioClient.dio.put(
@@ -1011,11 +1265,22 @@ class StockConversionRepository {
         data: {
           'actor_id': actorId,
           'name': name?.trim().isNotEmpty == true ? name!.trim() : null,
-          'source_inventory_item_id': sourceInventoryItemId,
-          'target_inventory_item_id': targetInventoryItemId,
-          'source_qty': sourceQty,
-          'target_qty': targetQty,
-          'is_bidirectional': isBidirectional,
+          'template_type': templateType.value,
+          if (templateType == StockConversionType.oneToMany)
+            'allocation_method':
+                (allocationMethod ??
+                        StockConversionAllocationMethod.conversionFactor)
+                    .value,
+          if (templateType == StockConversionType.oneToOne) ...{
+            'source_inventory_item_id': sourceInventoryItemId,
+            'target_inventory_item_id': targetInventoryItemId,
+            'source_qty': sourceQty,
+            'target_qty': targetQty,
+            'is_bidirectional': isBidirectional,
+          } else ...{
+            'sources': sources,
+            'targets': targets,
+          },
           'is_active': isActive,
         },
       );
@@ -1069,6 +1334,212 @@ class StockConversionRepository {
   // ──────────────────────────────────────────────────────────────────────────
   // INTERNAL HELPERS
   // ──────────────────────────────────────────────────────────────────────────
+
+  String? _validateFormPayload({
+    required StockConversionType conversionType,
+    required StockConversionAllocationMethod? allocationMethod,
+    required List<ConversionFormLineItem> items,
+    required List<ConversionFormMultiLine> sources,
+    required List<ConversionFormMultiLine> targets,
+  }) {
+    if (conversionType == StockConversionType.oneToOne) {
+      if (items.isEmpty || items.any((i) => !i.isComplete)) {
+        return 'Lengkapi barang sumber, barang tujuan, dan kuantitas konversi yang valid.';
+      }
+      return null;
+    }
+
+    if (conversionType == StockConversionType.manyToOne) {
+      if (sources.length < 2 || targets.length != 1) {
+        return 'Konversi Banyak-ke-1 membutuhkan minimal 2 barang sumber dan tepat 1 barang tujuan.';
+      }
+    } else {
+      if (sources.length != 1 || targets.length < 2) {
+        return 'Konversi 1-ke-Banyak membutuhkan tepat 1 barang sumber dan minimal 2 barang tujuan.';
+      }
+    }
+
+    if (sources.any((s) => !s.isValidQty) || targets.any((t) => !t.isValidQty)) {
+      return 'Pastikan semua barang sumber dan barang tujuan sudah dipilih dengan kuantitas > 0.';
+    }
+
+    final srcIds = sources.map((s) => s.inventoryItemId).toSet();
+    final tgtIds = targets.map((t) => t.inventoryItemId).toSet();
+    if (srcIds.length != sources.length) {
+      return 'Barang sumber tidak boleh duplikat.';
+    }
+    if (tgtIds.length != targets.length) {
+      return 'Barang tujuan tidak boleh duplikat.';
+    }
+    if (srcIds.intersection(tgtIds).isNotEmpty) {
+      return 'Barang sumber dan barang tujuan tidak boleh sama.';
+    }
+
+    if (conversionType == StockConversionType.oneToMany &&
+        (allocationMethod ?? StockConversionAllocationMethod.conversionFactor) ==
+            StockConversionAllocationMethod.conversionFactor) {
+      if (targets.any((t) => (t.conversionFactor ?? 0.0) <= 0)) {
+        return 'Faktor rasio (1 : X) wajib diisi dan lebih besar dari 0 pada metode Faktor Rasio.';
+      }
+    }
+    return null;
+  }
+
+  String? _validateMultiTypeLocalStock(
+    StockConversionStatus targetStatus,
+    List<ConversionFormMultiLine> sources,
+  ) {
+    if (targetStatus != StockConversionStatus.completed &&
+        targetStatus != StockConversionStatus.waitingReceipt) {
+      return null;
+    }
+    for (final src in sources) {
+      if (src.currentStock < src.qty - 0.0001) {
+        return 'Stok ${src.name} tidak mencukupi (tersedia: ${src.currentStock}, dibutuhkan: ${src.qty}).';
+      }
+    }
+    return null;
+  }
+
+  List<StockReservationInput> _buildMultiTypeOfflineReservations(
+    StockConversionStatus targetStatus,
+    List<ConversionFormMultiLine> sources,
+    List<ConversionFormMultiLine> targets,
+  ) {
+    if (targetStatus == StockConversionStatus.completed) {
+      return [
+        for (final s in sources)
+          StockReservationInput(
+            inventoryItemId: s.inventoryItemId,
+            deltaQty: -s.qty,
+          ),
+        for (final t in targets)
+          StockReservationInput(
+            inventoryItemId: t.inventoryItemId,
+            deltaQty: t.qty,
+          ),
+      ];
+    }
+    if (targetStatus == StockConversionStatus.waitingReceipt) {
+      return sources
+          .map(
+            (s) => StockReservationInput(
+              inventoryItemId: s.inventoryItemId,
+              deltaQty: -s.qty,
+            ),
+          )
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<void> _insertOfflineMultiLines({
+    required String conversionId,
+    required StockConversionType conversionType,
+    required StockConversionAllocationMethod allocationMethod,
+    required StockConversionStatus targetStatus,
+    required bool canViewHpp,
+    required List<ConversionFormMultiLine> sources,
+    required List<ConversionFormMultiLine> targets,
+  }) async {
+    final appliesSource =
+        targetStatus == StockConversionStatus.completed ||
+        targetStatus == StockConversionStatus.waitingReceipt;
+    final appliesTarget = targetStatus == StockConversionStatus.completed;
+
+    var totalSourceCost = 0.0;
+    var hasAllSourceCosts = true;
+    for (var i = 0; i < sources.length; i++) {
+      final s = sources[i];
+      final double? unitCost = canViewHpp ? s.averageCost : null;
+      final double? totCost = unitCost != null ? unitCost * s.qty : null;
+      if (totCost != null) {
+        totalSourceCost += totCost;
+      } else {
+        hasAllSourceCosts = false;
+      }
+
+      await _db.into(_db.stockConversionLines).insert(
+            StockConversionLinesCompanion.insert(
+              id: _uuid.v4(),
+              stockConversionId: conversionId,
+              role: StockConversionLineRole.source.value,
+              sortOrder: Value(i),
+              inventoryItemId: s.inventoryItemId,
+              name: s.name,
+              code: Value(s.code),
+              barcode: Value(s.barcode),
+              uom: Value(s.uom),
+              qty: s.qty,
+              currentStock: Value(s.currentStock),
+              currentCost: Value(unitCost),
+              unitCost: Value(appliesSource ? unitCost : null),
+              totalCost: Value(appliesSource ? totCost : null),
+              stockBefore: Value(appliesSource ? s.currentStock : null),
+              stockAfter: Value(appliesSource ? (s.currentStock - s.qty) : null),
+              notes: Value(s.notes.trim().isNotEmpty ? s.notes.trim() : null),
+            ),
+          );
+    }
+
+    final allocations = conversionType == StockConversionType.oneToMany
+        ? OneToManyAllocationCalculator.computeAllocations(
+            method: allocationMethod,
+            totalSourceCost: (canViewHpp && hasAllSourceCosts) ? totalSourceCost : 0.0,
+            targets: targets,
+          )
+        : const <OneToManyLineAllocation>[];
+
+    for (var i = 0; i < targets.length; i++) {
+      final t = targets[i];
+      double? ratio;
+      double? targetTotalCost;
+      double? targetUnitCost;
+      double? refPrice;
+
+      if (conversionType == StockConversionType.manyToOne) {
+        ratio = 1.0;
+        if (canViewHpp && hasAllSourceCosts) {
+          targetTotalCost = totalSourceCost;
+          targetUnitCost = t.qty > 0 ? (totalSourceCost / t.qty) : 0.0;
+        }
+      } else {
+        final alloc = allocations[i];
+        ratio = alloc.ratio;
+        refPrice = alloc.referencePrice;
+        if (canViewHpp && hasAllSourceCosts) {
+          targetTotalCost = alloc.totalCost;
+          targetUnitCost = alloc.unitCost;
+        }
+      }
+
+      await _db.into(_db.stockConversionLines).insert(
+            StockConversionLinesCompanion.insert(
+              id: _uuid.v4(),
+              stockConversionId: conversionId,
+              role: StockConversionLineRole.target.value,
+              sortOrder: Value(i),
+              inventoryItemId: t.inventoryItemId,
+              name: t.name,
+              code: Value(t.code),
+              barcode: Value(t.barcode),
+              uom: Value(t.uom),
+              qty: t.qty,
+              conversionFactor: Value(t.conversionFactor),
+              referencePrice: Value(refPrice),
+              costAllocationRatio: Value(ratio),
+              currentStock: Value(t.currentStock),
+              unitCost: Value(appliesSource ? targetUnitCost : null),
+              totalCost: Value(appliesSource ? targetTotalCost : null),
+              stockBefore: Value(appliesTarget ? t.currentStock : null),
+              stockAfter: Value(appliesTarget ? (t.currentStock + t.qty) : null),
+              qtyReceived: Value(appliesTarget ? t.qty : 0.0),
+              qtyDifference: const Value(0.0),
+              notes: Value(t.notes.trim().isNotEmpty ? t.notes.trim() : null),
+            ),
+          );
+    }
+  }
 
   String? _validateCumulativeLocalStock(
     StockConversionStatus targetStatus,
@@ -1271,12 +1742,25 @@ class StockConversionRepository {
                   .toList()
             : const <Map<String, dynamic>>[];
 
+        final rawLines = m['lines'] is List
+            ? (m['lines'] as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+            : const <Map<String, dynamic>>[];
+
+        final convType = m['conversion_type']?.toString() ?? 'one_to_one';
+        final fallbackCount = convType == 'one_to_one'
+            ? rawItems.length
+            : rawLines.length;
+
         await _db.into(_db.stockConversions).insertOnConflictUpdate(
               StockConversionsCompanion(
                 id: Value(id),
                 conversionNumber: Value(
                   m['conversion_number']?.toString() ?? '-',
                 ),
+                conversionType: Value(convType),
                 fromOutletId: Value(m['from_outlet_id']?.toString() ?? ''),
                 fromOutletName: Value(m['from_outlet_name']?.toString()),
                 toOutletId: Value(m['to_outlet_id']?.toString() ?? ''),
@@ -1287,11 +1771,14 @@ class StockConversionRepository {
                 conversionMode: Value(
                   m['conversion_mode']?.toString() ?? 'direct',
                 ),
+                allocationMethod: Value(m['allocation_method']?.toString()),
+                templateId: Value(m['template_id']?.toString()),
                 status: Value(m['status']?.toString() ?? 'draft'),
                 requiresApproval: Value(
                   m['requires_approval'] == true ||
                       m['requires_approval'] == 1,
                 ),
+                yieldPercentage: Value(_parseDouble(m['yield_percentage'])),
                 notes: Value(m['notes']?.toString()),
                 createdBy: Value(m['created_by']?.toString()),
                 creatorName: Value(m['creator_name']?.toString()),
@@ -1306,7 +1793,7 @@ class StockConversionRepository {
                 voidedAt: Value(_parseDateTime(m['voided_at'])),
                 voidReason: Value(m['void_reason']?.toString()),
                 itemsCount: Value(
-                  _parseInt(m['items_count'], fallback: rawItems.length),
+                  _parseInt(m['items_count'], fallback: fallbackCount),
                 ),
                 canViewHpp: Value(
                   m['can_view_hpp'] == true || m['can_view_hpp'] == 1,
@@ -1394,6 +1881,55 @@ class StockConversionRepository {
                       item['difference_reason']?.toString(),
                     ),
                     notes: Value(item['notes']?.toString()),
+                  ),
+                );
+          }
+        }
+
+        if (rawLines.isNotEmpty) {
+          await (_db.delete(
+            _db.stockConversionLines,
+          )..where((t) => t.stockConversionId.equals(id))).go();
+
+          for (final line in rawLines) {
+            await _db.into(_db.stockConversionLines).insert(
+                  StockConversionLinesCompanion.insert(
+                    id: line['id']?.toString() ?? _uuid.v4(),
+                    stockConversionId: id,
+                    role: line['role']?.toString() ?? 'source',
+                    sortOrder: Value(_parseInt(line['sort_order'])),
+                    inventoryItemId:
+                        line['inventory_item_id']?.toString() ?? '',
+                    name: line['name']?.toString() ?? '-',
+                    code: Value((line['code'] ?? line['sku'])?.toString()),
+                    barcode: Value(line['barcode']?.toString()),
+                    uom: Value(line['uom']?.toString() ?? 'Pcs'),
+                    qty: _parseDouble(line['qty']) ?? 0.0,
+                    conversionFactor: Value(
+                      _parseDouble(line['conversion_factor']),
+                    ),
+                    referencePrice: Value(
+                      _parseDouble(line['reference_price']),
+                    ),
+                    costAllocationRatio: Value(
+                      _parseDouble(line['cost_allocation_ratio']),
+                    ),
+                    currentStock: Value(_parseDouble(line['current_stock'])),
+                    currentCost: Value(_parseDouble(line['current_cost'])),
+                    unitCost: Value(_parseDouble(line['unit_cost'])),
+                    totalCost: Value(_parseDouble(line['total_cost'])),
+                    stockBefore: Value(_parseDouble(line['stock_before'])),
+                    stockAfter: Value(_parseDouble(line['stock_after'])),
+                    qtyReceived: Value(
+                      _parseDouble(line['qty_received']) ?? 0.0,
+                    ),
+                    qtyDifference: Value(
+                      _parseDouble(line['qty_difference']) ?? 0.0,
+                    ),
+                    differenceReason: Value(
+                      line['difference_reason']?.toString(),
+                    ),
+                    notes: Value(line['notes']?.toString()),
                   ),
                 );
           }

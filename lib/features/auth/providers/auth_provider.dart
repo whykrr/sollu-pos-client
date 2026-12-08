@@ -63,9 +63,17 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 
 enum AuthState { initial, loading, authenticated, unauthenticated, error }
 
+class LoginFeedback {
+  final String message;
+  final bool isError;
+
+  const LoginFeedback(this.message, {this.isError = true});
+}
+
 class AuthNotifier extends Notifier<AuthState> {
   String? errorMessage;
   String? sessionRevokedMessage;
+  bool _loginFeedbackIsError = true;
 
   @override
   AuthState build() {
@@ -101,8 +109,9 @@ class AuthNotifier extends Notifier<AuthState> {
         // offline / unreachable server keeps local session & data
         final status = await repo.verifyStartupAuth();
         if (status == DeviceAuthCheckResult.unpaired) {
+          await repo.markNeedsWipeOnRepair(true);
           await repo.disconnect(clearDatabase: false);
-          ref.read(activeEmployeeProvider.notifier).logout();
+          _invalidateOperationalProviders();
           state = AuthState.unauthenticated;
         } else {
           state = AuthState.authenticated;
@@ -114,7 +123,7 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   /// Centralized revocation handler called by AuthInterceptor on any 401.
-  /// Preserves local SQLite database so offline shifts/outbox survive re-pair.
+  /// Marks local operational data to be wiped on next re-pairing.
   Future<void> handleSessionRevoked({
     String? message,
     String? errorCode,
@@ -122,17 +131,19 @@ class AuthNotifier extends Notifier<AuthState> {
     if (state == AuthState.unauthenticated) return;
 
     final repo = ref.read(authRepositoryProvider);
+    await repo.markNeedsWipeOnRepair(true);
     await repo.disconnect(clearDatabase: false);
 
     try {
       ref.read(syncEngineProvider).pauseOnAuthRevoked();
     } catch (_) {}
 
-    ref.read(activeEmployeeProvider.notifier).logout();
+    _invalidateOperationalProviders();
 
     sessionRevokedMessage =
         message ??
         'Perangkat ini telah diputus atau sesi autentikasi tidak valid.';
+    _loginFeedbackIsError = true;
     state = AuthState.unauthenticated;
   }
 
@@ -142,6 +153,15 @@ class AuthNotifier extends Notifier<AuthState> {
     return msg;
   }
 
+  LoginFeedback? consumeLoginFeedback() {
+    final msg = sessionRevokedMessage;
+    if (msg == null || msg.isEmpty) return null;
+    sessionRevokedMessage = null;
+    final isError = _loginFeedbackIsError;
+    _loginFeedbackIsError = true;
+    return LoginFeedback(msg, isError: isError);
+  }
+
   Future<void> connectDevice(String otp) async {
     state = AuthState.loading;
     errorMessage = null;
@@ -149,6 +169,14 @@ class AuthNotifier extends Notifier<AuthState> {
       final repo = ref.read(authRepositoryProvider);
       final success = await repo.connectDevice(otp);
       if (success) {
+        if (repo.needsWipeOnRepair) {
+          await repo.wipeOperationalDataForRepair();
+          await ref.read(lastSyncProvider.notifier).clearTimestamp();
+          await ref.read(syncEngineProvider).resetStateOnUnpair();
+          _invalidateOperationalProviders();
+          await repo.markNeedsWipeOnRepair(false);
+        }
+
         // Await initial full snapshot sync (catalog + device open shift recovery)
         // before navigating away from login/splash so PosLayout never falsely
         // prompts to open a new shift while data is still arriving.
@@ -171,6 +199,7 @@ class AuthNotifier extends Notifier<AuthState> {
     await repo.disconnect();
     await ref.read(lastSyncProvider.notifier).clearTimestamp();
     await ref.read(syncEngineProvider).resetStateOnUnpair();
+    _invalidateOperationalProviders();
     state = AuthState.unauthenticated;
   }
 
@@ -179,15 +208,14 @@ class AuthNotifier extends Notifier<AuthState> {
     errorMessage = null;
     try {
       final repo = ref.read(authRepositoryProvider);
-      final success = await repo.unpairDevice(userId: userId);
-      if (success) {
-        await ref.read(lastSyncProvider.notifier).clearTimestamp();
-        await ref.read(syncEngineProvider).resetStateOnUnpair();
-        state = AuthState.unauthenticated;
-      } else {
-        errorMessage = 'Gagal memutuskan sambungan perangkat.';
-        state = previousState;
-      }
+      await repo.markNeedsWipeOnRepair(true);
+      await repo.unpairDevice(userId: userId);
+      await ref.read(lastSyncProvider.notifier).clearTimestamp();
+      await ref.read(syncEngineProvider).resetStateOnUnpair();
+      _invalidateOperationalProviders();
+      sessionRevokedMessage = 'Koneksi perangkat berhasil diputuskan.';
+      _loginFeedbackIsError = false;
+      state = AuthState.unauthenticated;
     } catch (e) {
       errorMessage = e.toString().replaceFirst('Exception: ', '');
       state = previousState;
@@ -195,18 +223,24 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  /// Hapus paksa seluruh data lokal (Mode Developer Force Reset)
-  /// tanpa menghubungi server dan tanpa blokir shift terbuka.
-  Future<void> forceResetAllLocalData() async {
+  /// Putuskan koneksi secara lokal saat offline / server tidak dapat dihubungi.
+  /// Data operasional lokal ditandai untuk dihapus saat penyambungan ulang.
+  Future<void> disconnectLocallyForRepair() async {
     errorMessage = null;
     final repo = ref.read(authRepositoryProvider);
-    await repo.forceResetAllLocalData();
+    await repo.markNeedsWipeOnRepair(true);
+    await repo.disconnect(clearDatabase: false);
+    try {
+      ref.read(syncEngineProvider).pauseOnAuthRevoked();
+    } catch (_) {}
+    _invalidateOperationalProviders();
+    sessionRevokedMessage =
+        'Perangkat diputuskan secara lokal. Data lama akan dibersihkan saat penyambungan ulang.';
+    _loginFeedbackIsError = false;
+    state = AuthState.unauthenticated;
+  }
 
-    await ref.read(lastSyncProvider.notifier).clearTimestamp();
-    await ref.read(syncEngineProvider).resetStateOnUnpair();
-    await ref.read(selectedPrinterProvider.notifier).removePrinter();
-    await ref.read(developerModeProvider.notifier).setEnabled(false);
-
+  void _invalidateOperationalProviders() {
     ref.read(activeEmployeeProvider.notifier).logout();
     ref.read(cartProvider.notifier).clearCart();
     ref.read(appliedDiscountProvider.notifier).clearDiscount();
@@ -226,6 +260,22 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(currentShiftTransactionsProvider);
     ref.invalidate(allTransactionsProvider);
     ref.invalidate(paymentMethodSummaryProvider);
+  }
+
+  /// Hapus paksa seluruh data lokal (Mode Developer Force Reset)
+  /// tanpa menghubungi server dan tanpa blokir shift terbuka.
+  Future<void> forceResetAllLocalData() async {
+    errorMessage = null;
+    final repo = ref.read(authRepositoryProvider);
+    await repo.markNeedsWipeOnRepair(false);
+    await repo.forceResetAllLocalData();
+
+    await ref.read(lastSyncProvider.notifier).clearTimestamp();
+    await ref.read(syncEngineProvider).resetStateOnUnpair();
+    await ref.read(selectedPrinterProvider.notifier).removePrinter();
+    await ref.read(developerModeProvider.notifier).setEnabled(false);
+
+    _invalidateOperationalProviders();
     ref.invalidate(storagePathsProvider);
 
     state = AuthState.unauthenticated;

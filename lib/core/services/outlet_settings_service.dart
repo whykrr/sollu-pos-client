@@ -147,6 +147,29 @@ class OutletSettingsService {
     };
   }
 
+  /// Konfigurasi modul Mutasi Stok dari Cloud (`inventory_transfer`).
+  Map<String, dynamic> getInventoryTransferSettings() {
+    final settings = getOutletSettings();
+    final raw =
+        settings?['inventoryTransfer'] ?? settings?['inventory_transfer'];
+    final map = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : const <String, dynamic>{};
+
+    final rawMode = map['transfer_mode']?.toString().trim().toLowerCase();
+    final transferMode = rawMode == 'two_step' ? 'two_step' : 'direct';
+
+    bool parseBool(dynamic val, {bool fallback = false}) {
+      if (val == null) return fallback;
+      return val == true || val == 1 || val == '1' || val == 'true';
+    }
+
+    return {
+      'transfer_mode': transferMode,
+      'show_hpp': parseBool(map['show_hpp'], fallback: true),
+    };
+  }
+
   /// Menyegarkan snapshot kebijakan verifikasi & SoD inventori dari respon API V2 secara instan.
   Future<void> applyInventoryPolicySnapshot(Map<String, dynamic> policy) async {
     if (policy.containsKey('is_stock_frozen')) {
@@ -173,6 +196,11 @@ class OutletSettingsService {
     if (policy['inventory_conversion'] is Map) {
       existingSettings['inventoryConversion'] =
           Map<String, dynamic>.from(policy['inventory_conversion'] as Map);
+      changed = true;
+    }
+    if (policy['inventory_transfer'] is Map) {
+      existingSettings['inventoryTransfer'] =
+          Map<String, dynamic>.from(policy['inventory_transfer'] as Map);
       changed = true;
     }
     if (changed) {
@@ -279,6 +307,7 @@ class OutletSettingsService {
 
     Map<String, dynamic> parsedReceipt = Map<String, dynamic>.from(receiptObj);
     bool? outletSettingsAllowSellNegative;
+    String? outletSettingsPosDiscountMode;
     if (outletSettings.isNotEmpty) {
       for (final row in outletSettings) {
         if (row is Map) {
@@ -286,6 +315,8 @@ class OutletSettingsService {
           if (key == 'allow_sell_negative_stock' || key == 'allow_negative_stock') {
             final val = row['value'];
             outletSettingsAllowSellNegative = val == true || val == 1 || val == '1' || val == 'true';
+          } else if (key == 'pos_discount_mode') {
+            outletSettingsPosDiscountMode = row['value']?.toString();
           }
         }
         if (row['key'] == 'tax') {
@@ -356,6 +387,13 @@ class OutletSettingsService {
         ? Map<String, dynamic>.from(rawInventoryConversion)
         : null;
 
+    final dynamic rawInventoryTransfer = structuredSettings['inventory_transfer'] ??
+        existingSettings?['inventoryTransfer'] ??
+        existingSettings?['inventory_transfer'];
+    final Map<String, dynamic>? parsedInventoryTransfer = rawInventoryTransfer is Map
+        ? Map<String, dynamic>.from(rawInventoryTransfer)
+        : null;
+
     final rawActiveFeatures =
         structuredSettings['active_features'] ?? data['active_features'];
     final List<String> parsedActiveFeatures = (rawActiveFeatures is List)
@@ -392,6 +430,19 @@ class OutletSettingsService {
     final bool blindCloseShift = rawBlindClose != null
         ? (rawBlindClose == true || rawBlindClose == 1 || rawBlindClose == '1' || rawBlindClose == 'true')
         : (existingSettings?['blindCloseShift'] == true);
+
+    String posDiscountMode =
+        (structuredSettings['pos_discount_mode'] ??
+                outletSettingsPosDiscountMode ??
+                existingSettings?['posDiscountMode'] ??
+                existingSettings?['pos_discount_mode'] ??
+                'both')
+            .toString()
+            .trim()
+            .toLowerCase();
+    if (!['both', 'percentage', 'fixed'].contains(posDiscountMode)) {
+      posDiscountMode = 'both';
+    }
 
     String? resolveReceiptText(
       String snakeKey,
@@ -582,10 +633,12 @@ class OutletSettingsService {
       'enableSupervisorPin': enableSupervisorPin,
       'inventorySod': ?parsedInventorySod,
       'inventoryConversion': ?parsedInventoryConversion,
+      'inventoryTransfer': ?parsedInventoryTransfer,
       'posOrderTypes': posOrderTypes,
       'retainedCashPolicy': retainedCashPolicy,
       'defaultRetainedCashAmount': defaultRetainedCashAmount,
       'blindCloseShift': blindCloseShift,
+      'posDiscountMode': posDiscountMode,
       'paperSize': paperSize,
       'autoPrint': autoPrint,
       'showLogo': showLogo,

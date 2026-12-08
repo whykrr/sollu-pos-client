@@ -41,6 +41,7 @@ class StockConversionFilterState {
   final DateTime? dateFrom;
   final DateTime? dateTo;
   final String? status;
+  final String? conversionKind;
   final StockConversionDirectionFilter conversionType;
   final String search;
   final StockConversionSortField sortField;
@@ -51,6 +52,7 @@ class StockConversionFilterState {
     this.dateFrom,
     this.dateTo,
     this.status,
+    this.conversionKind,
     this.conversionType = StockConversionDirectionFilter.all,
     this.search = '',
     this.sortField = StockConversionSortField.createdAt,
@@ -62,6 +64,7 @@ class StockConversionFilterState {
       dateFrom != null ||
       dateTo != null ||
       (status != null && status!.isNotEmpty) ||
+      (conversionKind != null && conversionKind!.isNotEmpty) ||
       conversionType != StockConversionDirectionFilter.all ||
       search.trim().isNotEmpty;
 
@@ -101,6 +104,8 @@ class StockConversionFilterState {
     bool clearDateTo = false,
     String? status,
     bool clearStatus = false,
+    String? conversionKind,
+    bool clearConversionKind = false,
     StockConversionDirectionFilter? conversionType,
     String? search,
     StockConversionSortField? sortField,
@@ -111,6 +116,9 @@ class StockConversionFilterState {
       dateFrom: clearDateFrom ? null : (dateFrom ?? this.dateFrom),
       dateTo: clearDateTo ? null : (dateTo ?? this.dateTo),
       status: clearStatus ? null : (status ?? this.status),
+      conversionKind: clearConversionKind
+          ? null
+          : (conversionKind ?? this.conversionKind),
       conversionType: conversionType ?? this.conversionType,
       search: search ?? this.search,
       sortField: sortField ?? this.sortField,
@@ -127,6 +135,7 @@ class ConvertibleInventoryItem {
   final String? barcode;
   final String uom;
   final double effectiveStock;
+  final double sellingPrice;
   final double? averageCost;
 
   const ConvertibleInventoryItem({
@@ -136,6 +145,7 @@ class ConvertibleInventoryItem {
     this.barcode,
     required this.uom,
     required this.effectiveStock,
+    this.sellingPrice = 0.0,
     this.averageCost,
   });
 
@@ -148,6 +158,7 @@ class ConvertibleInventoryItem {
       barcode: json['barcode']?.toString(),
       uom: json['uom']?.toString() ?? 'Pcs',
       effectiveStock: (json['current_stock'] as num?)?.toDouble() ?? 0.0,
+      sellingPrice: (json['selling_price'] as num?)?.toDouble() ?? 0.0,
       averageCost: (json['average_cost'] as num?)?.toDouble(),
     );
   }
@@ -158,11 +169,13 @@ class DestinationOutletModel {
   final String id;
   final String name;
   final bool isStockFrozen;
+  final bool hasAccess;
 
   const DestinationOutletModel({
     required this.id,
     required this.name,
     this.isStockFrozen = false,
+    this.hasAccess = true,
   });
 
   factory DestinationOutletModel.fromApiJson(Map<String, dynamic> json) {
@@ -171,6 +184,63 @@ class DestinationOutletModel {
       name: json['name']?.toString() ?? 'Outlet',
       isStockFrozen:
           json['is_stock_frozen'] == true || json['is_stock_frozen'] == 1,
+      hasAccess: json['has_access'] != false && json['has_access'] != 0,
+    );
+  }
+}
+
+class ConversionTemplateLineModel {
+  final String id;
+  final StockConversionLineRole role;
+  final int sortOrder;
+  final String inventoryItemId;
+  final String name;
+  final String? code;
+  final String? barcode;
+  final String uom;
+  final double qty;
+  final double? conversionFactor;
+  final double currentStock;
+  final double? averageCost;
+  final double sellingPrice;
+
+  const ConversionTemplateLineModel({
+    required this.id,
+    required this.role,
+    this.sortOrder = 0,
+    required this.inventoryItemId,
+    required this.name,
+    this.code,
+    this.barcode,
+    required this.uom,
+    required this.qty,
+    this.conversionFactor,
+    this.currentStock = 0.0,
+    this.averageCost,
+    this.sellingPrice = 0.0,
+  });
+
+  factory ConversionTemplateLineModel.fromApiJson(Map<String, dynamic> json) {
+    double? parseNullableDouble(dynamic raw) {
+      if (raw == null) return null;
+      if (raw is num) return raw.toDouble();
+      return double.tryParse(raw.toString());
+    }
+
+    return ConversionTemplateLineModel(
+      id: json['id']?.toString() ?? '',
+      role: StockConversionLineRole.fromValue(json['role']?.toString()),
+      sortOrder: (json['sort_order'] as num?)?.toInt() ?? 0,
+      inventoryItemId: json['inventory_item_id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '-',
+      code: json['code']?.toString(),
+      barcode: json['barcode']?.toString(),
+      uom: json['uom']?.toString() ?? 'Pcs',
+      qty: parseNullableDouble(json['qty']) ?? 1.0,
+      conversionFactor: parseNullableDouble(json['conversion_factor']),
+      currentStock: parseNullableDouble(json['current_stock']) ?? 0.0,
+      averageCost: parseNullableDouble(json['average_cost']),
+      sellingPrice: parseNullableDouble(json['selling_price']) ?? 0.0,
     );
   }
 }
@@ -179,6 +249,8 @@ class DestinationOutletModel {
 class ConversionTemplateModel {
   final String id;
   final String? name;
+  final StockConversionType templateType;
+  final StockConversionAllocationMethod? allocationMethod;
   final String sourceInventoryItemId;
   final String sourceName;
   final String? sourceCode;
@@ -200,10 +272,13 @@ class ConversionTemplateModel {
   final bool isBidirectional;
   final bool suggestedReversed;
   final bool isActive;
+  final List<ConversionTemplateLineModel> lines;
 
   const ConversionTemplateModel({
     required this.id,
     this.name,
+    this.templateType = StockConversionType.oneToOne,
+    this.allocationMethod,
     required this.sourceInventoryItemId,
     required this.sourceName,
     this.sourceCode,
@@ -225,6 +300,7 @@ class ConversionTemplateModel {
     this.isBidirectional = false,
     this.suggestedReversed = false,
     this.isActive = true,
+    this.lines = const [],
   });
 
   factory ConversionTemplateModel.fromApiJson(Map<String, dynamic> json) {
@@ -234,9 +310,29 @@ class ConversionTemplateModel {
       return double.tryParse(raw.toString());
     }
 
+    final rawLines = json['lines'];
+    final parsedLines = rawLines is List
+        ? rawLines
+              .whereType<Map>()
+              .map(
+                (e) => ConversionTemplateLineModel.fromApiJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
+        : const <ConversionTemplateLineModel>[];
+
     return ConversionTemplateModel(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString(),
+      templateType: StockConversionType.fromValue(
+        json['template_type']?.toString(),
+      ),
+      allocationMethod: json['allocation_method'] != null
+          ? StockConversionAllocationMethod.fromValue(
+              json['allocation_method'].toString(),
+            )
+          : null,
       sourceInventoryItemId: json['source_inventory_item_id']?.toString() ?? '',
       sourceName: json['source_name']?.toString() ?? '-',
       sourceCode: json['source_code']?.toString(),
@@ -264,16 +360,31 @@ class ConversionTemplateModel {
           json['suggested_reversed'] == true ||
           json['suggested_reversed'] == 1,
       isActive: json['is_active'] != false && json['is_active'] != 0,
+      lines: parsedLines,
     );
   }
 
+  List<ConversionTemplateLineModel> get sourceLines =>
+      lines.where((l) => l.role == StockConversionLineRole.source).toList();
+
+  List<ConversionTemplateLineModel> get targetLines =>
+      lines.where((l) => l.role == StockConversionLineRole.target).toList();
+
   String get displayTitle {
     if (name != null && name!.trim().isNotEmpty) return name!.trim();
+    if (templateType != StockConversionType.oneToOne && lines.isNotEmpty) {
+      final srcSummary = sourceLines.map((l) => l.name).join(', ');
+      final tgtSummary = targetLines.map((l) => l.name).join(', ');
+      return '$srcSummary → $tgtSummary';
+    }
     return '$sourceName → $targetName';
   }
 
   String formatLabel({bool? reversedOverride}) {
     if (name != null && name!.trim().isNotEmpty) return name!.trim();
+    if (templateType != StockConversionType.oneToOne && lines.isNotEmpty) {
+      return displayTitle;
+    }
     final rev = reversedOverride ?? suggestedReversed;
     final arrow = isBidirectional ? '⇄' : '→';
     final sQty = _fmtQty(sourceQty);
@@ -380,12 +491,233 @@ class ConversionFormLineItem {
   };
 }
 
-/// Header + line items bundle for Detail / Edit / Receive dialogs & PDF export.
+/// Editable source or target line item for Many-to-One / One-to-Many conversions.
+class ConversionFormMultiLine {
+  String inventoryItemId;
+  String name;
+  String? code;
+  String? barcode;
+  String uom;
+  double currentStock;
+  double? averageCost;
+  double sellingPrice;
+  double qty;
+  double? conversionFactor;
+  double baseQty;
+  bool autoFactor;
+  String notes;
+
+  ConversionFormMultiLine({
+    this.inventoryItemId = '',
+    this.name = '',
+    this.code,
+    this.barcode,
+    this.uom = 'Pcs',
+    this.currentStock = 0.0,
+    this.averageCost,
+    this.sellingPrice = 0.0,
+    this.qty = 1.0,
+    this.conversionFactor,
+    this.baseQty = 1.0,
+    this.autoFactor = false,
+    this.notes = '',
+  });
+
+  bool get hasItem => inventoryItemId.isNotEmpty;
+  bool get isValidQty => hasItem && qty > 0;
+
+  double? get estimatedTotalCost =>
+      averageCost != null ? qty * averageCost! : null;
+
+  Map<String, dynamic> toApiJson({bool includeConversionFactor = false}) => {
+    'inventory_item_id': inventoryItemId,
+    'qty': qty,
+    if (includeConversionFactor &&
+        conversionFactor != null &&
+        conversionFactor! > 0)
+      'conversion_factor': conversionFactor,
+    if (notes.trim().isNotEmpty) 'notes': notes.trim(),
+  };
+}
+
+enum SmartYieldLevel { under, exact, over }
+
+class SmartYieldEvaluation {
+  final double yieldPercentage;
+  final double totalEquivalent;
+  final double sourceQty;
+  final SmartYieldLevel level;
+
+  const SmartYieldEvaluation({
+    required this.yieldPercentage,
+    required this.totalEquivalent,
+    required this.sourceQty,
+    required this.level,
+  });
+}
+
+class OneToManyLineAllocation {
+  final double ratio;
+  final double totalCost;
+  final double unitCost;
+  final double? referencePrice;
+
+  const OneToManyLineAllocation({
+    required this.ratio,
+    required this.totalCost,
+    required this.unitCost,
+    this.referencePrice,
+  });
+}
+
+/// Deterministic PSAK 14 calculator mirroring Laravel `StockConversionService::computeOneToManyAllocations`.
+class OneToManyAllocationCalculator {
+  static double _round4(double v) => (v * 10000).roundToDouble() / 10000;
+  static double _round2(double v) => (v * 100).roundToDouble() / 100;
+
+  static SmartYieldEvaluation? evaluateYield({
+    required StockConversionAllocationMethod method,
+    required double sourceQty,
+    required List<ConversionFormMultiLine> targets,
+  }) {
+    if (method != StockConversionAllocationMethod.conversionFactor ||
+        sourceQty <= 0) {
+      return null;
+    }
+
+    var totalEq = 0.0;
+    var hasValid = false;
+    for (final line in targets) {
+      final factor = line.conversionFactor ?? 0.0;
+      if (line.qty > 0 && factor > 0) {
+        hasValid = true;
+        totalEq += line.qty / factor;
+      }
+    }
+    if (!hasValid) return null;
+
+    final pct = _round2((totalEq / sourceQty) * 100);
+    final level = pct > 100.5
+        ? SmartYieldLevel.over
+        : (pct < 99.5 ? SmartYieldLevel.under : SmartYieldLevel.exact);
+
+    return SmartYieldEvaluation(
+      yieldPercentage: pct,
+      totalEquivalent: totalEq,
+      sourceQty: sourceQty,
+      level: level,
+    );
+  }
+
+  static List<OneToManyLineAllocation> computeAllocations({
+    required StockConversionAllocationMethod method,
+    required double totalSourceCost,
+    required List<ConversionFormMultiLine> targets,
+  }) {
+    if (targets.isEmpty) return const [];
+
+    final weights = <double>[];
+    final refPrices = <double?>[];
+
+    if (method == StockConversionAllocationMethod.conversionFactor) {
+      for (final line in targets) {
+        final factor = line.conversionFactor ?? 0.0;
+        final eq = (line.qty > 0 && factor > 0) ? (line.qty / factor) : line.qty;
+        weights.add(eq > 0 ? eq : 0.0);
+        refPrices.add(null);
+      }
+    } else {
+      var totalSales = 0.0;
+      for (final line in targets) {
+        final price = line.sellingPrice;
+        refPrices.add(price > 0 ? price : null);
+        final val = line.qty * price;
+        weights.add(val > 0 ? val : 0.0);
+        totalSales += val > 0 ? val : 0.0;
+      }
+      if (totalSales <= 0) {
+        for (var i = 0; i < targets.length; i++) {
+          weights[i] = targets[i].qty > 0 ? targets[i].qty : 0.0;
+        }
+      }
+    }
+
+    var totalWeight = weights.fold<double>(0.0, (a, b) => a + b);
+    if (totalWeight <= 0) {
+      for (var i = 0; i < targets.length; i++) {
+        weights[i] = 1.0;
+      }
+      totalWeight = targets.length.toDouble();
+    }
+
+    var maxIdx = 0;
+    var maxWeight = -1.0;
+    for (var i = 0; i < weights.length; i++) {
+      if (weights[i] > maxWeight) {
+        maxWeight = weights[i];
+        maxIdx = i;
+      }
+    }
+
+    var sumOther = 0.0;
+    final result = List<OneToManyLineAllocation>.filled(
+      targets.length,
+      const OneToManyLineAllocation(ratio: 0, totalCost: 0, unitCost: 0),
+    );
+
+    for (var i = 0; i < targets.length; i++) {
+      if (i == maxIdx) continue;
+      final ratio = weights[i] / totalWeight;
+      final cost = _round4(totalSourceCost * ratio);
+      sumOther += cost;
+      final qty = targets[i].qty;
+      result[i] = OneToManyLineAllocation(
+        ratio: ratio,
+        totalCost: cost,
+        unitCost: qty > 0 ? (cost / qty) : 0.0,
+        referencePrice: refPrices[i],
+      );
+    }
+
+    final maxRatio = weights[maxIdx] / totalWeight;
+    final maxCost = _round4(totalSourceCost - sumOther).clamp(0.0, double.infinity);
+    final maxQty = targets[maxIdx].qty;
+    result[maxIdx] = OneToManyLineAllocation(
+      ratio: maxRatio,
+      totalCost: maxCost,
+      unitCost: maxQty > 0 ? (maxCost / maxQty) : 0.0,
+      referencePrice: refPrices[maxIdx],
+    );
+
+    return result;
+  }
+}
+
+/// Header + line items/multi-lines bundle for Detail / Edit / Receive dialogs & PDF export.
 class StockConversionWithItems {
   final StockConversionRow header;
   final List<StockConversionItemRow> items;
+  final List<StockConversionLineRow> lines;
 
-  const StockConversionWithItems({required this.header, required this.items});
+  const StockConversionWithItems({
+    required this.header,
+    required this.items,
+    this.lines = const [],
+  });
+
+  StockConversionType get typeEnum =>
+      StockConversionType.fromValue(header.conversionType);
+
+  StockConversionAllocationMethod? get allocationMethodEnum =>
+      header.allocationMethod != null
+          ? StockConversionAllocationMethod.fromValue(header.allocationMethod)
+          : null;
+
+  List<StockConversionLineRow> get sourceLines =>
+      lines.where((l) => l.role == StockConversionLineRole.source.value).toList();
+
+  List<StockConversionLineRow> get targetLines =>
+      lines.where((l) => l.role == StockConversionLineRole.target.value).toList();
 
   StockConversionStatus get statusEnum =>
       StockConversionStatus.fromValue(header.status);
@@ -563,6 +895,50 @@ class InventoryConversionAccessPolicy {
   bool needsSupervisorPinForReceive(StockConversionRow conversion) {
     if (!canReceiveDirectly) return true;
     if (isBlockedBySelfReceiveSod(conversion)) return true;
+    return false;
+  }
+
+  bool get isRootUser =>
+      activeEmployee?['is_root_user'] == true ||
+      activeEmployee?['is_root_user'] == 1;
+
+  bool requiresForcedReceiptForDestination(
+    DestinationOutletModel? destination,
+  ) {
+    if (destination == null || isRootUser) return false;
+    return !destination.hasAccess;
+  }
+
+  bool canShowVoidActionFor(
+    StockConversionRow conversion, {
+    List<String>? actorOutletIds,
+  }) {
+    if (conversion.isCrossOutlet &&
+        conversion.status == StockConversionStatus.completed.value) {
+      if (!isRootUser &&
+          actorOutletIds != null &&
+          !actorOutletIds.contains('*') &&
+          !actorOutletIds.contains(conversion.toOutletId)) {
+        return enableSupervisorPin;
+      }
+    }
+    return canShowVoidAction;
+  }
+
+  bool needsSupervisorPinForVoidConversion(
+    StockConversionRow conversion, {
+    List<String>? actorOutletIds,
+  }) {
+    if (!canDeleteDirectly) return true;
+    if (conversion.isCrossOutlet &&
+        conversion.status == StockConversionStatus.completed.value) {
+      if (isRootUser) return false;
+      if (actorOutletIds != null &&
+          !actorOutletIds.contains('*') &&
+          !actorOutletIds.contains(conversion.toOutletId)) {
+        return true;
+      }
+    }
     return false;
   }
 

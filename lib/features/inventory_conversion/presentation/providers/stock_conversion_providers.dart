@@ -51,6 +51,13 @@ class StockConversionFilterNotifier
     );
   }
 
+  void setConversionKind(String? kind) {
+    state = state.copyWith(
+      conversionKind: kind,
+      clearConversionKind: kind == null || kind.isEmpty,
+    );
+  }
+
   void setConversionType(StockConversionDirectionFilter type) {
     state = state.copyWith(conversionType: type);
   }

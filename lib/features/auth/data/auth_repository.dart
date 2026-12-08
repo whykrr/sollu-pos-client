@@ -31,7 +31,18 @@ class OpenShiftUnpairException implements Exception {
   String toString() => message;
 }
 
+class UnpairNetworkException implements Exception {
+  final String message;
+
+  UnpairNetworkException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class AuthRepository {
+  static const String needsWipeOnRepairKey = 'auth_needs_wipe_on_repair';
+
   final DioClient _dioClient;
   final DeviceInfoService _deviceInfoService;
   final SecureStorageService _secureStorage;
@@ -45,6 +56,44 @@ class AuthRepository {
     this._database, [
     this._prefs,
   ]);
+
+  bool get needsWipeOnRepair => _prefs?.getBool(needsWipeOnRepairKey) ?? false;
+
+  Future<void> markNeedsWipeOnRepair(bool value) async {
+    if (_prefs == null) return;
+    if (value) {
+      await _prefs.setBool(needsWipeOnRepairKey, true);
+    } else {
+      await _prefs.remove(needsWipeOnRepairKey);
+    }
+  }
+
+  /// Hapus seluruh data operasional & cache outlet lokal (database Drift,
+  /// outlet_profile, outlet_settings, last_sync_at, outlet_logo.png)
+  /// sambil mempertahankan konfigurasi hardware lokal (printer & preferensi UI).
+  Future<void> wipeOperationalDataForRepair({
+    Future<Directory> Function()? getDocumentsDir,
+  }) async {
+    try {
+      await _database.clearAllData();
+    } catch (_) {}
+
+    if (_prefs != null) {
+      await _prefs.remove('outlet_profile');
+      await _prefs.remove('outlet_settings');
+      await _prefs.remove('last_sync_at');
+      await _prefs.remove('last_synced_at');
+    }
+
+    try {
+      final docsDir =
+          await (getDocumentsDir ?? getApplicationDocumentsDirectory)();
+      final logoFile = File(p.join(docsDir.path, 'outlet_logo.png'));
+      if (await logoFile.exists()) {
+        await logoFile.delete();
+      }
+    } catch (_) {}
+  }
 
   /// Pair device using OTP
   Future<bool> connectDevice(String otp) async {
@@ -155,16 +204,13 @@ class AuthRepository {
   /// Disconnect/Logout device.
   /// When [clearDatabase] is false (e.g. remote unpair while offline shift/ops may still exist),
   /// only the revoked auth token is cleared so local SQLite state & device identity survive for recovery.
-  Future<void> disconnect({bool clearDatabase = true}) async {
+  Future<void> disconnect({
+    bool clearDatabase = true,
+    Future<Directory> Function()? getDocumentsDir,
+  }) async {
     if (clearDatabase) {
       await _secureStorage.clearAll();
-      if (_prefs != null) {
-        await _prefs.remove('last_sync_at');
-        await _prefs.remove('last_synced_at');
-      }
-      try {
-        await _database.clearAllData();
-      } catch (_) {}
+      await wipeOperationalDataForRepair(getDocumentsDir: getDocumentsDir);
       return;
     }
 
@@ -197,7 +243,7 @@ class AuthRepository {
     } catch (_) {}
   }
 
-  /// Unpair device from server with local authorized validation (without sending PIN)
+  /// Unpair device from server (optional [userId] for audit if authorized)
   Future<bool> unpairDevice({String? userId}) async {
     try {
       final response = await _dioClient.dio.post(
@@ -210,10 +256,15 @@ class AuthRepository {
       );
 
       if (response.statusCode == 200) {
+        await markNeedsWipeOnRepair(false);
         await disconnect(clearDatabase: true);
         return true;
       }
-      return false;
+
+      final data = response.data;
+      final errorMsg = (data is Map ? data['message']?.toString() : null) ??
+          'Gagal memutuskan sambungan perangkat (status ${response.statusCode}).';
+      throw Exception(errorMsg);
     } on DioException catch (e) {
       final data = e.response?.data;
       final errorCode = data is Map ? data['error_code']?.toString() : null;
@@ -233,9 +284,23 @@ class AuthRepository {
         );
       }
 
+      final statusCode = e.response?.statusCode;
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError ||
+          e.error is SocketException ||
+          (statusCode != null && statusCode >= 500)) {
+        throw UnpairNetworkException(
+          'Tidak dapat terhubung ke server ($errorMsg).',
+        );
+      }
+
       throw Exception(errorMsg);
     } catch (e) {
-      if (e is OpenShiftUnpairException) rethrow;
+      if (e is OpenShiftUnpairException || e is UnpairNetworkException) {
+        rethrow;
+      }
       throw Exception('Terjadi kesalahan: $e');
     }
   }

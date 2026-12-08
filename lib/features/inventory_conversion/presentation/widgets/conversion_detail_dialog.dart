@@ -315,9 +315,17 @@ class _ConversionDetailDialogState
     final actorId = policy.activeEmployeeId;
     if (actorId == null || actorId.isEmpty) return;
 
+    final actorOutletIds = ref
+        .read(stockConversionRepositoryProvider)
+        .getCachedActorOutletIds(actorId);
+    final needsPin = policy.needsSupervisorPinForVoidConversion(
+      detail.header,
+      actorOutletIds: actorOutletIds,
+    );
+
     final auth = await authorizeInventoryAction(
       context,
-      needsSupervisorPin: policy.needsSupervisorPinForVoid,
+      needsSupervisorPin: needsPin,
       actionTitle: 'Otorisasi Pembatalan (Void) Konversi',
       requiredPermission: InventoryConversionPermissions.delete,
       allowOwnerBypass: policy.sodSettings.allowOwnerBypass,
@@ -388,8 +396,9 @@ class _ConversionDetailDialogState
       stockConversionDetailProvider(widget.conversionId),
     );
     final policy = ref.watch(inventoryConversionPolicyProvider);
-    final currentOutletId =
-        ref.read(stockConversionRepositoryProvider).currentOutletId;
+    final repo = ref.read(stockConversionRepositoryProvider);
+    final currentOutletId = repo.currentOutletId;
+    final actorOutletIds = repo.getCachedActorOutletIds(policy.activeEmployeeId);
 
     return Dialog(
       backgroundColor: SolluColors.surface,
@@ -514,33 +523,44 @@ class _ConversionDetailDialogState
 
                       // Header Info Card (2-column grid matching ConversionDetailPopUp.vue)
                       _buildHeaderInfoGrid(h, detail, status, dateFmt),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
-                      const Text(
-                        'Daftar Barang Konversi',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: SolluColors.textDark,
+                      if (detail.typeEnum == StockConversionType.oneToMany &&
+                          h.yieldPercentage != null) ...[
+                        _buildYieldBanner(h.yieldPercentage!),
+                        const SizedBox(height: 12),
+                      ],
+
+                      if (detail.typeEnum == StockConversionType.oneToOne) ...[
+                        const Text(
+                          'Daftar Barang Konversi',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            color: SolluColors.textDark,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          if (constraints.maxWidth >= 600) {
-                            return _buildDesktopDetailTable(
-                              maxWidth: constraints.maxWidth,
+                        const SizedBox(height: 6),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth >= 600) {
+                              return _buildDesktopDetailTable(
+                                maxWidth: constraints.maxWidth,
+                                items: detail.items,
+                                showHpp: showHpp,
+                              );
+                            }
+                            return _buildMobileDetailCards(
                               items: detail.items,
                               showHpp: showHpp,
                             );
-                          }
-                          return _buildMobileDetailCards(
-                            items: detail.items,
-                            showHpp: showHpp,
-                          );
-                        },
-                      ),
+                          },
+                        ),
+                      ] else
+                        _buildMultiLineDetailSection(
+                          detail: detail,
+                          showHpp: showHpp,
+                        ),
                     ],
                   ),
                 ),
@@ -628,7 +648,10 @@ class _ConversionDetailDialogState
                                   status == StockConversionStatus.completed) &&
                               isOriginOutlet &&
                               !h.isOffline &&
-                              policy.canShowVoidAction)
+                              policy.canShowVoidActionFor(
+                                h,
+                                actorOutletIds: actorOutletIds,
+                              ))
                             OutlinedButton.icon(
                               onPressed: _isProcessing || policy.isStockFrozen
                                   ? null
@@ -894,6 +917,77 @@ class _ConversionDetailDialogState
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Tipe Konversi',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: SolluColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: detail.typeEnum.backgroundColor,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: detail.typeEnum.borderColor,
+                            ),
+                          ),
+                          child: Text(
+                            detail.typeEnum.label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: detail.typeEnum.textColor,
+                            ),
+                          ),
+                        ),
+                        if (detail.typeEnum == StockConversionType.oneToMany &&
+                            detail.allocationMethodEnum != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE0F2FE),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: const Color(0xFFBAE6FD),
+                              ),
+                            ),
+                            child: Text(
+                              detail.allocationMethodEnum!.label,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.info,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Expanded(child: _metaCell('Dibuat Oleh', h.creatorName ?? '-')),
               const SizedBox(width: 12),
               Expanded(
@@ -935,6 +1029,268 @@ class _ConversionDetailDialogState
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildYieldBanner(double yieldPct) {
+    final isOver = yieldPct > 100.5;
+    final isUnder = yieldPct < 99.5;
+    final bg = isOver
+        ? const Color(0xFFFFFBEB)
+        : (isUnder ? const Color(0xFFF0F9FF) : const Color(0xFFECFDF5));
+    final border = isOver
+        ? const Color(0xFFFDE68A)
+        : (isUnder ? const Color(0xFFBAE6FD) : const Color(0xFFA7F3D0));
+    final fg = isOver
+        ? const Color(0xFF92400E)
+        : (isUnder ? const Color(0xFF075985) : const Color(0xFF065F46));
+    final icon = isOver
+        ? Icons.warning_amber_rounded
+        : (isUnder ? Icons.info_outline : Icons.check_circle_outline);
+    final msg = isOver
+        ? 'Total pecahan melebihi estimasi sumber (+${(yieldPct - 100).toStringAsFixed(1)}%)'
+        : (isUnder
+              ? 'Tersisa ${(100 - yieldPct).toStringAsFixed(1)}% belum dipecah / susut normal'
+              : 'Total pecahan pas 100% sesuai estimasi sumber');
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              msg,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: fg,
+              ),
+            ),
+          ),
+          Text(
+            '${yieldPct.toStringAsFixed(2)}%',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMultiLineDetailSection({
+    required StockConversionWithItems detail,
+    required bool showHpp,
+  }) {
+    final isOneToMany = detail.typeEnum == StockConversionType.oneToMany;
+    final sources = detail.sourceLines;
+    final targets = detail.targetLines;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '1. Barang Sumber (Stok Keluar)',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.bold,
+            color: SolluColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            color: SolluColors.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: SolluColors.border),
+          ),
+          child: Column(
+            children: [
+              for (int i = 0; i < sources.length; i++) ...[
+                if (i > 0) const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sources[i].name,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            Text(
+                              'Kode: ${sources[i].code ?? '-'} • ${sources[i].uom}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: SolluColors.neutralMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '-${StockConversionPdfService.formatQty(sources[i].qty)} ${sources[i].uom}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.danger,
+                        ),
+                      ),
+                      if (showHpp) ...[
+                        const SizedBox(width: 14),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              StockConversionPdfService.formatRupiah(
+                                sources[i].totalCost,
+                              ),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            Text(
+                              '${StockConversionPdfService.formatRupiah(sources[i].unitCost)}/unit',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: SolluColors.neutralMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          '2. Barang Tujuan (Stok Masuk)',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.bold,
+            color: SolluColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            color: SolluColors.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: SolluColors.border),
+          ),
+          child: Column(
+            children: [
+              for (int i = 0; i < targets.length; i++) ...[
+                if (i > 0) const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              targets[i].name,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            Text(
+                              'Kode: ${targets[i].code ?? '-'} • ${targets[i].uom}'
+                              '${isOneToMany && targets[i].conversionFactor != null ? ' • Faktor 1:${StockConversionPdfService.formatQty(targets[i].conversionFactor)}' : ''}'
+                              '${isOneToMany && targets[i].costAllocationRatio != null ? ' • Porsi ${(targets[i].costAllocationRatio! * 100).toStringAsFixed(1)}%' : ''}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: SolluColors.neutralMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '+${StockConversionPdfService.formatQty(targets[i].qtyReceived > 0 ? targets[i].qtyReceived : targets[i].qty)} ${targets[i].uom}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: SolluColors.success,
+                            ),
+                          ),
+                          if (targets[i].qtyDifference > 0)
+                            Text(
+                              'Selisih: -${StockConversionPdfService.formatQty(targets[i].qtyDifference)}',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: SolluColors.danger,
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (showHpp) ...[
+                        const SizedBox(width: 14),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              StockConversionPdfService.formatRupiah(
+                                targets[i].unitCost,
+                              ),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            Text(
+                              'Total: ${StockConversionPdfService.formatRupiah(targets[i].totalCost)}',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: SolluColors.neutralMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

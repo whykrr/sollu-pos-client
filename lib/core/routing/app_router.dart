@@ -8,6 +8,7 @@ import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/dashboard/presentation/pages/dashboard_screen.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/pages/stock_adjustments_screen.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/pages/stock_conversions_screen.dart';
+import 'package:sollu_pos_client/features/inventory_transfer/presentation/pages/stock_transfers_screen.dart';
 import 'package:sollu_pos_client/features/pos/presentation/pages/pos_layout.dart';
 import 'package:sollu_pos_client/features/history/presentation/pages/history_screen.dart';
 
@@ -148,6 +149,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/stock-conversions',
         pageBuilder: (context, state) => CustomTransitionPage(
           child: const StockConversionsScreen(),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+        ),
+      ),
+      GoRoute(
+        path: '/stock-transfers',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          child: const StockTransfersScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(opacity: animation, child: child);
           },

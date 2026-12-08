@@ -41,17 +41,29 @@ class StockConversionPdfService {
     final doc = pw.Document();
     final header = detail.header;
     final status = detail.statusEnum;
+    final convType = detail.typeEnum;
+    final isOneToOne = convType == StockConversionType.oneToOne;
+    final isOneToMany = convType == StockConversionType.oneToMany;
     final dateFmt = DateFormat('dd MMM yyyy HH:mm', 'id_ID');
     final showHppCols = canViewHpp;
     final hasReceiptTracking =
         detail.modeEnum == StockConversionMode.withReceipt ||
         status == StockConversionStatus.waitingReceipt ||
-        detail.items.any((i) => i.qtyReceived > 0 || i.qtyDifference > 0);
+        (isOneToOne
+            ? detail.items.any((i) => i.qtyReceived > 0 || i.qtyDifference > 0)
+            : detail.targetLines.any(
+                (l) => l.qtyReceived > 0 || l.qtyDifference > 0,
+              ));
 
-    final grandTotalCost = detail.items.fold<double>(
-      0.0,
-      (sum, i) => sum + (i.totalSourceCost ?? 0.0),
-    );
+    final grandTotalCost = isOneToOne
+        ? detail.items.fold<double>(
+            0.0,
+            (sum, i) => sum + (i.totalSourceCost ?? 0.0),
+          )
+        : detail.sourceLines.fold<double>(
+            0.0,
+            (sum, l) => sum + (l.totalCost ?? 0.0),
+          );
 
     doc.addPage(
       pw.MultiPage(
@@ -124,6 +136,9 @@ class StockConversionPdfService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     _kvLine('Nomor Referensi', header.conversionNumber),
+                    _kvLine('Tipe Konversi', convType.label),
+                    if (isOneToMany && detail.allocationMethodEnum != null)
+                      _kvLine('Metode Alokasi', detail.allocationMethodEnum!.label),
                     _kvLine('Tanggal Dibuat', dateFmt.format(header.createdAt)),
                     _kvLine('Alur Dokumen', detail.modeEnum.label),
                     _kvLine('Status', status.label),
@@ -157,118 +172,251 @@ class StockConversionPdfService {
               ),
             ],
           ),
-          pw.SizedBox(height: 16),
+          pw.SizedBox(height: 14),
 
-          // Items Table
-          pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.7),
-            columnWidths: {
-              0: const pw.FixedColumnWidth(24),
-              1: const pw.FlexColumnWidth(2.6),
-              2: const pw.FlexColumnWidth(1.2),
-              3: const pw.FlexColumnWidth(2.6),
-              4: const pw.FlexColumnWidth(1.2),
-              if (hasReceiptTracking) 5: const pw.FlexColumnWidth(1.2),
-              if (showHppCols)
-                (hasReceiptTracking ? 6 : 5): const pw.FlexColumnWidth(1.4),
-              if (showHppCols)
-                (hasReceiptTracking ? 7 : 6): const pw.FlexColumnWidth(1.4),
-            },
-            children: [
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(color: PdfColors.grey100),
-                children: [
-                  _th('No', align: pw.TextAlign.center),
-                  _th('Barang Sumber'),
-                  _th('Qty Sumber', align: pw.TextAlign.right),
-                  _th('Barang Tujuan'),
-                  _th('Qty Hasil', align: pw.TextAlign.right),
-                  if (hasReceiptTracking)
-                    _th('Diterima', align: pw.TextAlign.right),
-                  if (showHppCols) _th('Nilai Sumber', align: pw.TextAlign.right),
-                  if (showHppCols) _th('HPP / Unit', align: pw.TextAlign.right),
-                ],
-              ),
-              for (int i = 0; i < detail.items.length; i++)
+          if (isOneToMany && header.yieldPercentage != null) ...[
+            _buildYieldBanner(header.yieldPercentage!),
+            pw.SizedBox(height: 12),
+          ],
+
+          // Items Table (1:1) vs Split Source/Target Tables (N:1 & 1:M)
+          if (isOneToOne)
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.7),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(24),
+                1: const pw.FlexColumnWidth(2.6),
+                2: const pw.FlexColumnWidth(1.2),
+                3: const pw.FlexColumnWidth(2.6),
+                4: const pw.FlexColumnWidth(1.2),
+                if (hasReceiptTracking) 5: const pw.FlexColumnWidth(1.2),
+                if (showHppCols)
+                  (hasReceiptTracking ? 6 : 5): const pw.FlexColumnWidth(1.4),
+                if (showHppCols)
+                  (hasReceiptTracking ? 7 : 6): const pw.FlexColumnWidth(1.4),
+              },
+              children: [
                 pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey100),
                   children: [
-                    _td('${i + 1}', align: pw.TextAlign.center),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(6),
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          pw.Text(
-                            detail.items[i].sourceName,
-                            style: pw.TextStyle(
-                              fontSize: 9,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                          ),
-                          pw.Text(
-                            'Kode: ${detail.items[i].sourceCode ?? '-'}',
-                            style: const pw.TextStyle(
-                              fontSize: 7.5,
-                              color: PdfColors.grey600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _td(
-                      '${formatQty(detail.items[i].sourceQty)} ${detail.items[i].sourceUom}',
-                      align: pw.TextAlign.right,
-                      bold: true,
-                    ),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(6),
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          pw.Text(
-                            detail.items[i].targetName,
-                            style: pw.TextStyle(
-                              fontSize: 9,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                          ),
-                          pw.Text(
-                            'Kode: ${detail.items[i].targetCode ?? '-'}',
-                            style: const pw.TextStyle(
-                              fontSize: 7.5,
-                              color: PdfColors.grey600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _td(
-                      '${formatQty(detail.items[i].targetQty)} ${detail.items[i].targetUom}',
-                      align: pw.TextAlign.right,
-                      bold: true,
-                    ),
+                    _th('No', align: pw.TextAlign.center),
+                    _th('Barang Sumber'),
+                    _th('Qty Sumber', align: pw.TextAlign.right),
+                    _th('Barang Tujuan'),
+                    _th('Qty Hasil', align: pw.TextAlign.right),
                     if (hasReceiptTracking)
-                      _td(
-                        detail.items[i].qtyReceived > 0 ||
-                                status == StockConversionStatus.completed
-                            ? '${formatQty(detail.items[i].qtyReceived)} ${detail.items[i].targetUom}'
-                            : '-',
-                        align: pw.TextAlign.right,
-                      ),
+                      _th('Diterima', align: pw.TextAlign.right),
                     if (showHppCols)
-                      _td(
-                        formatRupiah(detail.items[i].totalSourceCost),
-                        align: pw.TextAlign.right,
-                      ),
-                    if (showHppCols)
-                      _td(
-                        formatRupiah(detail.items[i].targetUnitCost),
-                        align: pw.TextAlign.right,
-                      ),
+                      _th('Nilai Sumber', align: pw.TextAlign.right),
+                    if (showHppCols) _th('HPP / Unit', align: pw.TextAlign.right),
                   ],
                 ),
-            ],
-          ),
+                for (int i = 0; i < detail.items.length; i++)
+                  pw.TableRow(
+                    children: [
+                      _td('${i + 1}', align: pw.TextAlign.center),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(6),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              detail.items[i].sourceName,
+                              style: pw.TextStyle(
+                                fontSize: 9,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.Text(
+                              'Kode: ${detail.items[i].sourceCode ?? '-'}',
+                              style: const pw.TextStyle(
+                                fontSize: 7.5,
+                                color: PdfColors.grey600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _td(
+                        '${formatQty(detail.items[i].sourceQty)} ${detail.items[i].sourceUom}',
+                        align: pw.TextAlign.right,
+                        bold: true,
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(6),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              detail.items[i].targetName,
+                              style: pw.TextStyle(
+                                fontSize: 9,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.Text(
+                              'Kode: ${detail.items[i].targetCode ?? '-'}',
+                              style: const pw.TextStyle(
+                                fontSize: 7.5,
+                                color: PdfColors.grey600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _td(
+                        '${formatQty(detail.items[i].targetQty)} ${detail.items[i].targetUom}',
+                        align: pw.TextAlign.right,
+                        bold: true,
+                      ),
+                      if (hasReceiptTracking)
+                        _td(
+                          detail.items[i].qtyReceived > 0 ||
+                                  status == StockConversionStatus.completed
+                              ? '${formatQty(detail.items[i].qtyReceived)} ${detail.items[i].targetUom}'
+                              : '-',
+                          align: pw.TextAlign.right,
+                        ),
+                      if (showHppCols)
+                        _td(
+                          formatRupiah(detail.items[i].totalSourceCost),
+                          align: pw.TextAlign.right,
+                        ),
+                      if (showHppCols)
+                        _td(
+                          formatRupiah(detail.items[i].targetUnitCost),
+                          align: pw.TextAlign.right,
+                        ),
+                    ],
+                  ),
+              ],
+            )
+          else ...[
+            pw.Text(
+              '1. Barang Sumber (Stok Keluar)',
+              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.7),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(24),
+                1: const pw.FlexColumnWidth(3.2),
+                2: const pw.FlexColumnWidth(1.4),
+                if (showHppCols) 3: const pw.FlexColumnWidth(1.4),
+                if (showHppCols) 4: const pw.FlexColumnWidth(1.5),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+                  children: [
+                    _th('No', align: pw.TextAlign.center),
+                    _th('Barang Sumber'),
+                    _th('Qty Keluar', align: pw.TextAlign.right),
+                    if (showHppCols) _th('HPP / Unit', align: pw.TextAlign.right),
+                    if (showHppCols) _th('Total HPP', align: pw.TextAlign.right),
+                  ],
+                ),
+                for (int i = 0; i < detail.sourceLines.length; i++)
+                  pw.TableRow(
+                    children: [
+                      _td('${i + 1}', align: pw.TextAlign.center),
+                      _itemCell(
+                        detail.sourceLines[i].name,
+                        detail.sourceLines[i].code,
+                      ),
+                      _td(
+                        '${formatQty(detail.sourceLines[i].qty)} ${detail.sourceLines[i].uom}',
+                        align: pw.TextAlign.right,
+                        bold: true,
+                      ),
+                      if (showHppCols)
+                        _td(
+                          formatRupiah(detail.sourceLines[i].unitCost),
+                          align: pw.TextAlign.right,
+                        ),
+                      if (showHppCols)
+                        _td(
+                          formatRupiah(detail.sourceLines[i].totalCost),
+                          align: pw.TextAlign.right,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+            pw.SizedBox(height: 12),
+            pw.Text(
+              '2. Barang Tujuan (Stok Masuk)',
+              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.7),
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+                  children: [
+                    _th('No', align: pw.TextAlign.center),
+                    _th('Barang Tujuan'),
+                    if (isOneToMany) _th('Faktor', align: pw.TextAlign.right),
+                    if (isOneToMany) _th('Porsi', align: pw.TextAlign.right),
+                    _th('Qty Hasil', align: pw.TextAlign.right),
+                    if (hasReceiptTracking)
+                      _th('Diterima', align: pw.TextAlign.right),
+                    if (showHppCols) _th('HPP / Unit', align: pw.TextAlign.right),
+                    if (showHppCols) _th('Total HPP', align: pw.TextAlign.right),
+                  ],
+                ),
+                for (int i = 0; i < detail.targetLines.length; i++)
+                  pw.TableRow(
+                    children: [
+                      _td('${i + 1}', align: pw.TextAlign.center),
+                      _itemCell(
+                        detail.targetLines[i].name,
+                        detail.targetLines[i].code,
+                      ),
+                      if (isOneToMany)
+                        _td(
+                          detail.targetLines[i].conversionFactor != null
+                              ? '1 : ${formatQty(detail.targetLines[i].conversionFactor)}'
+                              : '-',
+                          align: pw.TextAlign.right,
+                        ),
+                      if (isOneToMany)
+                        _td(
+                          detail.targetLines[i].costAllocationRatio != null
+                              ? '${(detail.targetLines[i].costAllocationRatio! * 100).toStringAsFixed(1)}%'
+                              : '-',
+                          align: pw.TextAlign.right,
+                        ),
+                      _td(
+                        '${formatQty(detail.targetLines[i].qty)} ${detail.targetLines[i].uom}',
+                        align: pw.TextAlign.right,
+                        bold: true,
+                      ),
+                      if (hasReceiptTracking)
+                        _td(
+                          detail.targetLines[i].qtyReceived > 0 ||
+                                  status == StockConversionStatus.completed
+                              ? '${formatQty(detail.targetLines[i].qtyReceived)} ${detail.targetLines[i].uom}'
+                              : '-',
+                          align: pw.TextAlign.right,
+                        ),
+                      if (showHppCols)
+                        _td(
+                          formatRupiah(detail.targetLines[i].unitCost),
+                          align: pw.TextAlign.right,
+                        ),
+                      if (showHppCols)
+                        _td(
+                          formatRupiah(detail.targetLines[i].totalCost),
+                          align: pw.TextAlign.right,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
 
           if (showHppCols && grandTotalCost > 0) ...[
             pw.SizedBox(height: 10),
@@ -395,39 +543,108 @@ class StockConversionPdfService {
               style: const pw.TextStyle(fontSize: 8),
             ),
             pw.Divider(thickness: 0.5),
-            for (final item in detail.items) ...[
+            if (detail.typeEnum == StockConversionType.oneToOne)
+              for (final item in detail.items) ...[
+                pw.Text(
+                  '${item.sourceName} -> ${item.targetName}',
+                  style: pw.TextStyle(
+                    fontSize: 8,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      '-${formatQty(item.sourceQty)} ${item.sourceUom}',
+                      style: const pw.TextStyle(fontSize: 7.5),
+                    ),
+                    pw.Text(
+                      '+${formatQty(item.targetQty)} ${item.targetUom}',
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                if (canViewHpp && item.totalSourceCost != null)
+                  pw.Text(
+                    'HPP: ${formatRupiah(item.totalSourceCost)}',
+                    style: const pw.TextStyle(
+                      fontSize: 7,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
+                pw.SizedBox(height: 3),
+              ]
+            else ...[
               pw.Text(
-                '${item.sourceName} -> ${item.targetName}',
+                'SUMBER (${detail.typeEnum.shortLabel}):',
                 style: pw.TextStyle(
-                  fontSize: 8,
+                  fontSize: 7.5,
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    '-${formatQty(item.sourceQty)} ${item.sourceUom}',
-                    style: const pw.TextStyle(fontSize: 7.5),
-                  ),
-                  pw.Text(
-                    '+${formatQty(item.targetQty)} ${item.targetUom}',
-                    style: pw.TextStyle(
-                      fontSize: 8,
-                      fontWeight: pw.FontWeight.bold,
+              for (final line in detail.sourceLines)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Text(
+                        line.name,
+                        style: const pw.TextStyle(fontSize: 7.5),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              if (canViewHpp && item.totalSourceCost != null)
-                pw.Text(
-                  'HPP: ${formatRupiah(item.totalSourceCost)}',
-                  style: const pw.TextStyle(
-                    fontSize: 7,
-                    color: PdfColors.grey700,
-                  ),
+                    pw.Text(
+                      '-${formatQty(line.qty)} ${line.uom}',
+                      style: const pw.TextStyle(fontSize: 7.5),
+                    ),
+                  ],
                 ),
               pw.SizedBox(height: 3),
+              pw.Text(
+                'HASIL:',
+                style: pw.TextStyle(
+                  fontSize: 7.5,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              for (final line in detail.targetLines)
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Expanded(
+                          child: pw.Text(
+                            line.name,
+                            style: pw.TextStyle(
+                              fontSize: 7.5,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        pw.Text(
+                          '+${formatQty(line.qty)} ${line.uom}',
+                          style: pw.TextStyle(
+                            fontSize: 7.5,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (canViewHpp && line.unitCost != null)
+                      pw.Text(
+                        'HPP/unit: ${formatRupiah(line.unitCost)}',
+                        style: const pw.TextStyle(
+                          fontSize: 6.8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                  ],
+                ),
             ],
             pw.Divider(thickness: 0.5),
             if (header.notes != null && header.notes!.isNotEmpty)
@@ -450,6 +667,53 @@ class StockConversionPdfService {
     await Printing.layoutPdf(
       name: 'Struk_Konversi_${header.conversionNumber}.pdf',
       onLayout: (_) async => bytes,
+    );
+  }
+
+  static pw.Widget _buildYieldBanner(double yieldPct) {
+    final isOver = yieldPct > 100.5;
+    final isUnder = yieldPct < 99.5;
+    final bg = isOver
+        ? PdfColors.amber50
+        : (isUnder ? PdfColors.blue50 : PdfColors.green50);
+    final border = isOver
+        ? PdfColors.amber300
+        : (isUnder ? PdfColors.blue200 : PdfColors.green300);
+    final text = isOver
+        ? 'Peringatan: Total hasil pecahan melebihi estimasi sumber (${yieldPct.toStringAsFixed(2)}%).'
+        : (isUnder
+              ? 'Total hasil pecahan ${yieldPct.toStringAsFixed(2)}% dari estimasi sumber (susut normal terserap proporsional).'
+              : 'Total hasil pecahan pas 100% (${yieldPct.toStringAsFixed(2)}%) sesuai estimasi sumber.');
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: pw.BoxDecoration(
+        color: bg,
+        border: pw.Border.all(color: border, width: 0.7),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+      ),
+    );
+  }
+
+  static pw.Widget _itemCell(String name, String? code) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.all(6),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            name,
+            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.Text(
+            'Kode: ${code ?? '-'}',
+            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+          ),
+        ],
+      ),
     );
   }
 

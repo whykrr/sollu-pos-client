@@ -38,6 +38,32 @@ class _FormRowControllers {
   }
 }
 
+class _MultiLineControllers {
+  final ConversionFormMultiLine model;
+  final TextEditingController qtyCtrl;
+  final TextEditingController factorCtrl;
+
+  _MultiLineControllers(this.model)
+    : qtyCtrl = TextEditingController(
+        text: StockConversionPdfService.formatQty(model.qty),
+      ),
+      factorCtrl = TextEditingController(
+        text: StockConversionPdfService.formatQty(model.conversionFactor ?? 1.0),
+      );
+
+  void syncFromModel() {
+    qtyCtrl.text = StockConversionPdfService.formatQty(model.qty);
+    factorCtrl.text = StockConversionPdfService.formatQty(
+      model.conversionFactor ?? 1.0,
+    );
+  }
+
+  void dispose() {
+    qtyCtrl.dispose();
+    factorCtrl.dispose();
+  }
+}
+
 /// Create / Edit Draft Stock Conversion modal — 1:1 parity with `ConversionFormPopUp.vue`.
 class ConversionFormDialog extends ConsumerStatefulWidget {
   final StockConversionWithItems? existing;
@@ -62,8 +88,22 @@ class ConversionFormDialog extends ConsumerStatefulWidget {
 
 class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   final TextEditingController _notesCtrl = TextEditingController();
+  final TextEditingController _batchMultiplierCtrl = TextEditingController(
+    text: '1',
+  );
+  final TextEditingController _multiTemplateNameCtrl = TextEditingController();
   final ScrollController _tableHorizontalScrollCtrl = ScrollController();
   final List<_FormRowControllers> _rows = [];
+  final List<_MultiLineControllers> _multiSources = [];
+  final List<_MultiLineControllers> _multiTargets = [];
+
+  StockConversionType _conversionType = StockConversionType.oneToOne;
+  StockConversionAllocationMethod _allocationMethod =
+      StockConversionAllocationMethod.conversionFactor;
+  String? _multiTemplateId;
+  String _multiTemplateLabel = '';
+  bool _applyBatchMultiplier = false;
+  bool _saveMultiAsTemplate = false;
 
   bool _isCrossOutlet = false;
   String? _toOutletId;
@@ -86,27 +126,77 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       _isNotesExpanded = _notesCtrl.text.trim().isNotEmpty;
       _isCrossOutlet = e.header.isCrossOutlet;
       _toOutletId = e.header.isCrossOutlet ? e.header.toOutletId : null;
-      for (final item in e.items) {
-        final line = ConversionFormLineItem(
-          templateId: item.templateId,
-          sourceInventoryItemId: item.sourceInventoryItemId,
-          sourceName: item.sourceName,
-          sourceCode: item.sourceCode,
-          sourceBarcode: item.sourceBarcode,
-          sourceUom: item.sourceUom,
-          currentSourceStock: item.currentSourceStock ?? 0.0,
-          sourceAverageCost: item.currentSourceCost ?? item.sourceUnitCost,
-          targetInventoryItemId: item.targetInventoryItemId,
-          targetName: item.targetName,
-          targetCode: item.targetCode,
-          targetBarcode: item.targetBarcode,
-          targetUom: item.targetUom,
-          currentTargetStock: item.currentTargetStock ?? 0.0,
-          sourceQty: item.sourceQty,
-          targetQty: item.targetQty,
-          notes: item.notes ?? '',
-        );
-        _rows.add(_FormRowControllers(line));
+      _conversionType = e.typeEnum;
+      _allocationMethod =
+          e.allocationMethodEnum ??
+          StockConversionAllocationMethod.conversionFactor;
+      _multiTemplateId = e.header.templateId;
+
+      if (_conversionType == StockConversionType.oneToOne) {
+        for (final item in e.items) {
+          final line = ConversionFormLineItem(
+            templateId: item.templateId,
+            sourceInventoryItemId: item.sourceInventoryItemId,
+            sourceName: item.sourceName,
+            sourceCode: item.sourceCode,
+            sourceBarcode: item.sourceBarcode,
+            sourceUom: item.sourceUom,
+            currentSourceStock: item.currentSourceStock ?? 0.0,
+            sourceAverageCost: item.currentSourceCost ?? item.sourceUnitCost,
+            targetInventoryItemId: item.targetInventoryItemId,
+            targetName: item.targetName,
+            targetCode: item.targetCode,
+            targetBarcode: item.targetBarcode,
+            targetUom: item.targetUom,
+            currentTargetStock: item.currentTargetStock ?? 0.0,
+            sourceQty: item.sourceQty,
+            targetQty: item.targetQty,
+            notes: item.notes ?? '',
+          );
+          _rows.add(_FormRowControllers(line));
+        }
+      } else {
+        for (final line in e.sourceLines) {
+          _multiSources.add(
+            _MultiLineControllers(
+              ConversionFormMultiLine(
+                inventoryItemId: line.inventoryItemId,
+                name: line.name,
+                code: line.code,
+                barcode: line.barcode,
+                uom: line.uom,
+                currentStock: line.currentStock ?? 0.0,
+                averageCost: line.currentCost ?? line.unitCost,
+                sellingPrice: line.referencePrice ?? 0.0,
+                qty: line.qty,
+                baseQty: line.qty,
+                conversionFactor: line.conversionFactor,
+                notes: line.notes ?? '',
+              ),
+            ),
+          );
+        }
+        for (final line in e.targetLines) {
+          _multiTargets.add(
+            _MultiLineControllers(
+              ConversionFormMultiLine(
+                inventoryItemId: line.inventoryItemId,
+                name: line.name,
+                code: line.code,
+                barcode: line.barcode,
+                uom: line.uom,
+                currentStock: line.currentStock ?? 0.0,
+                averageCost: line.currentCost ?? line.unitCost,
+                sellingPrice: line.referencePrice ?? 0.0,
+                qty: line.qty,
+                baseQty: line.qty,
+                conversionFactor: line.conversionFactor ?? 1.0,
+                notes: line.notes ?? '',
+              ),
+            ),
+          );
+        }
+        _ensureMultiMinRows();
       }
     }
 
@@ -116,6 +206,8 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     _initialRowsSignature = _computeRowsSignature();
 
     _notesCtrl.addListener(_onFieldChanged);
+    _batchMultiplierCtrl.addListener(_onBatchMultiplierChanged);
+    _multiTemplateNameCtrl.addListener(_onFieldChanged);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadDestinationOutlets();
@@ -126,19 +218,72 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     if (mounted) setState(() {});
   }
 
+  void _onBatchMultiplierChanged() {
+    if (!_applyBatchMultiplier) return;
+    final mult =
+        double.tryParse(_batchMultiplierCtrl.text.replaceAll(',', '.')) ?? 0;
+    if (mult > 0) {
+      for (final s in _multiSources) {
+        s.model.qty = s.model.baseQty * mult;
+        s.qtyCtrl.text = StockConversionPdfService.formatQty(s.model.qty);
+      }
+      for (final t in _multiTargets) {
+        t.model.qty = t.model.baseQty * mult;
+        t.qtyCtrl.text = StockConversionPdfService.formatQty(t.model.qty);
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _notesCtrl.removeListener(_onFieldChanged);
+    _batchMultiplierCtrl.removeListener(_onBatchMultiplierChanged);
+    _multiTemplateNameCtrl.removeListener(_onFieldChanged);
     _notesCtrl.dispose();
+    _batchMultiplierCtrl.dispose();
+    _multiTemplateNameCtrl.dispose();
     _tableHorizontalScrollCtrl.dispose();
     for (final row in _rows) {
       row.dispose();
     }
+    _disposeMultiLines();
     super.dispose();
   }
 
+  void _disposeMultiLines() {
+    for (final s in _multiSources) {
+      s.dispose();
+    }
+    for (final t in _multiTargets) {
+      t.dispose();
+    }
+    _multiSources.clear();
+    _multiTargets.clear();
+  }
+
+  void _ensureMultiMinRows() {
+    if (_conversionType == StockConversionType.manyToOne) {
+      while (_multiSources.length < 2) {
+        _multiSources.add(_MultiLineControllers(ConversionFormMultiLine()));
+      }
+      if (_multiTargets.isEmpty) {
+        _multiTargets.add(_MultiLineControllers(ConversionFormMultiLine()));
+      }
+    } else if (_conversionType == StockConversionType.oneToMany) {
+      if (_multiSources.isEmpty) {
+        _multiSources.add(_MultiLineControllers(ConversionFormMultiLine()));
+      }
+      while (_multiTargets.length < 2) {
+        _multiTargets.add(
+          _MultiLineControllers(ConversionFormMultiLine(conversionFactor: 1.0)),
+        );
+      }
+    }
+  }
+
   String _computeRowsSignature() {
-    return _rows
+    final oneToOneSig = _rows
         .map((r) {
           final m = r.model;
           return [
@@ -152,6 +297,19 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
           ].join('|');
         })
         .join(';;');
+    final multiSrcSig = _multiSources
+        .map(
+          (s) =>
+              '${s.model.inventoryItemId}|${s.model.qty.toStringAsFixed(4)}|${s.model.notes}',
+        )
+        .join(',');
+    final multiTgtSig = _multiTargets
+        .map(
+          (t) =>
+              '${t.model.inventoryItemId}|${t.model.qty.toStringAsFixed(4)}|${(t.model.conversionFactor ?? 0).toStringAsFixed(4)}',
+        )
+        .join(',');
+    return '${_conversionType.value}::${_allocationMethod.value}::${_multiTemplateId ?? ''}::${_saveMultiAsTemplate ? '1' : '0'}::${_multiTemplateNameCtrl.text}::$oneToOneSig::$multiSrcSig::$multiTgtSig';
   }
 
   bool get _isDirty {
@@ -169,9 +327,15 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   }
 
   double get _grandTotalCost {
-    return _rows.fold<double>(
+    if (_conversionType == StockConversionType.oneToOne) {
+      return _rows.fold<double>(
+        0.0,
+        (sum, r) => sum + (r.model.estimatedTotalCost ?? 0.0),
+      );
+    }
+    return _multiSources.fold<double>(
       0.0,
-      (sum, r) => sum + (r.model.estimatedTotalCost ?? 0.0),
+      (sum, s) => sum + (s.model.estimatedTotalCost ?? 0.0),
     );
   }
 
@@ -201,6 +365,199 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       row.dispose();
     }
     _rows.clear();
+    _disposeMultiLines();
+    _multiTemplateId = null;
+    _multiTemplateLabel = '';
+    if (_conversionType != StockConversionType.oneToOne) {
+      _ensureMultiMinRows();
+    }
+  }
+
+  void _setConversionType(StockConversionType nextType) {
+    if (_conversionType == nextType) return;
+    setState(() {
+      _conversionType = nextType;
+      _multiTemplateId = null;
+      _multiTemplateLabel = '';
+      _applyBatchMultiplier = false;
+      _batchMultiplierCtrl.text = '1';
+      if (nextType != StockConversionType.oneToOne) {
+        _disposeMultiLines();
+        _ensureMultiMinRows();
+      }
+    });
+  }
+
+  Future<void> _pickMultiItem({
+    required bool isSource,
+    required int index,
+  }) async {
+    final targetList = isSource ? _multiSources : _multiTargets;
+    if (index < 0 || index >= targetList.length) return;
+
+    final picked = await ConversionItemPickerDialog.show(
+      context,
+      title: isSource ? 'Pilih Barang Sumber' : 'Pilih Barang Hasil',
+      role: isSource ? 'source' : 'target',
+      targetOutletId: isSource ? null : (_isCrossOutlet ? _toOutletId : null),
+      selectedItemId: targetList[index].model.inventoryItemId,
+    );
+    if (picked == null || !mounted) return;
+
+    final oppositeList = isSource ? _multiTargets : _multiSources;
+    if (oppositeList.any(
+      (l) => l.model.inventoryItemId == picked.inventoryItemId,
+    )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Barang yang sama tidak bisa menjadi sumber dan hasil sekaligus.',
+          ),
+          backgroundColor: SolluColors.danger,
+        ),
+      );
+      return;
+    }
+
+    if (targetList.asMap().entries.any(
+      (e) =>
+          e.key != index && e.value.model.inventoryItemId == picked.inventoryItemId,
+    )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Barang ini sudah ada di daftar ${isSource ? 'sumber' : 'hasil'}.',
+          ),
+          backgroundColor: SolluColors.danger,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      final m = targetList[index].model;
+      m.inventoryItemId = picked.inventoryItemId;
+      m.name = picked.name;
+      m.code = picked.code;
+      m.barcode = picked.barcode;
+      m.uom = picked.uom;
+      m.currentStock = picked.effectiveStock;
+      m.averageCost = picked.averageCost;
+      m.sellingPrice = picked.sellingPrice;
+    });
+
+    if (_conversionType == StockConversionType.oneToMany &&
+        _allocationMethod == StockConversionAllocationMethod.conversionFactor) {
+      await _resolveAutoConversionFactors();
+    }
+  }
+
+  Future<void> _resolveAutoConversionFactors() async {
+    if (_multiSources.isEmpty) return;
+    final sourceId = _multiSources.first.model.inventoryItemId;
+    final targetIds = _multiTargets
+        .map((t) => t.model.inventoryItemId)
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (sourceId.isEmpty || targetIds.isEmpty) return;
+
+    final actorId = ref.read(inventoryConversionPolicyProvider).activeEmployeeId;
+    final factors = await ref
+        .read(stockConversionRepositoryProvider)
+        .resolveConversionFactors(
+          actorId: actorId,
+          sourceInventoryItemId: sourceId,
+          targetInventoryItemIds: targetIds,
+        );
+    if (!mounted || factors.isEmpty) return;
+
+    setState(() {
+      for (final t in _multiTargets) {
+        final resolved = factors[t.model.inventoryItemId];
+        if (resolved != null && resolved > 0) {
+          t.model.conversionFactor = resolved;
+          t.model.autoFactor = true;
+          t.factorCtrl.text = StockConversionPdfService.formatQty(resolved);
+        }
+      }
+    });
+  }
+
+  Future<void> _pickMultiTemplate() async {
+    final currentOutletId =
+        ref.read(stockConversionRepositoryProvider).currentOutletId;
+    final targetOutletId = _isCrossOutlet ? _toOutletId : currentOutletId;
+
+    final selected = await _TemplatePickerModal.show(
+      context,
+      toOutletId: targetOutletId,
+      templateType: _conversionType,
+    );
+    if (selected == null || !mounted) return;
+    _applyMultiTemplate(selected.template);
+  }
+
+  void _applyMultiTemplate(ConversionTemplateModel tpl) {
+    final mult = _applyBatchMultiplier
+        ? (double.tryParse(_batchMultiplierCtrl.text.replaceAll(',', '.')) ??
+              1.0)
+        : 1.0;
+    final safeMult = mult > 0 ? mult : 1.0;
+
+    setState(() {
+      _multiTemplateId = tpl.id;
+      _multiTemplateLabel = tpl.displayTitle;
+      if (tpl.templateType == StockConversionType.oneToMany &&
+          tpl.allocationMethod != null) {
+        _allocationMethod = tpl.allocationMethod!;
+      }
+
+      _disposeMultiLines();
+      for (final s in tpl.sourceLines) {
+        _multiSources.add(
+          _MultiLineControllers(
+            ConversionFormMultiLine(
+              inventoryItemId: s.inventoryItemId,
+              name: s.name,
+              code: s.code,
+              barcode: s.barcode,
+              uom: s.uom,
+              currentStock: s.currentStock,
+              averageCost: s.averageCost,
+              sellingPrice: s.sellingPrice,
+              baseQty: s.qty,
+              qty: s.qty * safeMult,
+            ),
+          ),
+        );
+      }
+      for (final t in tpl.targetLines) {
+        _multiTargets.add(
+          _MultiLineControllers(
+            ConversionFormMultiLine(
+              inventoryItemId: t.inventoryItemId,
+              name: t.name,
+              code: t.code,
+              barcode: t.barcode,
+              uom: t.uom,
+              currentStock: t.currentStock,
+              averageCost: t.averageCost,
+              sellingPrice: t.sellingPrice,
+              baseQty: t.qty,
+              qty: t.qty * safeMult,
+              conversionFactor: t.conversionFactor ?? 1.0,
+            ),
+          ),
+        );
+      }
+      _ensureMultiMinRows();
+    });
+
+    if (_conversionType == StockConversionType.oneToMany &&
+        _allocationMethod == StockConversionAllocationMethod.conversionFactor &&
+        tpl.targetLines.any((l) => l.conversionFactor == null)) {
+      _resolveAutoConversionFactors();
+    }
   }
 
   void _addRow() {
@@ -449,8 +806,6 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   }
 
   Future<void> _submit({required bool isDraft}) async {
-    if (_rows.isEmpty) return;
-
     if (_isCrossOutlet && (_toOutletId == null || _toOutletId!.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -461,35 +816,102 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       return;
     }
 
-    for (int i = 0; i < _rows.length; i++) {
-      final m = _rows[i].model;
-      if (!m.hasSource || !m.hasTarget) {
+    if (_conversionType == StockConversionType.oneToOne) {
+      if (_rows.isEmpty) return;
+      for (int i = 0; i < _rows.length; i++) {
+        final m = _rows[i].model;
+        if (!m.hasSource || !m.hasTarget) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Baris ${i + 1}: Pilih Barang Sumber dan Barang Tujuan.',
+              ),
+              backgroundColor: SolluColors.danger,
+            ),
+          );
+          return;
+        }
+        if (m.sourceInventoryItemId == m.targetInventoryItemId) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Baris ${i + 1}: Barang Sumber dan Barang Tujuan tidak boleh sama.',
+              ),
+              backgroundColor: SolluColors.danger,
+            ),
+          );
+          return;
+        }
+        if (m.sourceQty <= 0 || m.targetQty <= 0) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Baris ${i + 1}: Kuantitas sumber dan hasil harus lebih dari 0.',
+              ),
+              backgroundColor: SolluColors.danger,
+            ),
+          );
+          return;
+        }
+      }
+    } else {
+      final minSources = _conversionType == StockConversionType.manyToOne ? 2 : 1;
+      final minTargets = _conversionType == StockConversionType.oneToMany ? 2 : 1;
+
+      final validSources = _multiSources
+          .where((s) => s.model.hasItem)
+          .map((s) => s.model)
+          .toList();
+      final validTargets = _multiTargets
+          .where((t) => t.model.hasItem)
+          .map((t) => t.model)
+          .toList();
+
+      if (validSources.length < minSources) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Baris ${i + 1}: Pilih Barang Sumber dan Barang Tujuan.',
+              _conversionType == StockConversionType.manyToOne
+                  ? 'Pilih minimal 2 barang sumber untuk konversi Banyak-ke-1.'
+                  : 'Pilih barang induk sumber terlebih dahulu.',
             ),
             backgroundColor: SolluColors.danger,
           ),
         );
         return;
       }
-      if (m.sourceInventoryItemId == m.targetInventoryItemId) {
+      if (validTargets.length < minTargets) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Baris ${i + 1}: Barang Sumber dan Barang Tujuan tidak boleh sama.',
+              _conversionType == StockConversionType.oneToMany
+                  ? 'Pilih minimal 2 pecahan hasil untuk konversi 1-ke-Banyak.'
+                  : 'Pilih barang hasil bundling terlebih dahulu.',
             ),
             backgroundColor: SolluColors.danger,
           ),
         );
         return;
       }
-      if (m.sourceQty <= 0 || m.targetQty <= 0) {
+      if (validSources.any((s) => s.qty <= 0) ||
+          validTargets.any((t) => t.qty <= 0)) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
+            content: Text('Semua kuantitas barang sumber dan hasil harus > 0.'),
+            backgroundColor: SolluColors.danger,
+          ),
+        );
+        return;
+      }
+      if (_conversionType == StockConversionType.oneToMany &&
+          _allocationMethod == StockConversionAllocationMethod.conversionFactor &&
+          validTargets.any(
+            (t) => t.conversionFactor == null || t.conversionFactor! <= 0,
+          )) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
             content: Text(
-              'Baris ${i + 1}: Kuantitas sumber dan hasil harus lebih dari 0.',
+              'Semua faktor rasio (1 : X) pada pecahan hasil harus lebih dari 0.',
             ),
             backgroundColor: SolluColors.danger,
           ),
@@ -515,9 +937,21 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     final destOutlet = _isCrossOutlet
         ? _destinationOutlets.where((o) => o.id == _toOutletId).firstOrNull
         : null;
-    final conversionMode = StockConversionMode.fromValue(
-      policy.conversionSettings.workflowMode,
+    final isForcedReceipt = policy.requiresForcedReceiptForDestination(
+      destOutlet,
     );
+    final conversionMode = isForcedReceipt
+        ? StockConversionMode.withReceipt
+        : StockConversionMode.fromValue(policy.conversionSettings.workflowMode);
+
+    final validMultiSources = _multiSources
+        .where((s) => s.model.hasItem)
+        .map((s) => s.model)
+        .toList();
+    final validMultiTargets = _multiTargets
+        .where((t) => t.model.hasItem)
+        .map((t) => t.model)
+        .toList();
 
     setState(() => _isSubmitting = true);
     final repo = ref.read(stockConversionRepositoryProvider);
@@ -533,7 +967,16 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
             requiresSupervision: policy.requiresSupervisionOnSubmit,
             conversionMode: conversionMode,
             canViewHpp: policy.canViewHpp,
+            conversionType: _conversionType,
+            allocationMethod: _conversionType == StockConversionType.oneToMany
+                ? _allocationMethod
+                : null,
+            templateId: _multiTemplateId,
+            saveAsTemplate: _saveMultiAsTemplate,
+            templateName: _multiTemplateNameCtrl.text.trim(),
             items: _rows.map((r) => r.model).toList(),
+            sources: validMultiSources,
+            targets: validMultiTargets,
             notes: _notesCtrl.text,
           )
         : await repo.createConversion(
@@ -545,7 +988,16 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
             requiresSupervision: policy.requiresSupervisionOnSubmit,
             conversionMode: conversionMode,
             canViewHpp: policy.canViewHpp,
+            conversionType: _conversionType,
+            allocationMethod: _conversionType == StockConversionType.oneToMany
+                ? _allocationMethod
+                : null,
+            templateId: _multiTemplateId,
+            saveAsTemplate: _saveMultiAsTemplate,
+            templateName: _multiTemplateNameCtrl.text.trim(),
             items: _rows.map((r) => r.model).toList(),
+            sources: validMultiSources,
+            targets: validMultiTargets,
             notes: _notesCtrl.text,
           );
 
@@ -585,9 +1037,16 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     final canCrossOutlet =
         policy.conversionSettings.allowCrossOutlet &&
         (_allowCrossOutletFromServer || _destinationOutlets.isNotEmpty);
-    final conversionMode = StockConversionMode.fromValue(
-      policy.conversionSettings.workflowMode,
-    );
+    final selectedDestOutlet = _isCrossOutlet && _toOutletId != null
+        ? _destinationOutlets.where((o) => o.id == _toOutletId).firstOrNull
+        : null;
+    final isForcedReceipt =
+        policy.requiresForcedReceiptForDestination(selectedDestOutlet) &&
+        policy.conversionSettings.isDirectMode;
+    final conversionMode =
+        policy.requiresForcedReceiptForDestination(selectedDestOutlet)
+        ? StockConversionMode.withReceipt
+        : StockConversionMode.fromValue(policy.conversionSettings.workflowMode);
     final isReceiptMode = conversionMode == StockConversionMode.withReceipt;
     final activeFlowLabel = _activeFlowLabel(
       conversionMode,
@@ -596,7 +1055,11 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     final primaryActionLabel = policy.requiresSupervisionOnSubmit
         ? 'Ajukan Persetujuan'
         : 'Terapkan Konversi';
-    final canSave = !_isSubmitting && _isDirty && _rows.isNotEmpty;
+    final hasAnyLines = _conversionType == StockConversionType.oneToOne
+        ? _rows.isNotEmpty
+        : (_multiSources.any((s) => s.model.hasItem) &&
+              _multiTargets.any((t) => t.model.hasItem));
+    final canSave = !_isSubmitting && _isDirty && hasAnyLines;
 
     return PopScope(
       canPop: !_isDirty && !_isSubmitting,
@@ -651,6 +1114,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                     _buildActiveFlowBanner(
                       activeFlowLabel: activeFlowLabel,
                       isReceiptMode: isReceiptMode,
+                      isForcedReceipt: isForcedReceipt,
                     ),
                     const SizedBox(height: 12),
 
@@ -659,6 +1123,10 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                       _buildLocationSelector(),
                       const SizedBox(height: 12),
                     ],
+
+                    // 2b. Tipe Konversi (1-ke-1 / Banyak-ke-1 / 1-ke-Banyak)
+                    _buildConversionTypeSelector(),
+                    const SizedBox(height: 12),
 
                     // 3. Catatan & Info Tambahan (DisclosureSection)
                     _buildNotesDisclosure(),
@@ -675,59 +1143,66 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildItemsHeader(),
-                          const SizedBox(height: 10),
                           if (!_canAddRow)
                             _buildDashedEmptyBox(
                               message:
                                   'Pilih outlet tujuan terlebih dahulu untuk mulai memilih barang.',
                             )
-                          else if (_rows.isEmpty)
-                            _buildDashedEmptyBox(
-                              message:
-                                  'Belum ada baris konversi nih. Yuk, tambah baris pertamamu!',
-                              actionButton: OutlinedButton.icon(
-                                onPressed: _addRow,
-                                icon: const Icon(Icons.add, size: 15),
-                                label: const Text('Tambah Baris'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: SolluColors.textDark,
-                                  side: const BorderSide(
-                                    color: SolluColors.borderHover,
-                                  ),
-                                  minimumSize: const Size(0, 32),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  textStyle: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                          else if (_conversionType ==
+                              StockConversionType.oneToOne) ...[
+                            _buildItemsHeader(),
+                            const SizedBox(height: 10),
+                            if (_rows.isEmpty)
+                              _buildDashedEmptyBox(
+                                message:
+                                    'Belum ada baris konversi nih. Yuk, tambah baris pertamamu!',
+                                actionButton: OutlinedButton.icon(
+                                  onPressed: _addRow,
+                                  icon: const Icon(Icons.add, size: 15),
+                                  label: const Text('Tambah Baris'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: SolluColors.textDark,
+                                    side: const BorderSide(
+                                      color: SolluColors.borderHover,
+                                    ),
+                                    minimumSize: const Size(0, 32),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            )
-                          else
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                if (constraints.maxWidth >= 600) {
-                                  return _buildDesktopItemsTable(
-                                    maxWidth: constraints.maxWidth,
+                              )
+                            else
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  if (constraints.maxWidth >= 600) {
+                                    return _buildDesktopItemsTable(
+                                      maxWidth: constraints.maxWidth,
+                                      canViewHpp: policy.canViewHpp,
+                                    );
+                                  }
+                                  return _buildMobileItemsCards(
                                     canViewHpp: policy.canViewHpp,
                                   );
-                                }
-                                return _buildMobileItemsCards(
-                                  canViewHpp: policy.canViewHpp,
-                                );
-                              },
-                            ),
-
-                          // 5. Ringkasan Nilai HPP (PSAK 14)
-                          if (policy.canViewHpp && _rows.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            _buildHppSummaryBanner(),
+                                },
+                              ),
+                            if (policy.canViewHpp && _rows.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              _buildHppSummaryBanner(),
+                            ],
+                          ] else ...[
+                            _buildMultiTypeSection(policy),
+                            if (policy.canViewHpp) ...[
+                              const SizedBox(height: 10),
+                              _buildHppSummaryBanner(),
+                            ],
                           ],
                         ],
                       ),
@@ -858,6 +1333,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   Widget _buildActiveFlowBanner({
     required String activeFlowLabel,
     required bool isReceiptMode,
+    bool isForcedReceipt = false,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -905,7 +1381,9 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
             ),
             child: Text(
               isReceiptMode
-                  ? 'Opsi 2: Konfirmasi Terima'
+                  ? (isForcedReceipt
+                        ? 'Opsi 2: Konfirmasi Terima (Otomatis Lintas Outlet)'
+                        : 'Opsi 2: Konfirmasi Terima')
                   : 'Opsi 1: Langsung Selesai',
               style: TextStyle(
                 fontSize: 11,
@@ -2021,6 +2499,817 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       ),
     );
   }
+
+  Widget _buildConversionTypeSelector() {
+    final options = [
+      (
+        StockConversionType.oneToOne,
+        '1-ke-1 (Reguler)',
+        'Banyak baris konversi 1:1 dalam satu dokumen',
+        Icons.compare_arrows_rounded,
+      ),
+      (
+        StockConversionType.manyToOne,
+        'Banyak-ke-1 (Assembly)',
+        'Gabung / rakit beberapa SKU bahan menjadi 1 SKU jadi',
+        Icons.merge_type_rounded,
+      ),
+      (
+        StockConversionType.oneToMany,
+        '1-ke-Banyak (Split / Pecah)',
+        'Pecah 1 SKU induk menjadi beberapa SKU turunan (PSAK 14)',
+        Icons.call_split_rounded,
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Tipe Konversi Stok',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: SolluColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final horizontal = constraints.maxWidth >= 640;
+            final children = [
+              for (int i = 0; i < options.length; i++) ...[
+                if (i > 0)
+                  SizedBox(
+                    width: horizontal ? 8 : 0,
+                    height: horizontal ? 0 : 8,
+                  ),
+                Builder(
+                  builder: (_) {
+                    final (type, title, subtitle, icon) = options[i];
+                    final selected = _conversionType == type;
+                    return InkWell(
+                      onTap: () => _setConversionType(type),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? SolluColors.primaryTint
+                              : SolluColors.surface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: selected
+                                ? SolluColors.primary
+                                : SolluColors.border,
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              icon,
+                              size: 16,
+                              color: selected
+                                  ? SolluColors.primary
+                                  : SolluColors.textMuted,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: selected
+                                          ? SolluColors.primary
+                                          : SolluColors.textDark,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    subtitle,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: SolluColors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ];
+            if (horizontal) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final child in children)
+                    child is SizedBox ? child : Expanded(child: child),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMultiTypeSection(InventoryConversionAccessPolicy policy) {
+    final isManyToOne = _conversionType == StockConversionType.manyToOne;
+    final canViewHpp = policy.canViewHpp;
+    final totalSourceCost = _grandTotalCost;
+    final targetModels = _multiTargets.map((t) => t.model).toList();
+
+    final allocations = !isManyToOne
+        ? OneToManyAllocationCalculator.computeAllocations(
+            method: _allocationMethod,
+            totalSourceCost: totalSourceCost,
+            targets: targetModels,
+          )
+        : const <OneToManyLineAllocation>[];
+
+    final sourceQty = _multiSources.isNotEmpty
+        ? _multiSources.first.model.qty
+        : 0.0;
+    final yieldEval = !isManyToOne
+        ? OneToManyAllocationCalculator.evaluateYield(
+            method: _allocationMethod,
+            sourceQty: sourceQty,
+            targets: targetModels,
+          )
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Template Picker & Batch Multiplier Bar
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: SolluColors.surfaceMuted,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: SolluColors.border),
+          ),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _pickMultiTemplate,
+                    icon: const Icon(Icons.bookmarks_outlined, size: 15),
+                    label: Text(
+                      _multiTemplateLabel.isNotEmpty
+                          ? 'Preset: $_multiTemplateLabel'
+                          : 'Muat Template ${_conversionType.label}',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SolluColors.primary,
+                      side: const BorderSide(color: SolluColors.primary),
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (_multiTemplateId != null)
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _multiTemplateId = null;
+                          _multiTemplateLabel = '';
+                        });
+                      },
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: SolluColors.textMuted,
+                      ),
+                      child: const Text(
+                        'Lepas Preset',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Checkbox(
+                    value: _applyBatchMultiplier,
+                    onChanged: (v) {
+                      setState(() => _applyBatchMultiplier = v ?? false);
+                      if (_applyBatchMultiplier) {
+                        _onBatchMultiplierChanged();
+                      }
+                    },
+                    activeColor: SolluColors.primary,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  const Text(
+                    'Pengali Batch',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 64,
+                    child: _buildQtyInput(
+                      controller: _batchMultiplierCtrl,
+                      hint: '1',
+                      onChanged: (_) => _onBatchMultiplierChanged(),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 1-to-Many Allocation Method Selector
+        if (!isManyToOne) ...[
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: SolluColors.surface,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: SolluColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Metode Pembobotan & Alokasi HPP (PSAK 14)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: SolluColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final method in StockConversionAllocationMethod.values)
+                      ChoiceChip(
+                        label: Text(
+                          method ==
+                                  StockConversionAllocationMethod
+                                      .conversionFactor
+                              ? 'Faktor Rasio (1 : X) • Rekomendasi'
+                              : 'Rasio Nilai Jual (PSAK 14)',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: _allocationMethod == method
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: _allocationMethod == method
+                                ? SolluColors.primary
+                                : SolluColors.textMuted,
+                          ),
+                        ),
+                        selected: _allocationMethod == method,
+                        onSelected: (_) {
+                          setState(() => _allocationMethod = method);
+                          if (method ==
+                              StockConversionAllocationMethod
+                                  .conversionFactor) {
+                            _resolveAutoConversionFactors();
+                          }
+                        },
+                        selectedColor: SolluColors.primaryTint,
+                        backgroundColor: SolluColors.surfaceMuted,
+                        side: BorderSide(
+                          color: _allocationMethod == method
+                              ? SolluColors.primary
+                              : SolluColors.border,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+                if (yieldEval != null) ...[
+                  const SizedBox(height: 8),
+                  _buildSmartYieldBadge(yieldEval),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // SOURCES PANEL
+        _buildMultiLinesCard(
+          title: isManyToOne
+              ? 'Daftar Bahan Sumber (Minimal 2 SKU)'
+              : 'Barang Induk Sumber (1 SKU)',
+          subtitle: isManyToOne
+              ? 'Stok dari semua bahan ini akan dipotong otomatis.'
+              : 'Stok barang induk ini akan dipotong untuk dipecah.',
+          lines: _multiSources,
+          isSource: true,
+          canAddOrRemove: isManyToOne,
+          minRows: isManyToOne ? 2 : 1,
+          canViewHpp: canViewHpp,
+          showFactor: false,
+          allocations: const [],
+          manyToOneTotalSourceCost: totalSourceCost,
+        ),
+        const SizedBox(height: 12),
+
+        // TARGETS PANEL
+        _buildMultiLinesCard(
+          title: isManyToOne
+              ? 'Barang Hasil Bundling / Assembly (1 SKU)'
+              : 'Daftar Pecahan Hasil (Minimal 2 SKU)',
+          subtitle: isManyToOne
+              ? 'Seluruh akumulasi HPP bahan sumber mengalir ke barang jadi ini.'
+              : (_allocationMethod ==
+                        StockConversionAllocationMethod.conversionFactor
+                    ? 'Masukkan Qty hasil dan Faktor Rasio (contoh: 1 Kg = 1000 Gr → Faktor 1000).'
+                    : 'Porsi HPP dialokasikan proporsional terhadap Nilai Jual (Qty × Harga Jual).'),
+          lines: _multiTargets,
+          isSource: false,
+          canAddOrRemove: !isManyToOne,
+          minRows: isManyToOne ? 1 : 2,
+          canViewHpp: canViewHpp,
+          showFactor:
+              !isManyToOne &&
+              _allocationMethod ==
+                  StockConversionAllocationMethod.conversionFactor,
+          allocations: allocations,
+          manyToOneTotalSourceCost: totalSourceCost,
+        ),
+
+        const SizedBox(height: 10),
+        // Save as multi-type preset toggle
+        if (_multiTemplateId == null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: SolluColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: SolluColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Switch.adaptive(
+                      value: _saveMultiAsTemplate,
+                      activeTrackColor: SolluColors.primary,
+                      onChanged: (v) =>
+                          setState(() => _saveMultiAsTemplate = v),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Simpan komposisi ini sebagai Preset Template baru',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_saveMultiAsTemplate) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _multiTemplateNameCtrl,
+                    style: const TextStyle(fontSize: 12.5),
+                    decoration: InputDecoration(
+                      labelText: 'Nama Preset Template',
+                      labelStyle: const TextStyle(fontSize: 12),
+                      hintText: isManyToOne
+                          ? 'Contoh: Paket Hampers Lebaran'
+                          : 'Contoh: Pecah Beras 25Kg',
+                      filled: true,
+                      fillColor: SolluColors.surface,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(color: SolluColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(color: SolluColors.border),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSmartYieldBadge(SmartYieldEvaluation eval) {
+    final (Color bg, Color border, Color fg, IconData icon, String desc) =
+        switch (eval.level) {
+          SmartYieldLevel.exact => (
+            const Color(0xFFECFDF5),
+            const Color(0xFFA7F3D0),
+            const Color(0xFF047857),
+            Icons.check_circle_outline,
+            'Yield: ${eval.yieldPercentage.toStringAsFixed(1)}% — Pas sesuai rasio konversi',
+          ),
+          SmartYieldLevel.under => (
+            const Color(0xFFEFF6FF),
+            const Color(0xFFBFDBFE),
+            const Color(0xFF1D4ED8),
+            Icons.info_outline,
+            'Yield: ${eval.yieldPercentage.toStringAsFixed(1)}% — Susut / selisih ${(100 - eval.yieldPercentage).toStringAsFixed(1)}% (HPP tetap terserap 100% ke hasil)',
+          ),
+          SmartYieldLevel.over => (
+            const Color(0xFFFFFBEB),
+            const Color(0xFFFDE68A),
+            const Color(0xFFB45309),
+            Icons.warning_amber_rounded,
+            'Yield: ${eval.yieldPercentage.toStringAsFixed(1)}% — Surplus +${(eval.yieldPercentage - 100).toStringAsFixed(1)}% (Soft warning, tetap bisa disimpan)',
+          ),
+        };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              desc,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: fg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMultiLinesCard({
+    required String title,
+    required String subtitle,
+    required List<_MultiLineControllers> lines,
+    required bool isSource,
+    required bool canAddOrRemove,
+    required int minRows,
+    required bool canViewHpp,
+    required bool showFactor,
+    required List<OneToManyLineAllocation> allocations,
+    required double manyToOneTotalSourceCost,
+  }) {
+    final isOneToManyTarget =
+        !isSource && _conversionType == StockConversionType.oneToMany;
+    final isManyToOneTarget =
+        !isSource && _conversionType == StockConversionType.manyToOne;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: SolluColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: SolluColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: SolluColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (canAddOrRemove)
+                ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      lines.add(
+                        _MultiLineControllers(
+                          ConversionFormMultiLine(
+                            conversionFactor: showFactor ? 1.0 : null,
+                          ),
+                        ),
+                      );
+                    });
+                  },
+                  icon: const Icon(Icons.add, size: 14),
+                  label: Text(isSource ? 'Tambah Bahan' : 'Tambah Pecahan'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: SolluColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (int i = 0; i < lines.length; i++) ...[
+            if (i > 0) const Divider(height: 16, color: SolluColors.border),
+            Builder(
+              builder: (_) {
+                final row = lines[i];
+                final m = row.model;
+                final alloc = isOneToManyTarget && i < allocations.length
+                    ? allocations[i]
+                    : null;
+                final manyToOneUnitCost = isManyToOneTarget && m.qty > 0
+                    ? manyToOneTotalSourceCost / m.qty
+                    : 0.0;
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${isSource ? 'Bahan Sumber' : 'Barang Hasil'} ${lines.length > 1 ? '#${i + 1}' : ''}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: SolluColors.textDark,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              _CompactSelectorBox(
+                                text: m.hasItem ? '${m.name} (${m.uom})' : '',
+                                placeholder: 'Pilih barang dari gudang...',
+                                onTap: () => _pickMultiItem(
+                                  isSource: isSource,
+                                  index: i,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                m.hasItem ? 'Qty (${m.uom}) *' : 'Qty *',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: SolluColors.textDark,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              _buildQtyInput(
+                                controller: row.qtyCtrl,
+                                hint: '1',
+                                onChanged: (v) {
+                                  final parsed =
+                                      double.tryParse(v.replaceAll(',', '.')) ??
+                                      0.0;
+                                  setState(() {
+                                    m.qty = parsed;
+                                    m.baseQty = parsed;
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (showFactor) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Faktor (1 : X)',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: SolluColors.textDark,
+                                        ),
+                                      ),
+                                    ),
+                                    if (m.autoFactor)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFECFDF5),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'Auto',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF047857),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                _buildQtyInput(
+                                  controller: row.factorCtrl,
+                                  hint: '1',
+                                  onChanged: (v) {
+                                    final parsed = double.tryParse(
+                                      v.replaceAll(',', '.'),
+                                    );
+                                    setState(() {
+                                      m.conversionFactor = parsed;
+                                      m.autoFactor = false;
+                                    });
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (canAddOrRemove && lines.length > minRows) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Hapus baris',
+                            onPressed: () {
+                              setState(() {
+                                final removed = lines.removeAt(i);
+                                removed.dispose();
+                              });
+                            },
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              size: 17,
+                              color: SolluColors.danger,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (m.hasItem) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            'Stok saat ini: ${StockConversionPdfService.formatQty(m.currentStock)} ${m.uom}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isSource && m.qty > m.currentStock
+                                  ? SolluColors.danger
+                                  : SolluColors.textMuted,
+                              fontWeight: isSource && m.qty > m.currentStock
+                                  ? FontWeight.w700
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                          if (isSource && canViewHpp)
+                            Text(
+                              'HPP/unit: ${StockConversionPdfService.formatRupiah(m.averageCost ?? 0)} • Subtotal: ${StockConversionPdfService.formatRupiah(m.estimatedTotalCost ?? 0)}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: SolluColors.textDark,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          if (isManyToOneTarget && canViewHpp)
+                            Text(
+                              'Est. HPP/unit: ${StockConversionPdfService.formatRupiah(manyToOneUnitCost)} • Total Masuk: ${StockConversionPdfService.formatRupiah(manyToOneTotalSourceCost)}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: SolluColors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          if (isOneToManyTarget && alloc != null) ...[
+                            Text(
+                              'Porsi Alokasi: ${(alloc.ratio * 100).toStringAsFixed(1)}%',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: SolluColors.info,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (_allocationMethod ==
+                                    StockConversionAllocationMethod
+                                        .salesValue &&
+                                m.sellingPrice > 0)
+                              Text(
+                                'Harga Jual Ref: ${StockConversionPdfService.formatRupiah(m.sellingPrice)}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: SolluColors.textMuted,
+                                ),
+                              ),
+                            if (canViewHpp)
+                              Text(
+                                'Est. HPP/unit: ${StockConversionPdfService.formatRupiah(alloc.unitCost)} • Subtotal: ${StockConversionPdfService.formatRupiah(alloc.totalCost)}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: SolluColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _CompactSelectorBox extends StatelessWidget {
@@ -2103,17 +3392,25 @@ class _TemplatePickerSelection {
 
 class _TemplatePickerModal extends ConsumerStatefulWidget {
   final String? toOutletId;
+  final StockConversionType? templateType;
 
-  const _TemplatePickerModal({this.toOutletId});
+  const _TemplatePickerModal({
+    this.toOutletId,
+    this.templateType = StockConversionType.oneToOne,
+  });
 
   static Future<_TemplatePickerSelection?> show(
     BuildContext context, {
     String? toOutletId,
+    StockConversionType? templateType = StockConversionType.oneToOne,
   }) {
     return showDialog<_TemplatePickerSelection>(
       context: context,
       barrierDismissible: true,
-      builder: (_) => _TemplatePickerModal(toOutletId: toOutletId),
+      builder: (_) => _TemplatePickerModal(
+        toOutletId: toOutletId,
+        templateType: templateType,
+      ),
     );
   }
 
@@ -2157,6 +3454,7 @@ class _TemplatePickerModalState extends ConsumerState<_TemplatePickerModal> {
           .fetchTemplates(
             actorId: actorId,
             search: q,
+            templateType: widget.templateType?.value,
             filterByOutlet: true,
             toOutletId: widget.toOutletId,
             isActive: true,
@@ -2253,10 +3551,14 @@ class _TemplatePickerModalState extends ConsumerState<_TemplatePickerModal> {
                       separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, idx) {
                         final tpl = _templates[idx];
+                        final isOneToOne =
+                            tpl.templateType == StockConversionType.oneToOne;
                         final arrow = tpl.isBidirectional ? '⇄' : '→';
-                        final ratioBadge = tpl.suggestedReversed
-                            ? '${StockConversionPdfService.formatQty(tpl.targetQty)} $arrow ${StockConversionPdfService.formatQty(tpl.sourceQty)}'
-                            : '${StockConversionPdfService.formatQty(tpl.sourceQty)} $arrow ${StockConversionPdfService.formatQty(tpl.targetQty)}';
+                        final ratioBadge = isOneToOne
+                            ? (tpl.suggestedReversed
+                                  ? '${StockConversionPdfService.formatQty(tpl.targetQty)} $arrow ${StockConversionPdfService.formatQty(tpl.sourceQty)}'
+                                  : '${StockConversionPdfService.formatQty(tpl.sourceQty)} $arrow ${StockConversionPdfService.formatQty(tpl.targetQty)}')
+                            : tpl.templateType.label;
                         final srcCode = tpl.suggestedReversed
                             ? (tpl.targetCode ?? '-')
                             : (tpl.sourceCode ?? '-');
@@ -2266,6 +3568,12 @@ class _TemplatePickerModalState extends ConsumerState<_TemplatePickerModal> {
                         final srcStock = tpl.suggestedReversed
                             ? tpl.targetAtFromStock
                             : tpl.sourceCurrentStock;
+                        final subtitleLeft = isOneToOne
+                            ? 'Kode: $srcCode → $tgtCode'
+                            : '${tpl.sourceLines.length} sumber → ${tpl.targetLines.length} hasil';
+                        final subtitleRight = isOneToOne
+                            ? 'Stok asal: ${StockConversionPdfService.formatQty(srcStock)}'
+                            : (tpl.allocationMethod?.label ?? 'Bundling');
 
                         return InkWell(
                           onTap: () => Navigator.of(context).pop(
@@ -2332,7 +3640,7 @@ class _TemplatePickerModalState extends ConsumerState<_TemplatePickerModal> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              'Kode: $srcCode → $tgtCode',
+                                              subtitleLeft,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
@@ -2343,7 +3651,7 @@ class _TemplatePickerModalState extends ConsumerState<_TemplatePickerModal> {
                                           ),
                                           const SizedBox(width: 8),
                                           Text(
-                                            'Stok asal: ${StockConversionPdfService.formatQty(srcStock)}',
+                                            subtitleRight,
                                             style: const TextStyle(
                                               fontSize: 10.5,
                                               color: SolluColors.textMuted,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:sollu_pos_client/core/config/app_config.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
@@ -24,6 +25,7 @@ import 'package:sollu_pos_client/core/services/windows_storage_migration.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('id_ID', null);
   await AppConfig.initialize();
   await WindowsStorageMigration.migrateLegacyAppDataIfNeeded();
   final sharedPreferences = await SharedPreferences.getInstance();

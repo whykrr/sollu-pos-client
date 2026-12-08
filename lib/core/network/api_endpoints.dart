@@ -33,6 +33,8 @@ class ApiEndpoints {
       '$stockConversionsV2/outlets';
   static const String stockConversionSearchItemsV2 =
       '$stockConversionsV2/search-items';
+  static const String stockConversionResolveFactorsV2 =
+      '$stockConversionsV2/resolve-factors';
   static String stockConversionDetailV2(String id) =>
       '$stockConversionsV2/$id';
   static String stockConversionApproveV2(String id) =>
@@ -47,6 +49,20 @@ class ApiEndpoints {
       '$posV2Prefix/stock-conversion-templates';
   static String stockConversionTemplateDetailV2(String id) =>
       '$stockConversionTemplatesV2/$id';
+
+  // --- Stock Transfers (V2 Online-Only Cross-Outlet + Local Cache) ---
+  static const String stockTransfersV2 = '$posV2Prefix/stock-transfers';
+  static const String stockTransferOutletsV2 = '$stockTransfersV2/outlets';
+  static const String stockTransferSearchItemsV2 =
+      '$stockTransfersV2/search-items';
+  static String stockTransferDetailV2(String id) => '$stockTransfersV2/$id';
+  static String stockTransferApproveV2(String id) =>
+      '$stockTransfersV2/$id/approve';
+  static String stockTransferRejectV2(String id) =>
+      '$stockTransfersV2/$id/reject';
+  static String stockTransferReceiveV2(String id) =>
+      '$stockTransfersV2/$id/receive';
+  static String stockTransferVoidV2(String id) => '$stockTransfersV2/$id/void';
 
   // --- Device Management & Pairing ---
   static const String deviceConnect = '$posPrefix/device/connect';

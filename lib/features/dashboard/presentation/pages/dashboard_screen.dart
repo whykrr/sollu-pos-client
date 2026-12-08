@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_center_dialog.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
@@ -75,6 +76,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   List<_DashboardModuleItem> _buildVisibleModules({
     required bool canShowStockAdjustments,
     required bool canShowStockConversions,
+    required bool canShowStockTransfers,
   }) {
     return [
       const _DashboardModuleItem(
@@ -107,6 +109,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           route: '/stock-conversions',
           icon: Icons.compare_arrows_rounded,
           accentColor: SolluColors.warning,
+        ),
+      if (canShowStockTransfers)
+        const _DashboardModuleItem(
+          title: 'Mutasi Stok',
+          subtitle: 'Kirim dan terima perpindahan stok antar cabang',
+          route: '/stock-transfers',
+          icon: Icons.local_shipping_outlined,
+          accentColor: SolluColors.primary,
         ),
       const _DashboardModuleItem(
         title: 'Riwayat Transaksi',
@@ -195,9 +205,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         (activeEmployee == null ||
             activeEmployee.hasPermission(InventoryConversionPermissions.view));
 
+    final canShowStockTransfers =
+        featureGating.canUseStockTransfers() &&
+        (activeEmployee == null ||
+            activeEmployee.hasPermission(InventoryTransferPermissions.view));
+
     final modules = _buildVisibleModules(
       canShowStockAdjustments: canShowStockAdjustments,
       canShowStockConversions: canShowStockConversions,
+      canShowStockTransfers: canShowStockTransfers,
     );
     final safeFocusedIndex = _focusedIndex.clamp(0, modules.length - 1);
 

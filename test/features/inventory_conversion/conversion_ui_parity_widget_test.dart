@@ -46,6 +46,9 @@ class _FakeStockConversionRepository extends Fake
   String? get currentOutletId => 'outlet-a';
 
   @override
+  List<String>? getCachedActorOutletIds(String? actorId) => null;
+
+  @override
   Future<({bool allowCrossOutlet, List<DestinationOutletModel> outlets})>
   fetchDestinationOutlets({String? actorId}) async {
     return (allowCrossOutlet: true, outlets: outlets);
@@ -55,6 +58,7 @@ class _FakeStockConversionRepository extends Fake
   Future<List<ConversionTemplateModel>> fetchTemplates({
     String? actorId,
     String search = '',
+    String? templateType,
     bool filterByOutlet = true,
     String? toOutletId,
     bool? isActive,
@@ -225,6 +229,8 @@ void main() {
         );
 
         // 6. Pick bidirectional template -> populates source/target and shows Flip icon
+        await tester.ensureVisible(find.text('Pilih template...'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Pilih template...'));
         await tester.pumpAndSettle();
         expect(find.text('Pilih Template Rasio Konversi'), findsOneWidget);
@@ -245,6 +251,8 @@ void main() {
         expect(find.text('Aqua Dus'), findsOneWidget);
 
         // 7. Toggle Lintas Outlet clears rows & demands destination outlet
+        await tester.ensureVisible(find.text('Lintas Outlet (Ke Cabang Lain)'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Lintas Outlet (Ke Cabang Lain)'));
         await tester.pumpAndSettle();
         expect(
@@ -299,6 +307,8 @@ void main() {
         expect(find.text('Opsi 2: Konfirmasi Terima'), findsOneWidget);
         expect(find.text('Ajukan Persetujuan'), findsOneWidget);
 
+        await tester.ensureVisible(find.text('Tambah Baris').first);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Tambah Baris').first);
         await tester.pumpAndSettle();
 
@@ -328,6 +338,7 @@ void main() {
           header: StockConversionRow(
             id: 'conv-1',
             conversionNumber: 'CNV-2026-001',
+            conversionType: 'one_to_one',
             fromOutletId: 'outlet-a',
             fromOutletName: 'Outlet Pusat',
             toOutletId: 'outlet-b',
@@ -457,6 +468,178 @@ void main() {
         expect(find.text('Jumlah Baris'), findsOneWidget);
         expect(find.text('1 Item'), findsOneWidget);
         expect(find.text('Lintas Outlet'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ConversionFormDialog automatically switches banner to WithReceipt when selecting destination without access',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final fakeRepo = _FakeStockConversionRepository()
+          ..outlets = const [
+            DestinationOutletModel(
+              id: 'outlet-b',
+              name: 'Cabang Selatan',
+              hasAccess: false,
+            ),
+          ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              stockConversionRepositoryProvider.overrideWithValue(fakeRepo),
+              inventoryConversionPolicyProvider.overrideWithValue(
+                _makePolicy(
+                  canViewHpp: true,
+                  allowCrossOutlet: true,
+                  workflowMode: 'direct',
+                  requiresSupervision: true,
+                ),
+              ),
+            ],
+            child: const MaterialApp(
+              home: Scaffold(body: ConversionFormDialog()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Opsi 1: Langsung Selesai'), findsOneWidget);
+
+        await tester.tap(find.text('Lintas Outlet (Ke Cabang Lain)'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cabang Selatan').last);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Opsi 2: Konfirmasi Terima (Otomatis Lintas Outlet)'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'ConversionFormDialog switches between 1:1, Many-to-One, and One-to-Many with Smart Yield Badge and Dual-Gate HPP',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 960);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final fakeRepo = _FakeStockConversionRepository();
+
+        // Draft 1-to-Many edited by non-HPP user: sees Porsi Alokasi (%) & Yield badge, NOT Rp HPP
+        final existingO2m = StockConversionWithItems(
+          header: StockConversionRow(
+            id: 'conv-o2m',
+            conversionNumber: 'CNV-2026-O2M',
+            conversionType: 'one_to_many',
+            allocationMethod: 'conversion_factor',
+            yieldPercentage: 108.0,
+            fromOutletId: 'outlet-a',
+            fromOutletName: 'Outlet Pusat',
+            toOutletId: 'outlet-a',
+            isCrossOutlet: false,
+            conversionMode: 'direct',
+            status: 'draft',
+            requiresApproval: false,
+            itemsCount: 3,
+            canViewHpp: false,
+            createdAt: DateTime(2026, 12, 8, 9, 0),
+            isOffline: false,
+            syncStatus: 'synced',
+          ),
+          items: const [],
+          lines: const [
+            StockConversionLineRow(
+              id: 'line-src',
+              stockConversionId: 'conv-o2m',
+              role: 'source',
+              sortOrder: 0,
+              inventoryItemId: 'beras-25kg',
+              name: 'Beras 25Kg',
+              uom: 'Sak',
+              qty: 1,
+              currentStock: 5,
+              currentCost: 300000,
+              unitCost: 300000,
+              totalCost: 300000,
+              qtyReceived: 0,
+              qtyDifference: 0,
+            ),
+            StockConversionLineRow(
+              id: 'line-t1',
+              stockConversionId: 'conv-o2m',
+              role: 'target',
+              sortOrder: 0,
+              inventoryItemId: 'beras-1kg',
+              name: 'Beras 1Kg',
+              uom: 'Kg',
+              qty: 22,
+              conversionFactor: 25,
+              costAllocationRatio: 0.8148,
+              qtyReceived: 0,
+              qtyDifference: 0,
+            ),
+            StockConversionLineRow(
+              id: 'line-t2',
+              stockConversionId: 'conv-o2m',
+              role: 'target',
+              sortOrder: 1,
+              inventoryItemId: 'beras-500g',
+              name: 'Beras 500Gr',
+              uom: 'Pcs',
+              qty: 10,
+              conversionFactor: 50,
+              costAllocationRatio: 0.1852,
+              qtyReceived: 0,
+              qtyDifference: 0,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              stockConversionRepositoryProvider.overrideWithValue(fakeRepo),
+              inventoryConversionPolicyProvider.overrideWithValue(
+                _makePolicy(canViewHpp: false, allowCrossOutlet: false),
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: ConversionFormDialog(existing: existingO2m),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('1-ke-Banyak (Split / Pecah)'), findsOneWidget);
+        expect(find.text('Metode Pembobotan & Alokasi HPP (PSAK 14)'), findsOneWidget);
+        expect(find.textContaining('Yield: 108.0% — Surplus'), findsOneWidget);
+        expect(find.textContaining('Porsi Alokasi:'), findsWidgets);
+        // Non-HPP staff must NOT see Rp cost estimates or PSAK 14 total Rp banner
+        expect(find.textContaining('Est. HPP/unit:'), findsNothing);
+        expect(find.textContaining('Total Nilai Persediaan Keluar'), findsNothing);
+
+        // Switch to Banyak-ke-1
+        await tester.tap(find.text('Banyak-ke-1 (Assembly)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Daftar Bahan Sumber (Minimal 2 SKU)'), findsOneWidget);
+        expect(find.text('Barang Hasil Bundling / Assembly (1 SKU)'), findsOneWidget);
+        expect(find.text('Pengali Batch'), findsOneWidget);
       },
     );
   });

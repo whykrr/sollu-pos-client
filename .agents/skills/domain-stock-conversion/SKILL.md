@@ -17,7 +17,7 @@ Implementasi 1:1 modul Konversi Stok di POS Client (pengaturan tetap di Cloud We
    - Saat offline langsung selesai (`direct` tanpa SoD), repository mencatat `LocalStockReservations` (`-source_qty` pada sumber, `+target_qty` pada tujuan) agar `Effective Local Stock` langsung akurat tanpa menunggu sync.
 2. **Lintas Outlet & Aksi Lanjutan (Online-Only):**
    - Pembuatan/penerimaan/approval/reject/void lintas outlet wajib online via `/v2/pos/stock-conversions/*` agar validasi katalog & stok antar-cabang otoritatif di server.
-   - Daftar outlet tujuan (`/v2/pos/stock-conversions/outlets?actor_id=...`) otomatis disaring oleh server sesuai akses outlet `$actor` (`allow_cross_outlet` bernilai `false` jika user tidak punya akses outlet lain).
+   - Daftar outlet tujuan (`/v2/pos/stock-conversions/outlets?actor_id=...`) menampilkan seluruh outlet aktif bisnis lain disertai flag `has_access`. User 1 outlet (`has_access: false`) tetap dapat membuat konversi lintas outlet, namun otomatis dipaksa ke mode `with_receipt` (`WaitingReceipt` $\rightarrow$ wajib diterima dari outlet tujuan). Void status `Completed` lintas outlet memerlukan `is_root_user` atau akses kedua outlet (via PIN supervisor bila lokal tidak berakses tujuan).
 3. **Dual-Gate HPP & Supervisor PIN:**
    - Visibilitas HPP mengikuti policy `can_view_hpp` dari server (`show_hpp && inventory.view_cost`).
    - Approval/Reject/Void mendukung verifikasi PIN supervisor lokal/server saat SoD aktif.

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/enums/pos_discount_mode.dart';
 import '../../../../core/providers/preferences_provider.dart';
 import 'feature_gating_provider.dart';
 
@@ -91,6 +92,8 @@ class InventorySodSettings {
   final bool enabled;
   final bool allowOwnerBypass;
   final bool stockAdjustmentRule;
+  final bool stockTransferApprovalRule;
+  final bool stockTransferReceiveRule;
   final bool stockConversionApprovalRule;
   final bool stockConversionReceiveRule;
 
@@ -98,15 +101,35 @@ class InventorySodSettings {
     this.enabled = false,
     this.allowOwnerBypass = true,
     this.stockAdjustmentRule = true,
+    this.stockTransferApprovalRule = true,
+    this.stockTransferReceiveRule = true,
     this.stockConversionApprovalRule = true,
     this.stockConversionReceiveRule = true,
   });
 
   bool get isStockAdjustmentSupervisionEnabled => enabled && stockAdjustmentRule;
+  bool get isStockTransferSupervisionEnabled =>
+      enabled && stockTransferApprovalRule;
+  bool get isStockTransferReceiveSodEnabled =>
+      enabled && stockTransferReceiveRule;
   bool get isStockConversionSupervisionEnabled =>
       enabled && stockConversionApprovalRule;
   bool get isStockConversionReceiveSodEnabled =>
       enabled && stockConversionReceiveRule;
+}
+
+/// Value object konfigurasi modul Mutasi Stok yang disinkronkan dari Cloud (`settings.inventory_transfer`).
+class InventoryTransferSettings {
+  final String transferMode; // 'direct' | 'two_step'
+  final bool showHpp;
+
+  const InventoryTransferSettings({
+    this.transferMode = 'direct',
+    this.showHpp = true,
+  });
+
+  bool get isTwoStepMode => transferMode == 'two_step';
+  bool get isDirectMode => !isTwoStepMode;
 }
 
 /// Value object konfigurasi modul Konversi Stok yang disinkronkan dari Cloud (`settings.inventory_conversion`).
@@ -157,6 +180,14 @@ final inventorySodSettingsProvider = Provider<InventorySodSettings>((ref) {
     rawRules['stock_adjustment'],
     fallback: true,
   );
+  final stockTransferApprovalRule = parseBool(
+    rawRules['stock_transfer_approval'],
+    fallback: true,
+  );
+  final stockTransferReceiveRule = parseBool(
+    rawRules['stock_transfer_receive'],
+    fallback: true,
+  );
   final stockConversionApprovalRule = parseBool(
     rawRules['stock_conversion_approval'],
     fallback: true,
@@ -170,8 +201,33 @@ final inventorySodSettingsProvider = Provider<InventorySodSettings>((ref) {
     enabled: enabled,
     allowOwnerBypass: allowOwnerBypass,
     stockAdjustmentRule: stockAdjustmentRule,
+    stockTransferApprovalRule: stockTransferApprovalRule,
+    stockTransferReceiveRule: stockTransferReceiveRule,
     stockConversionApprovalRule: stockConversionApprovalRule,
     stockConversionReceiveRule: stockConversionReceiveRule,
+  );
+});
+
+/// Provider reaktif konfigurasi modul Mutasi Stok dari Cloud (`settings.inventory_transfer`).
+final inventoryTransferSettingsProvider = Provider<InventoryTransferSettings>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw =
+      settings?['inventoryTransfer'] ?? settings?['inventory_transfer'];
+  if (raw is! Map) {
+    return const InventoryTransferSettings();
+  }
+
+  bool parseBool(dynamic val, {bool fallback = false}) {
+    if (val == null) return fallback;
+    return val == true || val == 1 || val == '1' || val == 'true';
+  }
+
+  final rawMode = raw['transfer_mode']?.toString().trim().toLowerCase();
+  final transferMode = rawMode == 'two_step' ? 'two_step' : 'direct';
+
+  return InventoryTransferSettings(
+    transferMode: transferMode,
+    showHpp: parseBool(raw['show_hpp'], fallback: true),
   );
 });
 
@@ -263,6 +319,13 @@ final blindCloseShiftProvider = Provider<bool>((ref) {
       settings['blindCloseShift'] ?? settings['blind_close_shift'];
   if (raw == null) return false;
   return raw == true || raw == 1 || raw == '1' || raw == 'true';
+});
+
+/// Mode tipe diskon manual kasir ('both', 'percentage', 'fixed')
+final posDiscountModeProvider = Provider<PosDiscountMode>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw = settings?['posDiscountMode'] ?? settings?['pos_discount_mode'];
+  return PosDiscountMode.fromValue(raw);
 });
 
 /// Helper domain kalkulasi pajak (inklusif vs eksklusif)

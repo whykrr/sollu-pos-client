@@ -7,6 +7,8 @@ import 'package:drift/drift.dart';
 class StockConversions extends Table {
   TextColumn get id => text()(); // UUID (client-generated or server UUID)
   TextColumn get conversionNumber => text()();
+  TextColumn get conversionType =>
+      text().withDefault(const Constant('one_to_one'))(); // one_to_one | many_to_one | one_to_many
   TextColumn get fromOutletId => text()();
   TextColumn get fromOutletName => text().nullable()();
   TextColumn get toOutletId => text()();
@@ -15,10 +17,13 @@ class StockConversions extends Table {
       boolean().withDefault(const Constant(false))();
   TextColumn get conversionMode =>
       text().withDefault(const Constant('direct'))(); // direct | with_receipt
+  TextColumn get allocationMethod => text().nullable()(); // conversion_factor | sales_value
+  TextColumn get templateId => text().nullable()();
   TextColumn get status =>
       text().withDefault(const Constant('draft'))(); // draft | pending_approval | waiting_receipt | completed | rejected | voided
   BoolColumn get requiresApproval =>
       boolean().withDefault(const Constant(false))();
+  RealColumn get yieldPercentage => real().nullable()();
   TextColumn get notes => text().nullable()();
   TextColumn get createdBy => text().nullable()();
   TextColumn get creatorName => text().nullable()();
@@ -46,7 +51,7 @@ class StockConversions extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Line items belonging to a [StockConversions] document.
+/// Line items belonging to a 1-to-1 [StockConversions] document.
 @DataClassName('StockConversionItemRow')
 @TableIndex(name: 'idx_stock_conv_items_conv_id', columns: {#stockConversionId})
 class StockConversionItems extends Table {
@@ -78,6 +83,39 @@ class StockConversionItems extends Table {
   RealColumn get targetStockBefore => real().nullable()();
   RealColumn get targetStockAfter => real().nullable()();
 
+  RealColumn get qtyReceived => real().withDefault(const Constant(0.0))();
+  RealColumn get qtyDifference => real().withDefault(const Constant(0.0))();
+  TextColumn get differenceReason => text().nullable()();
+  TextColumn get notes => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Multi-type lines belonging to Many-to-One or One-to-Many [StockConversions] documents.
+@DataClassName('StockConversionLineRow')
+@TableIndex(name: 'idx_stock_conv_lines_conv_id', columns: {#stockConversionId})
+class StockConversionLines extends Table {
+  TextColumn get id => text()(); // UUID
+  TextColumn get stockConversionId =>
+      text().references(StockConversions, #id, onDelete: KeyAction.cascade)();
+  TextColumn get role => text()(); // source | target
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get inventoryItemId => text()();
+  TextColumn get name => text()();
+  TextColumn get code => text().nullable()();
+  TextColumn get barcode => text().nullable()();
+  TextColumn get uom => text().withDefault(const Constant('Pcs'))();
+  RealColumn get qty => real()();
+  RealColumn get conversionFactor => real().nullable()();
+  RealColumn get referencePrice => real().nullable()();
+  RealColumn get costAllocationRatio => real().nullable()();
+  RealColumn get currentStock => real().nullable()();
+  RealColumn get currentCost => real().nullable()();
+  RealColumn get unitCost => real().nullable()();
+  RealColumn get totalCost => real().nullable()();
+  RealColumn get stockBefore => real().nullable()();
+  RealColumn get stockAfter => real().nullable()();
   RealColumn get qtyReceived => real().withDefault(const Constant(0.0))();
   RealColumn get qtyDifference => real().withDefault(const Constant(0.0))();
   TextColumn get differenceReason => text().nullable()();

@@ -371,7 +371,7 @@ void main() {
   });
 
   group('Iteration Refactor 4: DiscountDialog Full Keyboard Navigation', () {
-    testWidgets('Navigates promo list with ArrowDown, applies with Enter', (tester) async {
+    testWidgets('Opens on Diskon Manual by default, enters value, and applies with Enter', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -396,8 +396,56 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify dialog is open and shows promo list
+      // Default tab is Diskon Manual (Tab 0)
       expect(find.text('Promo & Diskon'), findsOneWidget);
+      expect(find.text('Terapkan Diskon Manual (Enter)'), findsOneWidget);
+
+      // Type 15 into autofocus value TextField
+      final textFields = find.byType(TextField);
+      await tester.enterText(textFields.first, '15');
+      await tester.pumpAndSettle();
+
+      // Press Enter to apply manual discount
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      final applied = container.read(appliedDiscountProvider);
+      expect(applied, isNotNull);
+      expect(applied!.type, equals('percentage'));
+      expect(applied.value, equals(15.0));
+    });
+
+    testWidgets('Switches to Promo Master with Ctrl+Tab, navigates with ArrowDown, applies with Enter', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(sharedPrefs),
+          activePromosProvider.overrideWith((ref) => Stream.value(testPromoList)),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: DiscountDialog(),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Press Ctrl+Tab to switch to Tab 1 (Pilih Promo Master)
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
       expect(find.text('Promo Gajian 20%'), findsOneWidget);
       expect(find.text('Potongan Hemat Rp 10.000'), findsOneWidget);
 
@@ -413,52 +461,6 @@ void main() {
       final applied = container.read(appliedDiscountProvider);
       expect(applied, isNotNull);
       expect(applied!.name, equals('Potongan Hemat Rp 10.000'));
-    });
-
-    testWidgets('Switches to Manual Discount with Tab, enters value, and applies with Enter', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      final container = ProviderContainer(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(sharedPrefs),
-          activePromosProvider.overrideWith((ref) => Stream.value(testPromoList)),
-        ],
-      );
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: Scaffold(
-              body: DiscountDialog(),
-            ),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      // Press Tab key to switch to Tab 2 (Diskon Manual)
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Terapkan Diskon Manual'), findsOneWidget);
-
-      // Type 15 into autofocus value TextField
-      final textFields = find.byType(TextField);
-      await tester.enterText(textFields.first, '15');
-      await tester.pumpAndSettle();
-
-      // Press Enter to apply manual discount
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-
-      final applied = container.read(appliedDiscountProvider);
-      expect(applied, isNotNull);
-      expect(applied!.type, equals('percentage'));
-      expect(applied.value, equals(15.0));
     });
 
     testWidgets('Closes DiscountDialog with Escape key', (tester) async {
@@ -518,11 +520,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Switch to Manual tab with Tab
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pumpAndSettle();
-
-      // Default is percentage
+      // Default is percentage on Diskon Manual
       expect(find.text('Persentase Diskon (%)'), findsOneWidget);
 
       // ArrowRight when empty toggles to Rp (fixed)
@@ -550,7 +548,7 @@ void main() {
       expect(find.text('Persentase Diskon (%)'), findsOneWidget);
     });
 
-    testWidgets('Switches back from Diskon Manual to Promo Master with Ctrl+Tab', (tester) async {
+    testWidgets('Switches to Promo Master with Ctrl+Tab and back to Diskon Manual with Tab', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -574,22 +572,22 @@ void main() {
       );
 
       await tester.pumpAndSettle();
+      expect(find.text('Terapkan Diskon Manual (Enter)'), findsOneWidget);
 
-      // Go to tab 1
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pumpAndSettle();
-      expect(find.text('Terapkan Diskon Manual'), findsOneWidget);
-
-      // Press Ctrl+Tab to switch back to tab 0
+      // Press Ctrl+Tab to switch to Promo Master (Tab 1)
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-
       expect(find.text('Promo Gajian 20%'), findsOneWidget);
+
+      // Press Tab in Promo Master to return to Diskon Manual (Tab 0)
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(find.text('Terapkan Diskon Manual (Enter)'), findsOneWidget);
     });
 
-    testWidgets('Rejects manual discount percentage > 100 with SnackBar', (tester) async {
+    testWidgets('Rejects manual discount percentage > 100 with validation error', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -612,9 +610,6 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pumpAndSettle();
 
       final textFields = find.byType(TextField);
@@ -624,7 +619,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
 
-      // SnackBar shown and discount NOT applied
+      // Error shown and discount NOT applied
       expect(find.text('Persentase diskon tidak boleh melebihi 100%'), findsOneWidget);
       expect(container.read(appliedDiscountProvider), isNull);
     });

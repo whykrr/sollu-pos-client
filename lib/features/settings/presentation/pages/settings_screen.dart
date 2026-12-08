@@ -100,9 +100,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final activeEmployee = ref.watch(activeEmployeeProvider);
-    final bool hasDevicePermission =
-        activeEmployee != null &&
-        activeEmployee.hasPermission('setting.device');
     final bool isWindows = !kIsWeb && Platform.isWindows;
     final bool isDeveloperMode = ref.watch(developerModeProvider);
 
@@ -134,7 +131,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 20),
                 _buildSystemCard(
                   isWindows: isWindows,
-                  hasDevicePermission: hasDevicePermission,
                   isDeveloperMode: isDeveloperMode,
                 ),
                 if (isDeveloperMode) ...[
@@ -388,7 +384,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Widget _buildSystemCard({
     required bool isWindows,
-    required bool hasDevicePermission,
     required bool isDeveloperMode,
   }) {
     return _buildCardContainer(
@@ -492,19 +487,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: 'Lihat identitas dan kode akses perangkat ini',
                 onTap: () => _showDeviceInfoDialog(context),
               ),
-              if (hasDevicePermission) ...[
-                const Divider(height: 16),
-                _buildActionTile(
-                  icon: Icons.link_off_rounded,
-                  iconColor: SolluColors.danger,
-                  titleColor: SolluColors.danger,
-                  chevronColor: SolluColors.danger,
-                  title: 'Putuskan Perangkat dari Outlet',
-                  subtitle:
-                      'Hapus koneksi outlet dan bersihkan data kasir di perangkat ini',
-                  onTap: () => DeviceUnpairDialog.show(context),
-                ),
-              ],
             ],
           ],
         ),
@@ -924,6 +906,59 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            InkWell(
+              key: const Key('developer_unpair_device_tile'),
+              onTap: () => DeviceUnpairDialog.show(context),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: SolluColors.danger.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: SolluColors.danger.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    _buildLeadingIcon(
+                      icon: Icons.link_off_rounded,
+                      color: SolluColors.danger,
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Putuskan Perangkat dari Outlet',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: SolluColors.danger,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Putuskan sambungan outlet tanpa PIN (peringatan keras jika ada data offline tertunda)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: SolluColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: SolluColors.danger,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             InkWell(
               key: const Key('developer_force_clear_data_tile'),
               onTap: () => ForceClearLocalDataDialog.show(context),

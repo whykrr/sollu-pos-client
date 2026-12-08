@@ -105,3 +105,106 @@ enum StockConversionMode {
     return StockConversionMode.direct;
   }
 }
+
+/// SKU mapping type — 1:1 with Laravel `StockConversionType`.
+enum StockConversionType {
+  oneToOne('one_to_one', '1-ke-1 (Pecah / Gabung)', '1-ke-1', '1 : 1'),
+  manyToOne('many_to_one', 'Banyak-ke-1 (Perakitan)', 'Banyak-ke-1', 'N → 1'),
+  oneToMany('one_to_many', '1-ke-Banyak (Pemecahan)', '1-ke-Banyak', '1 → M');
+
+  final String value;
+  final String label;
+  final String shortLabel;
+  final String badgeLabel;
+
+  const StockConversionType(
+    this.value,
+    this.label,
+    this.shortLabel,
+    this.badgeLabel,
+  );
+
+  static StockConversionType fromValue(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
+    for (final t in StockConversionType.values) {
+      if (t.value == normalized) return t;
+    }
+    return StockConversionType.oneToOne;
+  }
+
+  Color get textColor {
+    switch (this) {
+      case StockConversionType.oneToOne:
+        return SolluColors.neutralDarker;
+      case StockConversionType.manyToOne:
+        return SolluColors.info;
+      case StockConversionType.oneToMany:
+        return const Color(0xFF7C3AED);
+    }
+  }
+
+  Color get backgroundColor {
+    switch (this) {
+      case StockConversionType.oneToOne:
+        return const Color(0xFFF1F5F9);
+      case StockConversionType.manyToOne:
+        return const Color(0xFFE0F2FE);
+      case StockConversionType.oneToMany:
+        return const Color(0xFFF5F3FF);
+    }
+  }
+
+  Color get borderColor {
+    switch (this) {
+      case StockConversionType.oneToOne:
+        return SolluColors.border;
+      case StockConversionType.manyToOne:
+        return const Color(0xFFBAE6FD);
+      case StockConversionType.oneToMany:
+        return const Color(0xFFDDD6FE);
+    }
+  }
+}
+
+/// HPP allocation method for 1-to-Many conversions — 1:1 with Laravel `StockConversionAllocationMethod`.
+enum StockConversionAllocationMethod {
+  conversionFactor('conversion_factor', 'Faktor Rasio (1 : X)', 'Faktor Rasio'),
+  salesValue('sales_value', 'Rasio Nilai Jual (PSAK 14)', 'Nilai Jual');
+
+  final String value;
+  final String label;
+  final String shortLabel;
+
+  const StockConversionAllocationMethod(
+    this.value,
+    this.label,
+    this.shortLabel,
+  );
+
+  static StockConversionAllocationMethod fromValue(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
+    for (final m in StockConversionAllocationMethod.values) {
+      if (m.value == normalized) return m;
+    }
+    return StockConversionAllocationMethod.conversionFactor;
+  }
+}
+
+/// Line role for multi-type conversions — 1:1 with Laravel `StockConversionLineRole`.
+enum StockConversionLineRole {
+  source('source', 'Barang Sumber'),
+  target('target', 'Barang Tujuan');
+
+  final String value;
+  final String label;
+
+  const StockConversionLineRole(this.value, this.label);
+
+  static StockConversionLineRole fromValue(String? raw) {
+    final normalized = (raw ?? '').trim().toLowerCase();
+    for (final r in StockConversionLineRole.values) {
+      if (r.value == normalized) return r;
+    }
+    return StockConversionLineRole.source;
+  }
+}

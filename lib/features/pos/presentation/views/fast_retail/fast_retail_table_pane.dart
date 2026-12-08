@@ -41,7 +41,29 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
   static const double _rowHeight = 52.0;
 
   @override
+  void initState() {
+    super.initState();
+    widget.focusNode?.addListener(_onTableFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant FastRetailTablePane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      oldWidget.focusNode?.removeListener(_onTableFocusChanged);
+      widget.focusNode?.addListener(_onTableFocusChanged);
+    }
+  }
+
+  void _onTableFocusChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    widget.focusNode?.removeListener(_onTableFocusChanged);
     _scrollController.dispose();
     super.dispose();
   }
@@ -188,6 +210,7 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
   Widget build(BuildContext context) {
     final cart = ref.watch(cartProvider);
     final selectedIndex = ref.watch(selectedCartIndexProvider);
+    final isTableFocused = widget.focusNode?.hasFocus ?? false;
 
     ref.listen<int>(selectedCartIndexProvider, (prev, next) {
       if (next >= 0 && next < cart.length) {
@@ -282,17 +305,34 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
       focusNode: widget.focusNode,
       onKeyEvent: _handleKeyEvent,
       child: Container(
-        color: Colors.white,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: isTableFocused
+              ? Border(
+                  top: BorderSide(
+                    color: SolluColors.primary.withValues(alpha: 0.7),
+                    width: 2.0,
+                  ),
+                )
+              : null,
+        ),
         child: Column(
           children: [
             // Table Header
             Container(
               height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF8FAFC),
+              decoration: BoxDecoration(
+                color: isTableFocused
+                    ? SolluColors.primary.withValues(alpha: 0.05)
+                    : const Color(0xFFF8FAFC),
                 border: Border(
-                  bottom: BorderSide(color: SolluColors.neutral, width: 1.5),
+                  bottom: BorderSide(
+                    color: isTableFocused
+                        ? SolluColors.primary.withValues(alpha: 0.35)
+                        : SolluColors.neutral,
+                    width: 1.5,
+                  ),
                 ),
               ),
               child: Row(
@@ -309,6 +349,21 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
               ),
             ),
 
+            if (isTableFocused)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                color: SolluColors.primary.withValues(alpha: 0.06),
+                child: const Text(
+                  'Fokus Daftar Keranjang • ↑↓ Pilih Item • Enter/F2 Ubah • +/- Qty • Del Hapus • Esc Kembali ke Pencarian',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: SolluColors.primary,
+                  ),
+                ),
+              ),
+
             // Table Rows
             Expanded(
               child: ListView.builder(
@@ -317,7 +372,7 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
                 itemExtent: _rowHeight,
                 itemBuilder: (context, index) {
                   final item = cart[index];
-                  final isSelected = index == selectedIndex;
+                  final isSelected = isTableFocused && (index == selectedIndex);
 
                   return Container(
                     height: _rowHeight,
@@ -417,7 +472,12 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
                                         _buildQtyButton(
                                           icon: Icons.remove,
                                           onTap: () {
-                                            ref.read(cartProvider.notifier).updateQty(item.id, -1);
+                                            ref
+                                                .read(selectedCartIndexProvider.notifier)
+                                                .select(index);
+                                            ref
+                                                .read(cartProvider.notifier)
+                                                .updateQty(item.id, -1);
                                             widget.focusNode?.requestFocus();
                                           },
                                         ),
@@ -440,7 +500,12 @@ class _FastRetailTablePaneState extends ConsumerState<FastRetailTablePane> {
                                         _buildQtyButton(
                                           icon: Icons.add,
                                           onTap: () {
-                                            ref.read(cartProvider.notifier).updateQty(item.id, 1);
+                                            ref
+                                                .read(selectedCartIndexProvider.notifier)
+                                                .select(index);
+                                            ref
+                                                .read(cartProvider.notifier)
+                                                .updateQty(item.id, 1);
                                             widget.focusNode?.requestFocus();
                                           },
                                         ),

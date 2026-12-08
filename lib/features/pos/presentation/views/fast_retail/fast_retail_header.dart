@@ -23,6 +23,7 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
   final VoidCallback onFocusTable;
   final Function(String query, int multiplier) onBarcodeOrSearchSubmit;
   final ValueChanged<PosItem> onItemPickedFromDropdown;
+  final void Function(PosItem item, int multiplier)? onItemPickedWithMultiplier;
   final VoidCallback onEmptyEnterCheckout;
   final VoidCallback onClearCartRequested;
   final VoidCallback onBackToDashboard;
@@ -35,6 +36,7 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
     required this.onFocusTable,
     required this.onBarcodeOrSearchSubmit,
     required this.onItemPickedFromDropdown,
+    this.onItemPickedWithMultiplier,
     required this.onEmptyEnterCheckout,
     required this.onClearCartRequested,
     required this.onBackToDashboard,
@@ -146,15 +148,23 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
               link: _layerLink,
               showWhenUnlinked: false,
               offset: const Offset(0, 46),
-              child: FastRetailSearchDropdown(
-                items: _searchResults,
-                selectedIndex: _selectedDropdownIndex,
-                multiplier: _currentMultiplier,
-                onItemSelected: (item) {
-                  _removeDropdownOverlay();
-                  widget.onItemPickedFromDropdown(item);
-                },
-                onClose: _removeDropdownOverlay,
+              child: TextFieldTapRegion(
+                child: FastRetailSearchDropdown(
+                  items: _searchResults,
+                  selectedIndex: _selectedDropdownIndex,
+                  multiplier: _currentMultiplier,
+                  onItemSelected: (item) {
+                    final mult = _currentMultiplier;
+                    _hasUserNavigatedDropdown = false;
+                    _removeDropdownOverlay();
+                    if (widget.onItemPickedWithMultiplier != null) {
+                      widget.onItemPickedWithMultiplier!(item, mult);
+                    } else {
+                      widget.onItemPickedFromDropdown(item);
+                    }
+                  },
+                  onClose: _removeDropdownOverlay,
+                ),
               ),
             ),
           ),
@@ -207,9 +217,14 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
       // Prioritaskan dropdown HANYA jika kasir sengaja menavigasi via panah bawah
       if (_overlayEntry != null && _searchResults.isNotEmpty && _hasUserNavigatedDropdown) {
         final chosen = _searchResults[_selectedDropdownIndex];
+        final mult = _currentMultiplier;
         _hasUserNavigatedDropdown = false;
         _removeDropdownOverlay();
-        widget.onItemPickedFromDropdown(chosen);
+        if (widget.onItemPickedWithMultiplier != null) {
+          widget.onItemPickedWithMultiplier!(chosen, mult);
+        } else {
+          widget.onItemPickedFromDropdown(chosen);
+        }
         return KeyEventResult.handled;
       }
 
