@@ -1,18 +1,23 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/network/api_endpoints.dart';
+import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_pull_executor.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_push_executor.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/pos/data/pos_repository.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 class _FakeHttpAdapter implements HttpClientAdapter {
   Future<Map<String, dynamic>> Function(RequestOptions options)? onRequest;
@@ -729,6 +734,167 @@ void main() {
       expect(stateAfter.lastSuccessSyncAt, isNotNull);
       expect(stateAfter.lastSuccessSyncAt!.isAfter(oldTime), isTrue);
       expect(engine.state.lastSuccessSyncAt, stateAfter.lastSuccessSyncAt);
+    },
+  );
+
+  test(
+    'syncSettingsPayload disables tax_included_in_price and rounding_enabled when cloud sets false',
+    () async {
+      await settingsService.syncSettingsPayload(
+        data: {
+          'settings': {
+            'tax_included_in_price': true,
+            'rounding_enabled': true,
+          },
+        },
+      );
+      expect(settingsService.getOutletSettings()?['taxIncludedInPrice'], isTrue);
+      expect(settingsService.getOutletSettings()?['roundingEnabled'], isTrue);
+
+      await settingsService.syncSettingsPayload(
+        data: {
+          'settings': {
+            'tax_included_in_price': false,
+            'rounding_enabled': false,
+          },
+        },
+      );
+      expect(settingsService.getOutletSettings()?['taxIncludedInPrice'], isFalse);
+      expect(settingsService.getOutletSettings()?['roundingEnabled'], isFalse);
+    },
+  );
+
+  test(
+    'OutletSettingsService notifies reactive Riverpod providers on applyInventoryPolicySnapshot',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          outletSettingsServiceProvider.overrideWithValue(settingsService),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(isStockFrozenProvider), isFalse);
+      expect(container.read(inventorySodSettingsProvider).enabled, isFalse);
+
+      await settingsService.applyInventoryPolicySnapshot({
+        'is_stock_frozen': true,
+        'enable_supervisor_pin': true,
+        'inventory_sod': {
+          'enabled': true,
+          'allow_owner_bypass': false,
+          'rules': {'stock_adjustment': true},
+        },
+        'inventory_transfer': {'transfer_mode': 'two_step', 'show_hpp': false},
+        'inventory_conversion': {
+          'workflow_mode': 'with_receipt',
+          'allow_cross_outlet': true,
+          'show_hpp': false,
+        },
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(container.read(isStockFrozenProvider), isTrue);
+      expect(container.read(inventorySodSettingsProvider).enabled, isTrue);
+      expect(container.read(inventorySodSettingsProvider).allowOwnerBypass, isFalse);
+      expect(container.read(inventoryTransferSettingsProvider).isTwoStepMode, isTrue);
+      expect(container.read(inventoryConversionSettingsProvider).isWithReceiptMode, isTrue);
+    },
+  );
+
+  test(
+    'SyncEngine coalesces full-delta syncNow with targeted reverb nudge without dropping full entities',
+    () async {
+      await outboxDao.saveServerCursor(serverCursor: '2026-12-05T01:00:00Z');
+      final pullEntitiesCalls = <String?>[];
+      final firstPullGate = Completer<void>();
+
+      fakeAdapter.onRequest = (options) async {
+        if (options.path == ApiEndpoints.syncV2Pull) {
+          final entitiesParam = options.queryParameters['entities']?.toString();
+          pullEntitiesCalls.add(entitiesParam);
+          if (pullEntitiesCalls.length == 1) {
+            await firstPullGate.future;
+          }
+        }
+        return {
+          'success': true,
+          'data': {
+            'mode': 'delta',
+            'server_cursor': '2026-12-05T02:00:00Z',
+            'changes': {},
+            'deletions': {},
+            'settings': {},
+          },
+        };
+      };
+
+      final firstSync = engine.syncNow(trigger: SyncTrigger.manual);
+      await Future<void>.delayed(Duration.zero);
+      // Queue targeted nudge AND full-delta sync while firstSync is running
+      await engine.syncNow(trigger: SyncTrigger.reverb, entities: ['product']);
+      await engine.syncNow(trigger: SyncTrigger.manual);
+
+      firstPullGate.complete();
+      await firstSync;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(pullEntitiesCalls.length, 2);
+      expect(pullEntitiesCalls[1], isNull);
+    },
+  );
+
+  test(
+    'ActiveEmployeeNotifier.refreshFromLocalDb updates permissions in-place and logs out when removed',
+    () async {
+      await db.into(db.employees).insert(
+        EmployeesCompanion.insert(
+          id: 'emp-1',
+          name: 'Budi',
+          role: const Value('Kasir'),
+          permissions: Value(jsonEncode(['pos.view'])),
+          isRootUser: const Value(false),
+          isOwner: const Value(false),
+        ),
+      );
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      container.read(activeEmployeeProvider.notifier).login({
+        'id': 'emp-1',
+        'name': 'Budi',
+        'role': 'Kasir',
+        'is_root_user': false,
+        'is_owner': false,
+        'permissions': ['pos.view'],
+      });
+
+      // Cloud updates employee role & permissions in local DB
+      await (db.update(db.employees)..where((t) => t.id.equals('emp-1'))).write(
+        EmployeesCompanion(
+          role: const Value('Supervisor'),
+          permissions: Value(jsonEncode(['pos.view', 'transaction.validation_supervision'])),
+        ),
+      );
+
+      await container.read(activeEmployeeProvider.notifier).refreshFromLocalDb(db);
+      final updated = container.read(activeEmployeeProvider);
+      expect(updated, isNotNull);
+      expect(updated!['role'], 'Supervisor');
+      expect(updated['permissions'], contains('transaction.validation_supervision'));
+
+      // Insert another employee so table is non-empty, then delete emp-1 (deactivated)
+      await db.into(db.employees).insert(
+        EmployeesCompanion.insert(
+          id: 'emp-2',
+          name: 'Siti',
+        ),
+      );
+      await (db.delete(db.employees)..where((t) => t.id.equals('emp-1'))).go();
+
+      await container.read(activeEmployeeProvider.notifier).refreshFromLocalDb(db);
+      expect(container.read(activeEmployeeProvider), isNull);
     },
   );
 }

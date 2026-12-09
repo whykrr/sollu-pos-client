@@ -7,8 +7,10 @@ import 'package:sollu_pos_client/core/utils/currency_input_formatter.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/supervisor_challenge_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
+import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_cash_log_history_list.dart';
 
 /// Dialog Mutasi Kas Masuk & Kas Keluar (Cash Movement / Paid In & Paid Out)
 /// Standar kasir ritel modern untuk penambahan modal, penukaran uang, pembayaran vendor, atau setor brankas.
@@ -28,6 +30,7 @@ class CashMovementDialog extends ConsumerStatefulWidget {
 }
 
 class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
+  int _activeTab = 0; // 0: Catat Mutasi, 1: Riwayat Shift
   String _type = 'cash_in'; // 'cash_in' | 'cash_out'
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
@@ -74,9 +77,10 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
 
     String? supervisorName;
 
-    // Supervisor Authorization Guard untuk Kas Keluar (Paid Out)
+    // Supervisor Authorization Guard untuk Kas Keluar (Paid Out) berdasarkan pengaturan Cloud
     final featureGating = ref.read(featureGatingProvider);
-    if (_type == 'cash_out' && featureGating.canUseDoubleAuthorization()) {
+    final enableSupervisorPin = ref.read(enableSupervisorPinProvider);
+    if (_type == 'cash_out' && enableSupervisorPin) {
       final auth = await SupervisorChallengeDialog.authorize(
         context,
         actionTitle: 'Otorisasi Kas Keluar (Paid Out)',
@@ -160,6 +164,11 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final activeShift = ref.watch(activeShiftProvider).asData?.value;
+    final historyCount = activeShift != null
+        ? (ref.watch(shiftSummaryProvider(activeShift.id)).asData?.value.cashLogs.length ?? 0)
+        : 0;
+
     return Focus(
       autofocus: true,
       onKeyEvent: (node, event) {
@@ -243,8 +252,94 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+
+                // Tab Switcher: Catat Mutasi vs Riwayat Shift
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: SolluColors.background,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: SolluColors.neutral),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('cash_movement_tab_form'),
+                          onTap: () => setState(() => _activeTab = 0),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: _activeTab == 0 ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Catat Mutasi',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _activeTab == 0 ? SolluColors.primary : SolluColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('cash_movement_tab_history'),
+                          onTap: () => setState(() => _activeTab = 1),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: _activeTab == 1 ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              historyCount > 0 ? 'Riwayat Shift ($historyCount)' : 'Riwayat Shift',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _activeTab == 1 ? SolluColors.primary : SolluColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 16),
 
+                if (_activeTab == 1) ...[
+                  if (activeShift == null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Text(
+                        'Shift kasir belum aktif.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: SolluColors.textMuted),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 360),
+                      child: ShiftCashLogHistoryList(shiftId: activeShift.id),
+                    ),
+                  const SizedBox(height: 16),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Tutup (Esc)'),
+                    ),
+                  ),
+                ] else ...[
                 // Type Toggle (Kas Masuk vs Kas Keluar)
                 Container(
                   padding: const EdgeInsets.all(4),
@@ -457,6 +552,7 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                     ),
                   ],
                 ),
+                ],
               ],
             ),
           ),

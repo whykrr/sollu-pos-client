@@ -396,4 +396,72 @@ class ShiftRepository {
 
     _onOutboxEnqueued?.call();
   }
+
+  /// Memperbarui log kas masuk/keluar lokal + enqueue outbox atomik
+  Future<void> updateCashLog({
+    required String logId,
+    required String shiftId,
+    required String type,
+    required double amount,
+    String? note,
+  }) async {
+    final now = DateTime.now();
+
+    await _database.transaction(() async {
+      await (_database.update(_database.shiftCashLogs)
+            ..where((t) => t.id.equals(logId)))
+          .write(
+        ShiftCashLogsCompanion(
+          type: Value(type),
+          amount: Value(amount),
+          note: Value(note),
+          isOffline: const Value(true),
+        ),
+      );
+
+      await _outboxDao.enqueueOperation(
+        idempotencyKey:
+            'shift-cashlog-upd-$logId-${now.microsecondsSinceEpoch}',
+        operationType: 'shift.cash_log.update',
+        entityId: logId,
+        occurredAt: now,
+        payload: {
+          'id': logId,
+          'shift_id': shiftId,
+          'type': type,
+          'amount': amount,
+          'note': note,
+        },
+      );
+    });
+
+    _onOutboxEnqueued?.call();
+  }
+
+  /// Menghapus log kas masuk/keluar lokal + enqueue outbox atomik
+  Future<void> deleteCashLog({
+    required String logId,
+    required String shiftId,
+  }) async {
+    final now = DateTime.now();
+
+    await _database.transaction(() async {
+      await (_database.delete(_database.shiftCashLogs)
+            ..where((t) => t.id.equals(logId)))
+          .go();
+
+      await _outboxDao.enqueueOperation(
+        idempotencyKey: 'shift-cashlog-del-$logId',
+        operationType: 'shift.cash_log.delete',
+        entityId: logId,
+        occurredAt: now,
+        payload: {
+          'id': logId,
+          'shift_id': shiftId,
+        },
+      );
+    });
+
+    _onOutboxEnqueued?.call();
+  }
 }

@@ -11,6 +11,8 @@ import 'package:sollu_pos_client/core/sync/data/sync_push_executor.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_reverb_trigger.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart'
+    show activeEmployeeProvider;
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
@@ -92,6 +94,11 @@ final Provider<SyncEngine> syncEngineProvider = Provider<SyncEngine>((ref) {
         ref.invalidate(historyTransactionsProvider);
         ref.invalidate(transactionPaymentMethodsProvider);
         ref.invalidate(paymentMethodSummaryProvider);
+        unawaited(
+          ref
+              .read(activeEmployeeProvider.notifier)
+              .refreshFromLocalDb(ref.read(databaseProvider)),
+        );
       });
     },
   );

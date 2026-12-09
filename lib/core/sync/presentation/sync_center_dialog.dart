@@ -424,6 +424,10 @@ class _OutboxListSection extends StatelessWidget {
         return 'Tutup Shift Kasir';
       case 'shift.cash_log':
         return 'Catatan Kas Shift';
+      case 'shift.cash_log.update':
+        return 'Perubahan Kas Shift';
+      case 'shift.cash_log.delete':
+        return 'Hapus Kas Shift';
       default:
         return 'Aktivitas Kasir';
     }

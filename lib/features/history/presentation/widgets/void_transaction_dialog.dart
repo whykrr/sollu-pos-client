@@ -7,6 +7,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../pos/presentation/providers/transaction_provider.dart';
 import '../../../pos/presentation/widgets/supervisor_challenge_dialog.dart';
+import '../../../settings/presentation/providers/outlet_settings_provider.dart';
 
 class VoidTransactionDialog extends ConsumerStatefulWidget {
   final Transaction transaction;
@@ -76,7 +77,8 @@ class _VoidTransactionDialogState extends ConsumerState<VoidTransactionDialog> {
     String? supervisorName;
     String? supervisorPin;
 
-    if (!isSupervisor && !hasDirectVoidPerm) {
+    final enableSupervisorPin = ref.read(enableSupervisorPinProvider);
+    if (enableSupervisorPin && !isSupervisor && !hasDirectVoidPerm) {
       // Perlu otorisasi supervisor jika kasir tidak memiliki izin void
       final authResult = await SupervisorChallengeDialog.authorize(
         context,

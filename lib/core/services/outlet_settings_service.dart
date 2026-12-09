@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -9,14 +10,29 @@ import '../network/dio_client.dart';
 
 class OutletSettingsService {
   final SharedPreferences _prefs;
+  final StreamController<int> _changeController =
+      StreamController<int>.broadcast();
+  int _revision = 0;
 
   OutletSettingsService(this._prefs);
+
+  /// Stream yang memancarkan revisi terbaru setiap kali profil/pengaturan outlet berubah.
+  Stream<int> get onSettingsChanged => _changeController.stream;
+  int get revision => _revision;
+
+  void _notifyChanged() {
+    _revision++;
+    if (!_changeController.isClosed) {
+      _changeController.add(_revision);
+    }
+  }
 
   static const _outletProfileKey = 'outlet_profile';
   static const _outletSettingsKey = 'outlet_settings';
 
   Future<void> saveOutletProfile(Map<String, dynamic> profile) async {
     await _prefs.setString(_outletProfileKey, jsonEncode(profile));
+    _notifyChanged();
   }
 
   Map<String, dynamic>? getOutletProfile() {
@@ -29,6 +45,7 @@ class OutletSettingsService {
 
   Future<void> saveOutletSettings(Map<String, dynamic> settings) async {
     await _prefs.setString(_outletSettingsKey, jsonEncode(settings));
+    _notifyChanged();
   }
 
   Map<String, dynamic>? getOutletSettings() {
@@ -249,6 +266,7 @@ class OutletSettingsService {
     await _prefs.remove(_outletSettingsKey);
     await _prefs.remove(_autoPrintKey);
     await _prefs.remove(_posModeKey);
+    _notifyChanged();
   }
 
   /// Sinkronisasikan payload pengaturan & profil outlet dari backend
@@ -292,14 +310,20 @@ class OutletSettingsService {
         double.tryParse(structuredSettings['service_charge_percentage']?.toString() ?? '') ??
         (existingSettings?['serviceChargePercentage'] as num?)?.toDouble() ??
         0.0;
-    bool parsedTaxIncluded =
-        structuredSettings['tax_included_in_price'] == true ||
-        structuredSettings['tax_included_in_price'] == 1 ||
-        (existingSettings?['taxIncludedInPrice'] == true);
-    bool parsedRoundingEnabled =
-        structuredSettings['rounding_enabled'] == true ||
-        structuredSettings['rounding_enabled'] == 1 ||
-        (existingSettings?['roundingEnabled'] == true);
+    bool parsedTaxIncluded = structuredSettings.containsKey('tax_included_in_price') &&
+            structuredSettings['tax_included_in_price'] != null
+        ? (structuredSettings['tax_included_in_price'] == true ||
+            structuredSettings['tax_included_in_price'] == 1 ||
+            structuredSettings['tax_included_in_price'] == '1' ||
+            structuredSettings['tax_included_in_price'] == 'true')
+        : (existingSettings?['taxIncludedInPrice'] == true);
+    bool parsedRoundingEnabled = structuredSettings.containsKey('rounding_enabled') &&
+            structuredSettings['rounding_enabled'] != null
+        ? (structuredSettings['rounding_enabled'] == true ||
+            structuredSettings['rounding_enabled'] == 1 ||
+            structuredSettings['rounding_enabled'] == '1' ||
+            structuredSettings['rounding_enabled'] == 'true')
+        : (existingSettings?['roundingEnabled'] == true);
     String parsedRoundingMode =
         structuredSettings['rounding_mode']?.toString() ??
         existingSettings?['roundingMode']?.toString() ??

@@ -38,7 +38,8 @@ class PosStockSupervisorDialog extends StatelessWidget {
     required List<dynamic> cart,
   }) async {
     final allowNegativeStock = ref.read(allowNegativeStockProvider);
-    if (allowNegativeStock) {
+    final enableSupervisorPin = ref.read(enableSupervisorPinProvider);
+    if (allowNegativeStock || !enableSupervisorPin) {
       return true;
     }
 

@@ -163,12 +163,15 @@ class SyncOutboxDao {
       )..where((t) => t.id.equals(entry.entityId))).write(
         const ShiftsCompanion(isOffline: Value(false)),
       );
-    } else if (entry.operationType == 'shift.cash_log') {
+    } else if (entry.operationType == 'shift.cash_log' ||
+        entry.operationType == 'shift.cash_log.update') {
       await (_db.update(
         _db.shiftCashLogs,
       )..where((t) => t.id.equals(entry.entityId))).write(
         const ShiftCashLogsCompanion(isOffline: Value(false)),
       );
+    } else if (entry.operationType == 'shift.cash_log.delete') {
+      // Baris lokal sudah dihapus saat mutasi; tidak perlu update tabel shiftCashLogs.
     } else if (entry.operationType == 'stock_adjustment.create' ||
         entry.operationType == 'stock_adjustment.update') {
       final serverNumber = responseResult?['adjustment_number']?.toString();

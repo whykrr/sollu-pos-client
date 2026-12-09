@@ -103,6 +103,7 @@ class FastRetailKeyboardGuideDialog extends ConsumerWidget {
                                 _OpKeyItem('[N]*[Item]', 'Multiplier kuantitas (contoh: 3* lalu scan/Enter -> 3 pcs)'),
                                 _OpKeyItem('Ketik Teks', 'Pencarian nama produk / SKU live dropdown otomatis'),
                                 _OpKeyItem('↑ / ↓', 'Pindah baris pada dropdown hasil pencarian'),
+                                _OpKeyItem('Insert', 'Fokus ke omni-bar dari area mana saja'),
                                 _OpKeyItem('Enter', 'Masukkan produk terpilih / buka varian'),
                                 _OpKeyItem('Esc', 'Bersihkan input pencarian & tutup dropdown'),
                               ],
@@ -134,6 +135,7 @@ class FastRetailKeyboardGuideDialog extends ConsumerWidget {
                               title: '3. Checkout & Tender (Alur 2-Enter)',
                               icon: Icons.payments_outlined,
                               items: [
+                                _OpKeyItem('End', 'Buka checkout dari fokus mana saja'),
                                 _OpKeyItem('Enter', 'Buka checkout (saat omni-bar kosong)'),
                                 _OpKeyItem('Enter ke-2', 'Tender Tunai Uang Pas instan di layar checkout'),
                                 _OpKeyItem('Tab / ← →', 'Pindah tab metode pembayaran (Tunai/QRIS/EDC)'),

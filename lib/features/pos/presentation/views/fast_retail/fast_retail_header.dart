@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,7 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
   final VoidCallback onClearCartRequested;
   final VoidCallback onBackToDashboard;
   final DateTime? lastBarcodeProcessedAt;
+  final ValueListenable<int>? dismissDropdownListenable;
 
   const FastRetailHeader({
     super.key,
@@ -41,6 +43,7 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
     required this.onClearCartRequested,
     required this.onBackToDashboard,
     this.lastBarcodeProcessedAt,
+    this.dismissDropdownListenable,
   });
 
   @override
@@ -66,15 +69,32 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
     super.initState();
     widget.searchController.addListener(_onSearchInputChanged);
     widget.searchFocusNode.addListener(_onFocusChanged);
+    widget.dismissDropdownListenable?.addListener(_onExternalDismissDropdown);
+  }
+
+  @override
+  void didUpdateWidget(covariant FastRetailHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dismissDropdownListenable != widget.dismissDropdownListenable) {
+      oldWidget.dismissDropdownListenable?.removeListener(_onExternalDismissDropdown);
+      widget.dismissDropdownListenable?.addListener(_onExternalDismissDropdown);
+    }
   }
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
     _removeDropdownOverlay();
+    widget.dismissDropdownListenable?.removeListener(_onExternalDismissDropdown);
     widget.searchController.removeListener(_onSearchInputChanged);
     widget.searchFocusNode.removeListener(_onFocusChanged);
     super.dispose();
+  }
+
+  void _onExternalDismissDropdown() {
+    _debounceTimer?.cancel();
+    _hasUserNavigatedDropdown = false;
+    _removeDropdownOverlay();
   }
 
   void _onFocusChanged() {

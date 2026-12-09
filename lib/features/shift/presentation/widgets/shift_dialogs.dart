@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
@@ -16,6 +15,7 @@ import 'package:sollu_pos_client/features/settings/presentation/providers/outlet
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/shift/data/shift_repository.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
+import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_cash_log_history_list.dart';
 
 class OpenShiftDialog extends ConsumerStatefulWidget {
   const OpenShiftDialog({super.key});
@@ -495,6 +495,12 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
       TextEditingController();
   final TextEditingController _closingNoteController = TextEditingController();
 
+  final FocusNode _actualCashFocusNode = FocusNode();
+  final FocusNode _retainedCashFocusNode = FocusNode();
+  final FocusNode _depositedCashFocusNode = FocusNode();
+  late final FocusNode _closingNoteFocusNode;
+  final FocusNode _submitButtonFocusNode = FocusNode();
+
   bool _isLoading = false;
   bool _isSyncingAllocation = false;
   bool _userEditedAllocation = false;
@@ -507,6 +513,24 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
   @override
   void initState() {
     super.initState();
+    _closingNoteFocusNode = FocusNode(
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.enter ||
+                event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+          final isCtrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+              HardwareKeyboard.instance.isMetaPressed;
+          if (isCtrlOrMeta) {
+            return KeyEventResult.ignored; // Biarkan dialog handler men-submit
+          }
+          if (!HardwareKeyboard.instance.isShiftPressed) {
+            _submitButtonFocusNode.requestFocus();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+    );
     _actualCashController.addListener(_onActualCashChanged);
     _retainedCashController.addListener(_onRetainedCashChanged);
     _depositedCashController.addListener(_onDepositedCashChanged);
@@ -656,6 +680,11 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
     _retainedCashController.dispose();
     _depositedCashController.dispose();
     _closingNoteController.dispose();
+    _actualCashFocusNode.dispose();
+    _retainedCashFocusNode.dispose();
+    _depositedCashFocusNode.dispose();
+    _closingNoteFocusNode.dispose();
+    _submitButtonFocusNode.dispose();
     super.dispose();
   }
 
@@ -836,7 +865,30 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
 
         final summaryAsync = ref.watch(shiftSummaryProvider(shift.id));
 
-        return AlertDialog(
+        return Focus(
+          onKeyEvent: (node, event) {
+            if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            if (event.logicalKey == LogicalKeyboardKey.escape) {
+              if (!_isLoading) {
+                Navigator.of(context).pop();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            }
+            final isCtrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+                HardwareKeyboard.instance.isMetaPressed;
+            if (isCtrlOrMeta &&
+                (event.logicalKey == LogicalKeyboardKey.enter ||
+                    event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+              final summary = summaryAsync.asData?.value;
+              if (summary != null && !_isLoading) {
+                _submitCloseShift(shift, summary);
+                return KeyEventResult.handled;
+              }
+            }
+            return KeyEventResult.ignored;
+          },
+          child: AlertDialog(
           title: Row(
             children: [
               Container(
@@ -916,7 +968,7 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                             key: const Key('cash_movement_detail_button'),
                             onPressed: () => _CashMovementDetailDialog.show(
                               context,
-                              summary.cashLogs,
+                              shift.id,
                             ),
                             style: TextButton.styleFrom(
                               foregroundColor: SolluColors.primary,
@@ -1004,7 +1056,11 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _actualCashController,
+                        focusNode: _actualCashFocusNode,
                         keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) =>
+                            _retainedCashFocusNode.requestFocus(),
                         inputFormatters: [CurrencyInputFormatter()],
                         autofocus: true,
                         style: const TextStyle(
@@ -1142,7 +1198,12 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                                       TextField(
                                         key: const Key('retained_cash_field'),
                                         controller: _retainedCashController,
+                                        focusNode: _retainedCashFocusNode,
                                         keyboardType: TextInputType.number,
+                                        textInputAction: TextInputAction.next,
+                                        onSubmitted: (_) =>
+                                            _depositedCashFocusNode
+                                                .requestFocus(),
                                         inputFormatters: [
                                           CurrencyInputFormatter(),
                                         ],
@@ -1186,7 +1247,12 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                                       TextField(
                                         key: const Key('deposited_cash_field'),
                                         controller: _depositedCashController,
+                                        focusNode: _depositedCashFocusNode,
                                         keyboardType: TextInputType.number,
+                                        textInputAction: TextInputAction.next,
+                                        onSubmitted: (_) =>
+                                            _closingNoteFocusNode
+                                                .requestFocus(),
                                         inputFormatters: [
                                           CurrencyInputFormatter(),
                                         ],
@@ -1231,6 +1297,7 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                       TextField(
                         key: const Key('closing_note_field'),
                         controller: _closingNoteController,
+                        focusNode: _closingNoteFocusNode,
                         maxLines: 2,
                         decoration: InputDecoration(
                           hintText:
@@ -1304,6 +1371,7 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
             ),
             summaryAsync.maybeWhen(
               data: (summary) => ElevatedButton(
+                focusNode: _submitButtonFocusNode,
                 onPressed: _isLoading
                     ? null
                     : () => _submitCloseShift(shift, summary),
@@ -1327,11 +1395,12 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('Akhiri Shift & Rekonsiliasi'),
+                    : const Text('Akhiri Shift & Rekonsiliasi (Ctrl+Enter)'),
               ),
               orElse: () => const SizedBox.shrink(),
             ),
           ],
+        ),
         );
       },
       loading: () => const AlertDialog(
@@ -1386,204 +1455,96 @@ class _SummaryRow extends StatelessWidget {
 }
 
 class _CashMovementDetailDialog extends StatelessWidget {
-  final List<ShiftCashLog> logs;
+  final String shiftId;
 
-  const _CashMovementDetailDialog({required this.logs});
+  const _CashMovementDetailDialog({required this.shiftId});
 
-  static Future<void> show(BuildContext context, List<ShiftCashLog> logs) {
+  static Future<void> show(BuildContext context, String shiftId) {
     return showDialog<void>(
       context: context,
-      builder: (_) => _CashMovementDetailDialog(logs: logs),
+      builder: (_) => _CashMovementDetailDialog(shiftId: shiftId),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 520),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: SolluColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.swap_vert_rounded,
-                      color: SolluColors.primary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Rincian Kas Masuk & Keluar',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: SolluColors.textDark,
+    return Focus(
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          Navigator.of(context).pop();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480, maxHeight: 540),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: SolluColors.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.swap_vert_rounded,
+                        color: SolluColors.primary,
+                        size: 20,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Tutup',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: SolluColors.textMuted,
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Rincian Kas Masuk & Keluar',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.textDark,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Divider(height: 1, color: SolluColors.neutral),
-              const SizedBox(height: 12),
-              if (logs.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.inbox_outlined,
-                        size: 36,
+                    IconButton(
+                      tooltip: 'Tutup',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
                         color: SolluColors.textMuted,
                       ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Belum ada catatan kas masuk atau keluar pada shift ini.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: SolluColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: logs.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final log = logs[index];
-                      final isCashIn = log.type == 'cash_in';
-                      final accentColor =
-                          isCashIn ? SolluColors.success : SolluColors.danger;
-                      final timeStr = DateFormat('dd/MM HH:mm')
-                          .format(log.createdAt.toLocal());
-                      final trimmedNote = log.note?.trim();
-
-                      return Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: SolluColors.background,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: SolluColors.neutral),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: accentColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Icon(
-                                isCashIn
-                                    ? Icons.arrow_downward_rounded
-                                    : Icons.arrow_upward_rounded,
-                                size: 16,
-                                color: accentColor,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        isCashIn ? 'Kas Masuk' : 'Kas Keluar',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: accentColor,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          timeStr,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: SolluColors.textMuted,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    (trimmedNote != null &&
-                                            trimmedNote.isNotEmpty)
-                                        ? trimmedNote
-                                        : 'Tanpa keterangan',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: (trimmedNote != null &&
-                                              trimmedNote.isNotEmpty)
-                                          ? SolluColors.textDark
-                                          : SolluColors.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${isCashIn ? '+' : '-'}${CurrencyFormatter.format(log.amount.toInt())}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: accentColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerRight,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SolluColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
                     ),
-                  ),
-                  child: const Text('Tutup'),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                const Divider(height: 1, color: SolluColors.neutral),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ShiftCashLogHistoryList(shiftId: shiftId),
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: SolluColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Text('Tutup (Esc)'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

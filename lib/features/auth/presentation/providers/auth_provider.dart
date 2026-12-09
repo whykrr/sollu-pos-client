@@ -1,4 +1,7 @@
+import 'dart:convert';
+import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/database/app_database.dart';
 
 class ActiveEmployeeNotifier extends Notifier<Map<String, dynamic>?> {
   @override
@@ -12,6 +15,55 @@ class ActiveEmployeeNotifier extends Notifier<Map<String, dynamic>?> {
 
   void logout() {
     state = null;
+  }
+
+  /// Menyegarkan profil & hak akses karyawan aktif dari tabel lokal `employees`
+  /// setelah sinkronisasi data dari Cloud, tanpa memaksa logout jika masih aktif.
+  Future<void> refreshFromLocalDb(AppDatabase db) async {
+    final current = state;
+    if (current == null) return;
+    final employeeId = current['id']?.toString();
+    if (employeeId == null || employeeId.isEmpty) return;
+
+    final emp = await (db.select(db.employees)
+          ..where((t) => t.id.equals(employeeId))
+          ..limit(1))
+        .getSingleOrNull();
+
+    if (emp == null) {
+      final hasAnyEmployees =
+          (await (db.select(db.employees)..limit(1)).get()).isNotEmpty;
+      if (hasAnyEmployees) {
+        state = null;
+      }
+      return;
+    }
+
+    List<String> perms = [];
+    if (emp.permissions != null) {
+      try {
+        final decoded = jsonDecode(emp.permissions!);
+        if (decoded is List) {
+          perms = decoded.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
+    }
+
+    final isRoot = emp.isRootUser || emp.role == 'Akun Utama';
+    final roleLabel = isRoot ? 'Akun Utama' : (emp.role ?? 'Kasir');
+
+    final updated = <String, dynamic>{
+      'id': emp.id,
+      'name': emp.name,
+      'role': roleLabel,
+      'is_root_user': isRoot,
+      'is_owner': (emp.isOwner ?? false) || isRoot,
+      'permissions': perms,
+    };
+
+    if (!const DeepCollectionEquality().equals(current, updated)) {
+      state = updated;
+    }
   }
 }
 

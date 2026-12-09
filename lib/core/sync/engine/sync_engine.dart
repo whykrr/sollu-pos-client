@@ -27,6 +27,7 @@ class SyncEngine {
   bool _startupSyncStarted = false;
   bool _pendingReplay = false;
   bool _pendingReplayNeedsPull = false;
+  bool _pendingReplayPullAll = false;
   final Set<String> _pendingReplayEntities = {};
   Timer? _heartbeatTimer;
 
@@ -190,8 +191,14 @@ class SyncEngine {
     if (_isRunning) {
       // Coalesce concurrent requests instead of dropping or racing
       _pendingReplay = true;
-      if (pull) _pendingReplayNeedsPull = true;
-      if (entities != null) _pendingReplayEntities.addAll(entities);
+      if (pull) {
+        _pendingReplayNeedsPull = true;
+        if (entities == null || entities.isEmpty) {
+          _pendingReplayPullAll = true;
+        } else {
+          _pendingReplayEntities.addAll(entities);
+        }
+      }
       return const SyncRunResult(
         success: true,
         pullSummary: 'Antre di SyncEngine',
@@ -327,11 +334,13 @@ class SyncEngine {
       _isRunning = false;
       if (_pendingReplay) {
         final replayPull = _pendingReplayNeedsPull;
-        final replayEntities = _pendingReplayEntities.isEmpty
-            ? null
-            : _pendingReplayEntities.toList();
+        final replayEntities =
+            (_pendingReplayPullAll || _pendingReplayEntities.isEmpty)
+                ? null
+                : _pendingReplayEntities.toList();
         _pendingReplay = false;
         _pendingReplayNeedsPull = false;
+        _pendingReplayPullAll = false;
         _pendingReplayEntities.clear();
 
         unawaited(

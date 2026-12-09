@@ -6,12 +6,20 @@ import 'feature_gating_provider.dart';
 /// Provider for outlet settings from SharedPreferences
 final outletSettingsProvider = Provider<Map<String, dynamic>?>((ref) {
   final service = ref.watch(outletSettingsServiceProvider);
+  final sub = service.onSettingsChanged.listen((_) {
+    ref.invalidateSelf();
+  });
+  ref.onDispose(sub.cancel);
   return service.getOutletSettings();
 });
 
 /// Provider for outlet profile from SharedPreferences
 final outletProfileProvider = Provider<Map<String, dynamic>?>((ref) {
   final service = ref.watch(outletSettingsServiceProvider);
+  final sub = service.onSettingsChanged.listen((_) {
+    ref.invalidateSelf();
+  });
+  ref.onDispose(sub.cancel);
   return service.getOutletProfile();
 });
 

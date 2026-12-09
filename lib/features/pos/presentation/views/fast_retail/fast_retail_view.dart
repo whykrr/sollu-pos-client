@@ -44,6 +44,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
   final FocusNode _omniSearchFocusNode = FocusNode();
   final FocusNode _tableFocusNode = FocusNode();
   final TextEditingController _omniSearchController = TextEditingController();
+  final ValueNotifier<int> _dismissDropdownNotifier = ValueNotifier<int>(0);
 
   DateTime? _lastBarcodeTimestamp;
   PosKeyboardManager? _keyboardManager;
@@ -55,19 +56,51 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     _keyboardManager?.registerOmniFocusCallback(_ensureOmniFocused);
     _omniSearchFocusNode.addListener(_onOmniFocusChanged);
     _tableFocusNode.addListener(_onTableFocusChanged);
+    HardwareKeyboard.instance.addHandler(_handleGlobalHardwareKey);
     _ensureOmniFocused();
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalHardwareKey);
     _omniSearchFocusNode.removeListener(_onOmniFocusChanged);
     _tableFocusNode.removeListener(_onTableFocusChanged);
     _keyboardManager?.registerOmniFocusCallback(null);
+    _dismissDropdownNotifier.dispose();
     _keyboardFocusNode.dispose();
     _omniSearchFocusNode.dispose();
     _tableFocusNode.dispose();
     _omniSearchController.dispose();
     super.dispose();
+  }
+
+  bool _handleGlobalHardwareKey(KeyEvent event) {
+    if (!mounted || event is! KeyDownEvent) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (ref.read(posKeyboardManagerProvider).isModalActive) return false;
+
+    final logicalKey = event.logicalKey;
+
+    // End: Trigger checkout dari fokus/state mana saja (selama tidak ada popup/modal aktif)
+    if (logicalKey == LogicalKeyboardKey.end) {
+      _dismissDropdownNotifier.value++;
+      _handleCheckout(initialMethodType: 'cash');
+      return true;
+    }
+
+    // Insert: Kembalikan fokus ke omni-bar jika ditekan di luar fokus omni-bar
+    if (logicalKey == LogicalKeyboardKey.insert) {
+      if (!_omniSearchFocusNode.hasFocus && _omniSearchFocusNode.canRequestFocus) {
+        _omniSearchFocusNode.requestFocus();
+        ref
+            .read(posKeyboardManagerProvider.notifier)
+            .setBaseScope(PosKeyboardScope.omniSearch);
+        return true;
+      }
+      return false;
+    }
+
+    return false;
   }
 
   void _onOmniFocusChanged() {
@@ -613,6 +646,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
             onClearCartRequested: _handleClearCartConfirmation,
             onBackToDashboard: _handleBackToDashboard,
             lastBarcodeProcessedAt: _lastBarcodeTimestamp,
+            dismissDropdownListenable: _dismissDropdownNotifier,
           ),
           body: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
