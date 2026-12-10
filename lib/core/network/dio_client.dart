@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 import '../config/app_config.dart';
 import '../services/device_info_service.dart';
 import '../services/secure_storage_service.dart';
@@ -48,6 +49,8 @@ class DioClient {
       );
     }
 
+    dio.interceptors.add(_TraceIdInterceptor());
+
     dio.interceptors.add(
       AuthInterceptor(
         secureStorage,
@@ -60,6 +63,16 @@ class DioClient {
     if (!kReleaseMode && AppConfig.enableLogging) {
       dio.interceptors.add(_RedactingLogInterceptor());
     }
+  }
+}
+
+class _TraceIdInterceptor extends Interceptor {
+  static const Uuid _uuid = Uuid();
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    options.headers['X-Trace-Id'] ??= _uuid.v4();
+    handler.next(options);
   }
 }
 

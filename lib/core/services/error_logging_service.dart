@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:uuid/uuid.dart';
 import 'package:sollu_pos_client/core/config/app_config.dart';
 import 'package:sollu_pos_client/core/network/api_endpoints.dart';
 import 'package:sollu_pos_client/core/network/dio_client.dart';
@@ -87,16 +89,20 @@ class ErrorLoggingService {
         deviceData.addAll(extraContext);
       }
 
+      final traceId = _resolveTraceId(exception, extraContext);
+
       final payload = {
         'error': exception.toString(),
         'stack_trace': stackTrace?.toString(),
         'device_info': deviceData,
         'app_version': appVersionString,
+        'trace_id': traceId,
       };
 
       final response = await _dioClient.dio.post<dynamic>(
         ApiEndpoints.logsError,
         data: payload,
+        options: Options(headers: {'X-Trace-Id': traceId}),
       );
       final statusCode = response.statusCode ?? 0;
       return statusCode >= 200 && statusCode < 300;
@@ -154,5 +160,29 @@ class ErrorLoggingService {
     }
 
     return deviceData;
+  }
+
+  String _resolveTraceId(
+    dynamic exception,
+    Map<String, dynamic>? extraContext,
+  ) {
+    final contextTrace = extraContext?['trace_id']?.toString();
+    if (contextTrace != null && contextTrace.isNotEmpty) {
+      return contextTrace;
+    }
+
+    if (exception is DioException) {
+      final responseTrace = exception.response?.headers.value('x-trace-id');
+      if (responseTrace != null && responseTrace.isNotEmpty) {
+        return responseTrace;
+      }
+      final requestTrace =
+          exception.requestOptions.headers['X-Trace-Id']?.toString();
+      if (requestTrace != null && requestTrace.isNotEmpty) {
+        return requestTrace;
+      }
+    }
+
+    return const Uuid().v4();
   }
 }
