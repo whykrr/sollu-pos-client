@@ -127,9 +127,12 @@ void main() {
       expect(script, contains(r'param([switch]$Elevated)'));
       expect(script, contains(r"$ProgressPreference = 'SilentlyContinue'"));
       expect(script, contains('Test-DirectoryWritable'));
+      expect(script, contains('Get-InstallDirProcesses'));
+      expect(script, contains('Stop-Process -Id'));
       expect(script, contains('-Verb RunAs'));
       expect(script, contains('robocopy'));
-      expect(script, contains('/E /R:10 /W:1'));
+      expect(script, contains('/E /R:15 /W:2'));
+      expect(script, contains('Ringkasan error robocopy'));
       expect(script, contains(r'if ($roboExit -ge 8)'));
       expect(script, contains('finally {'));
       expect(script, contains(r'Start-Process -FilePath $exePath -WorkingDirectory $installDir'));

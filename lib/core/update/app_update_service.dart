@@ -639,24 +639,53 @@ function Test-DirectoryWritable {
   }
 }
 
+function Get-InstallDirProcesses {
+  \$prefix = \$installDir.TrimEnd('\\') + '\\'
+  return @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    try {
+      if (\$_.Id -eq \$PID) { return \$false }
+      \$procPath = \$_.Path
+      \$procPath -and (
+        \$procPath.Equals(\$exePath, [System.StringComparison]::OrdinalIgnoreCase) -or
+        \$procPath.StartsWith(\$prefix, [System.StringComparison]::OrdinalIgnoreCase)
+      )
+    } catch {
+      \$false
+    }
+  })
+}
+
 if (-not \$Elevated) {
   Set-Content -Path \$logPath -Value "=== Sollu POS Auto-Update Started ===" -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 
 Write-UpdateLog "PID target: \$targetPid | InstallDir: \$installDir | SourceDir: \$sourceDir | Elevated: \$Elevated"
 
-# 1. Tunggu proses aplikasi POS benar-benar berhenti (maks 30 detik)
-for (\$i = 0; \$i -lt 60; \$i++) {
+# 1. Tunggu proses aplikasi POS & helper di installDir berhenti (maks 15 detik), lalu paksa tutup bila masih aktif
+for (\$i = 0; \$i -lt 30; \$i++) {
   \$byPid = Get-Process -Id \$targetPid -ErrorAction SilentlyContinue
-  \$byPath = Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    try { \$_.Path -eq \$exePath } catch { \$false }
-  }
-  if (-not \$byPid -and -not \$byPath) {
+  \$inDir = Get-InstallDirProcesses
+  if (-not \$byPid -and \$inDir.Count -eq 0) {
     break
   }
   Start-Sleep -Milliseconds 500
 }
-Start-Sleep -Milliseconds 500
+
+\$remaining = @()
+\$byPid = Get-Process -Id \$targetPid -ErrorAction SilentlyContinue
+if (\$byPid) { \$remaining += \$byPid }
+\$remaining += Get-InstallDirProcesses
+\$remaining = \$remaining | Sort-Object Id -Unique
+
+if (\$remaining.Count -gt 0) {
+  foreach (\$proc in \$remaining) {
+    Write-UpdateLog "Menghentikan paksa proses yang masih mengunci file: \$(\$proc.ProcessName) (PID \$(\$proc.Id))"
+    Stop-Process -Id \$proc.Id -Force -ErrorAction SilentlyContinue
+  }
+  Start-Sleep -Milliseconds 1000
+} else {
+  Start-Sleep -Milliseconds 500
+}
 Write-UpdateLog "Proses aplikasi target telah berhenti."
 
 # 2. Jika direktori instalasi tidak writable (mis. Program Files), jalankan ulang dengan elevasi UAC
@@ -699,15 +728,23 @@ try {
 
   # 4. Salin seluruh file baru ke direktori instalasi menggunakan robocopy dengan retry
   Write-UpdateLog "Menyalin file pembaruan ke \$installDir..."
-  \$roboOutput = & robocopy \$sourceDir \$installDir /E /R:10 /W:1 /NP /NJH /NJS 2>&1
+  \$roboOutput = & robocopy \$sourceDir \$installDir /E /R:15 /W:2 /NP /NJH /NJS 2>&1
   \$roboExit = \$LASTEXITCODE
+  \$roboErrors = @()
   foreach (\$line in \$roboOutput) {
     \$lineStr = \$line.ToString().Trim()
     if (\$lineStr) {
       Write-UpdateLog "robocopy: \$lineStr"
+      if (\$lineStr -match 'ERROR') {
+        \$roboErrors += \$lineStr
+      }
     }
   }
   if (\$roboExit -ge 8) {
+    if (\$roboErrors.Count -gt 0) {
+      \$summary = (\$roboErrors | Select-Object -First 5) -join ' | '
+      Write-UpdateLog "Ringkasan error robocopy: \$summary"
+    }
     throw "Robocopy gagal menyalin file pembaruan (kode keluar: \$roboExit)"
   }
 
