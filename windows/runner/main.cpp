@@ -27,7 +27,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"sollu_pos_app", origin, size)) {
+#if defined(FLUTTER_APP_NAME)
+  std::wstring window_title = Utf16FromUtf8(FLUTTER_APP_NAME);
+#else
+  std::wstring window_title = L"Sollu POS";
+#endif
+  if (window_title.empty()) {
+    window_title = L"Sollu POS";
+  }
+  if (!window.Create(window_title.c_str(), origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

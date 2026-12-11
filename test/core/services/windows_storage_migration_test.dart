@@ -90,5 +90,72 @@ void main() {
         await root.delete(recursive: true);
       }
     });
+
+    test('migrates from legacy sollu_pos_app folder under same publisher when ProductName changes', () async {
+      final root = await Directory.systemTemp.createTemp('sollu_win_mig_name_');
+      try {
+        final olderLegacyDir = Directory(
+          p.join(root.path, 'com.example', 'sollu_pos_app'),
+        );
+        final recentLegacyDir = Directory(
+          p.join(root.path, 'PT. Solusi Dari Anak Bangsa', 'sollu_pos_app'),
+        );
+        final targetDir = Directory(
+          p.join(root.path, 'PT. Solusi Dari Anak Bangsa', 'Sollu POS Client'),
+        );
+        await olderLegacyDir.create(recursive: true);
+        await recentLegacyDir.create(recursive: true);
+        await File(
+          p.join(olderLegacyDir.path, 'shared_preferences.json'),
+        ).writeAsString('{"source":"com.example"}');
+        await File(
+          p.join(recentLegacyDir.path, 'shared_preferences.json'),
+        ).writeAsString('{"source":"publisher_legacy"}');
+
+        final migrated = await WindowsStorageMigration.migrateLegacyAppDataIfNeeded(
+          appSupportDirOverride: targetDir,
+          isWindowsOverride: true,
+        );
+
+        expect(migrated, isTrue);
+        final targetPrefs = File(
+          p.join(targetDir.path, 'shared_preferences.json'),
+        );
+        expect(await targetPrefs.exists(), isTrue);
+        expect(await targetPrefs.readAsString(), contains('publisher_legacy'));
+      } finally {
+        await root.delete(recursive: true);
+      }
+    });
+
+    test('migrates from com.example/sollu_pos_app directly to new publisher and app name', () async {
+      final root = await Directory.systemTemp.createTemp('sollu_win_mig_both_');
+      try {
+        final legacyDir = Directory(
+          p.join(root.path, 'com.example', 'sollu_pos_app'),
+        );
+        final targetDir = Directory(
+          p.join(root.path, 'Sollu', 'Sollu POS'),
+        );
+        await legacyDir.create(recursive: true);
+        await File(
+          p.join(legacyDir.path, 'shared_preferences.json'),
+        ).writeAsString('{"source":"com.example"}');
+
+        final migrated = await WindowsStorageMigration.migrateLegacyAppDataIfNeeded(
+          appSupportDirOverride: targetDir,
+          isWindowsOverride: true,
+        );
+
+        expect(migrated, isTrue);
+        final targetPrefs = File(
+          p.join(targetDir.path, 'shared_preferences.json'),
+        );
+        expect(await targetPrefs.exists(), isTrue);
+        expect(await targetPrefs.readAsString(), contains('com.example'));
+      } finally {
+        await root.delete(recursive: true);
+      }
+    });
   });
 }

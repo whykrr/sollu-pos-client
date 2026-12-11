@@ -10,7 +10,9 @@
   #define MyAppPublisher "Sollu"
 #endif
 
-#define MyAppName "Sollu POS"
+#ifndef MyAppName
+  #define MyAppName "Sollu POS"
+#endif
 #define MyAppExeName "sollu_pos_app.exe"
 
 [Setup]
@@ -18,6 +20,9 @@ AppId={{8E9B3F2D-4C1A-4D7E-9A5B-2F1E8C9D0A1B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoProductName={#MyAppName}
+VersionInfoDescription={#MyAppName} Setup
 DefaultDirName={localappdata}\Programs\SolluPOS
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes

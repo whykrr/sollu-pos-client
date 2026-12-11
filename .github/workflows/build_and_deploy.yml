@@ -116,10 +116,17 @@ jobs:
         shell: pwsh
         run: |
           $VersionName = "${{ github.ref_name }}" -replace "^v", ""
+          $AppName = "Sollu POS"
           $AppPublisher = "Sollu"
           if (Test-Path ".env") {
             foreach ($line in Get-Content ".env") {
-              if ($line -match '^\s*APP_PUBLISHER\s*=\s*(.+)$') {
+              if ($line -match '^\s*APP_NAME\s*=\s*(.+)$') {
+                $parsed = $Matches[1].Trim().Trim('"', "'")
+                if (-not [string]::IsNullOrWhiteSpace($parsed)) {
+                  $AppName = $parsed
+                }
+              }
+              elseif ($line -match '^\s*APP_PUBLISHER\s*=\s*(.+)$') {
                 $parsed = $Matches[1].Trim().Trim('"', "'")
                 if (-not [string]::IsNullOrWhiteSpace($parsed)) {
                   $AppPublisher = $parsed
@@ -133,7 +140,7 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc "/DMyAppVersion=$VersionName" "/DMyAppPublisher=$AppPublisher" "windows\installer\sollu_pos_setup.iss"
+          & $iscc "/DMyAppVersion=$VersionName" "/DMyAppName=$AppName" "/DMyAppPublisher=$AppPublisher" "windows\installer\sollu_pos_setup.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Generate Windows Update Manifest (latest.json)

@@ -5,12 +5,14 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 /// Menangani migrasi data `AppData\Roaming` satu kali pada Windows saat
-/// `CompanyName` di `Runner.rc` berubah dari `com.example` ke `APP_PUBLISHER`.
+/// `CompanyName` atau `ProductName` di `Runner.rc` berubah dari nilai lama
+/// (`com.example` / `sollu_pos_app`) ke `APP_PUBLISHER` / `APP_NAME`.
 class WindowsStorageMigration {
   static const String legacyCompanyFolder = 'com.example';
+  static const String legacyAppFolder = 'sollu_pos_app';
 
   /// Menyalin `shared_preferences.json` (dan file konfigurasi lain yang belum ada)
-  /// dari `%APPDATA%\com.example\<AppName>` ke direktori `ApplicationSupport` baru.
+  /// dari folder AppData lama ke direktori `ApplicationSupport` baru.
   static Future<bool> migrateLegacyAppDataIfNeeded({
     Directory? appSupportDirOverride,
     bool? isWindowsOverride,
@@ -23,26 +25,46 @@ class WindowsStorageMigration {
           appSupportDirOverride ?? await getApplicationSupportDirectory();
       final appFolderName = p.basename(targetDir.path);
       final companyDir = targetDir.parent;
+      final companyFolderName = p.basename(companyDir.path);
       final appDataRoot = companyDir.parent;
 
-      if (appFolderName.isEmpty ||
-          p.basename(companyDir.path).toLowerCase() == legacyCompanyFolder) {
-        return false;
-      }
+      if (appFolderName.isEmpty) return false;
 
-      final legacyDir = Directory(
-        p.join(appDataRoot.path, legacyCompanyFolder, appFolderName),
-      );
-      if (!await legacyDir.exists()) return false;
-
-      final legacyPrefs = File(
-        p.join(legacyDir.path, 'shared_preferences.json'),
-      );
       final targetPrefs = File(
         p.join(targetDir.path, 'shared_preferences.json'),
       );
+      if (await targetPrefs.exists()) {
+        return false;
+      }
 
-      if (!await legacyPrefs.exists() || await targetPrefs.exists()) {
+      // Urutan prioritas: folder terbaru (<Publisher>\sollu_pos_app) lalu com.example
+      final candidates = <Directory>[
+        if (appFolderName.toLowerCase() != legacyAppFolder)
+          Directory(p.join(appDataRoot.path, companyFolderName, legacyAppFolder)),
+        if (companyFolderName.toLowerCase() != legacyCompanyFolder)
+          Directory(p.join(appDataRoot.path, legacyCompanyFolder, appFolderName)),
+        if (companyFolderName.toLowerCase() != legacyCompanyFolder &&
+            appFolderName.toLowerCase() != legacyAppFolder)
+          Directory(
+            p.join(appDataRoot.path, legacyCompanyFolder, legacyAppFolder),
+          ),
+      ];
+
+      Directory? legacyDir;
+      File? legacyPrefs;
+      for (final candidate in candidates) {
+        if (p.equals(candidate.path, targetDir.path)) continue;
+        final candidatePrefs = File(
+          p.join(candidate.path, 'shared_preferences.json'),
+        );
+        if (await candidate.exists() && await candidatePrefs.exists()) {
+          legacyDir = candidate;
+          legacyPrefs = candidatePrefs;
+          break;
+        }
+      }
+
+      if (legacyDir == null || legacyPrefs == null) {
         return false;
       }
 
