@@ -312,19 +312,34 @@ class SyncEngine {
       sw.stop();
       final errMsg = e.toString();
       debugPrint('[SyncEngine] Unexpected error: $errMsg');
-      await _outboxDao.recordActivityLog(
-        triggerSource: trigger.name,
-        status: 'failed',
-        pushedCount: pushResult.succeededCount,
-        failedCount: pushResult.rejectedCount,
-        pulledSummary: '',
-        durationMs: sw.elapsedMilliseconds,
-        errorMessage: errMsg,
-      );
-      await _refreshCountsAndState(
-        overridePhase: SyncPhase.error,
-        overrideError: errMsg,
-      );
+      try {
+        await _outboxDao.recordActivityLog(
+          triggerSource: trigger.name,
+          status: 'failed',
+          pushedCount: pushResult.succeededCount,
+          failedCount: pushResult.rejectedCount,
+          pulledSummary: '',
+          durationMs: sw.elapsedMilliseconds,
+          errorMessage: errMsg,
+        );
+      } catch (logErr) {
+        debugPrint('[SyncEngine] Failed to record activity log: $logErr');
+      }
+      try {
+        await _refreshCountsAndState(
+          overridePhase: SyncPhase.error,
+          overrideError: errMsg,
+        );
+      } catch (stateErr) {
+        debugPrint('[SyncEngine] Failed to refresh sync state: $stateErr');
+        _emit(
+          _state.copyWith(
+            phase: SyncPhase.error,
+            message: 'Gagal sinkron',
+            lastError: errMsg,
+          ),
+        );
+      }
       return SyncRunResult(
         success: false,
         durationMs: sw.elapsedMilliseconds,

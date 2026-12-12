@@ -348,6 +348,15 @@ LazyDatabase _openConnection() {
     debugPrint("LOKASI DATABASE: ${file.path}");
 
     // Gunakan logStatements: true jika perlu debug query di terminal
-    return NativeDatabase.createInBackground(file, logStatements: false);
+    return NativeDatabase.createInBackground(
+      file,
+      logStatements: false,
+      setup: (database) {
+        // Aktifkan WAL & busy_timeout agar read/write tidak saling mengunci (SQLITE_BUSY / code 5)
+        database.execute('PRAGMA journal_mode = WAL;');
+        database.execute('PRAGMA busy_timeout = 5000;');
+        database.execute('PRAGMA synchronous = NORMAL;');
+      },
+    );
   });
 }
