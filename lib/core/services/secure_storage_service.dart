@@ -75,10 +75,7 @@ class SecureStorageService {
   }
 
   // Outlet device metadata (from pair / sync v2)
-  Future<void> saveOutletDeviceInfo({
-    required String id,
-    String? name,
-  }) async {
+  Future<void> saveOutletDeviceInfo({required String id, String? name}) async {
     await _ensureReady();
     await _storage.write(key: _keyOutletDeviceId, value: id);
     if (name != null && name.isNotEmpty) {
