@@ -132,44 +132,6 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
     return res;
   }
 
-  Future<void> _handleDeleteDraft(StockTransferWithItems detail) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Draf Mutasi?'),
-        content: Text(
-          'Draf ${detail.header.transferNumber} akan dihapus permanen.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SolluColors.danger,
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            child: const Text('Hapus Draf'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString();
-    if (actorId == null) return;
-
-    setState(() => _isProcessing = true);
-    final res = await ref
-        .read(stockTransferRepositoryProvider)
-        .deleteDraft(id: detail.header.id, actorId: actorId);
-    if (!mounted) return;
-    setState(() => _isProcessing = false);
-    _showResult(res, closeOnSuccess: true);
-  }
-
   Future<void> _handleApprove(
     StockTransferWithItems detail,
     InventoryTransferAccessPolicy policy,
@@ -608,19 +570,6 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                       Wrap(
                         spacing: 8,
                         children: [
-                          if (policy.canDeleteDraftAtCurrentOutlet(
-                            h,
-                            currentOutletId,
-                          ))
-                            OutlinedButton(
-                              onPressed: _isProcessing
-                                  ? null
-                                  : () => _handleDeleteDraft(detail),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: SolluColors.danger,
-                              ),
-                              child: const Text('Hapus Draf'),
-                            ),
                           if (policy.canEditAtCurrentOutlet(h, currentOutletId))
                             ElevatedButton(
                               onPressed: _isProcessing

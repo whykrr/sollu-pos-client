@@ -222,6 +222,33 @@ class SyncOutboxDao {
       await (_db.delete(
         _db.stockConversions,
       )..where((t) => t.id.equals(entry.entityId))).go();
+    } else if (entry.operationType == 'document_draft.upsert') {
+      // Only mark synced if no newer pending/syncing upsert exists for this draft.
+      final newerPending = await (_db.select(_db.syncOutbox)
+            ..where(
+              (t) =>
+                  t.entityId.equals(entry.entityId) &
+                  t.operationType.equals('document_draft.upsert') &
+                  t.idempotencyKey.isNotValue(entry.idempotencyKey) &
+                  t.status.isIn(const ['pending', 'syncing']),
+            )
+            ..limit(1))
+          .getSingleOrNull();
+      if (newerPending == null) {
+        await (_db.update(
+          _db.documentDrafts,
+        )..where((t) => t.id.equals(entry.entityId))).write(
+          const DocumentDraftsCompanion(
+            isOffline: Value(false),
+            syncStatus: Value('synced'),
+            lastSyncError: Value(null),
+          ),
+        );
+      }
+    } else if (entry.operationType == 'document_draft.delete') {
+      await (_db.delete(
+        _db.documentDrafts,
+      )..where((t) => t.id.equals(entry.entityId))).go();
     }
   }
 
@@ -283,7 +310,58 @@ class SyncOutboxDao {
           lastSyncError: Value(errorMessage),
         ),
       );
+    } else if (entry.operationType == 'document_draft.upsert' ||
+        entry.operationType == 'document_draft.delete') {
+      await (_db.update(
+        _db.documentDrafts,
+      )..where((t) => t.id.equals(entry.entityId))).write(
+        DocumentDraftsCompanion(
+          syncStatus: Value(isPermanent ? 'failed' : 'pending'),
+          lastSyncError: Value(errorMessage),
+        ),
+      );
     }
+  }
+
+  /// Coalesces pending `document_draft.*` outbox entries for [draftId].
+  /// Returns `true` if the server has previously seen or is currently syncing
+  /// this draft (meaning callers removing it must enqueue `document_draft.delete`).
+  Future<bool> coalescePendingDraftOps(
+    String draftId, {
+    required bool isDelete,
+  }) async {
+    final existing = await (_db.select(
+      _db.syncOutbox,
+    )..where(
+          (t) =>
+              t.entityId.equals(draftId) &
+              t.operationType.isIn(const [
+                'document_draft.upsert',
+                'document_draft.delete',
+              ]),
+        ))
+        .get();
+
+    final hasSyncedOrInflightUpsert = existing.any(
+      (e) =>
+          e.operationType == 'document_draft.upsert' &&
+          (e.status == 'synced' || e.status == 'syncing'),
+    );
+
+    // Drop superseded pending operations (never drop in-flight `syncing` entries).
+    await (_db.delete(_db.syncOutbox)..where(
+          (t) =>
+              t.entityId.equals(draftId) &
+              t.operationType.isIn(
+                isDelete
+                    ? const ['document_draft.upsert', 'document_draft.delete']
+                    : const ['document_draft.upsert'],
+              ) &
+              t.status.equals('pending'),
+        ))
+        .go();
+
+    return hasSyncedOrInflightUpsert;
   }
 
   /// Resets a single failed outbox item (by idempotencyKey or entityId) for immediate retry.

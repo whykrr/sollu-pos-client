@@ -5,9 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
+import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/pos_draft_dirty_guard_dialog.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/pos_draft_form_footer.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conversion_pdf_service.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/providers/stock_conversion_providers.dart';
@@ -67,17 +72,22 @@ class _MultiLineControllers {
 /// Create / Edit Draft Stock Conversion modal — 1:1 parity with `ConversionFormPopUp.vue`.
 class ConversionFormDialog extends ConsumerStatefulWidget {
   final StockConversionWithItems? existing;
+  final DocumentDraftItem? initialDraft;
 
-  const ConversionFormDialog({super.key, this.existing});
+  const ConversionFormDialog({super.key, this.existing, this.initialDraft});
 
   static Future<bool?> show(
     BuildContext context, {
     StockConversionWithItems? existing,
+    DocumentDraftItem? initialDraft,
   }) {
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => ConversionFormDialog(existing: existing),
+      builder: (_) => ConversionFormDialog(
+        existing: existing,
+        initialDraft: initialDraft,
+      ),
     );
   }
 
@@ -111,6 +121,9 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   bool _allowCrossOutletFromServer = false;
   bool _isNotesExpanded = false;
   bool _isSubmitting = false;
+  bool _isSavingDraft = false;
+  String? _activeDraftId;
+  String? _draftToOutletName;
 
   late final bool _initialIsCrossOutlet;
   late final String? _initialToOutletId;
@@ -195,6 +208,124 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
               ),
             ),
           );
+        }
+        _ensureMultiMinRows();
+      }
+    } else if (widget.initialDraft != null) {
+      final draft = widget.initialDraft!;
+      _activeDraftId = draft.id;
+      final p = draft.payload;
+      _notesCtrl.text = p['notes']?.toString() ?? '';
+      _isNotesExpanded = _notesCtrl.text.trim().isNotEmpty;
+      _isCrossOutlet = p['is_cross_outlet'] == true;
+      final toId = (p['target_outlet_id'] ?? p['to_outlet_id'])?.toString();
+      _toOutletId = (toId != null && toId.isNotEmpty) ? toId : null;
+      _draftToOutletName = p['to_outlet_name']?.toString();
+      if (_toOutletId != null &&
+          _toOutletId !=
+              ref.read(stockConversionRepositoryProvider).currentOutletId) {
+        _isCrossOutlet = true;
+      }
+      _conversionType = StockConversionType.fromValue(
+        (p['conversion_type'] ?? p['mode'])?.toString(),
+      );
+      _allocationMethod = StockConversionAllocationMethod.fromValue(
+        p['allocation_method']?.toString(),
+      );
+      _multiTemplateId = p['template_id']?.toString();
+      _saveMultiAsTemplate = p['save_as_template'] == true;
+      _multiTemplateNameCtrl.text = p['template_name']?.toString() ?? '';
+
+      if (_conversionType == StockConversionType.oneToOne) {
+        final rawItems = p['items'];
+        if (rawItems is List) {
+          for (final entry in rawItems.whereType<Map>()) {
+            _rows.add(
+              _FormRowControllers(
+                ConversionFormLineItem(
+                  templateId: entry['template_id']?.toString(),
+                  sourceInventoryItemId:
+                      entry['source_inventory_item_id']?.toString() ?? '',
+                  sourceName: entry['source_name']?.toString() ?? '',
+                  sourceCode: entry['source_code']?.toString(),
+                  sourceBarcode: entry['source_barcode']?.toString(),
+                  sourceUom: entry['source_uom']?.toString() ?? 'Pcs',
+                  currentSourceStock:
+                      (entry['current_source_stock'] as num?)?.toDouble() ??
+                      0.0,
+                  sourceAverageCost: (entry['source_average_cost'] as num?)
+                      ?.toDouble(),
+                  targetInventoryItemId:
+                      entry['target_inventory_item_id']?.toString() ?? '',
+                  targetName: entry['target_name']?.toString() ?? '',
+                  targetCode: entry['target_code']?.toString(),
+                  targetBarcode: entry['target_barcode']?.toString(),
+                  targetUom: entry['target_uom']?.toString() ?? 'Pcs',
+                  currentTargetStock:
+                      (entry['current_target_stock'] as num?)?.toDouble() ??
+                      0.0,
+                  sourceQty: (entry['source_qty'] as num?)?.toDouble() ?? 1.0,
+                  targetQty: (entry['target_qty'] as num?)?.toDouble() ?? 1.0,
+                  notes: entry['notes']?.toString() ?? '',
+                ),
+              ),
+            );
+          }
+        }
+      } else {
+        final rawInputs = p['input_items'];
+        if (rawInputs is List) {
+          for (final entry in rawInputs.whereType<Map>()) {
+            final qty = (entry['qty'] as num?)?.toDouble() ?? 1.0;
+            _multiSources.add(
+              _MultiLineControllers(
+                ConversionFormMultiLine(
+                  inventoryItemId: entry['inventory_item_id']?.toString() ?? '',
+                  name: entry['name']?.toString() ?? '',
+                  code: entry['code']?.toString(),
+                  barcode: entry['barcode']?.toString(),
+                  uom: entry['uom']?.toString() ?? 'Pcs',
+                  currentStock:
+                      (entry['current_stock'] as num?)?.toDouble() ?? 0.0,
+                  averageCost: (entry['average_cost'] as num?)?.toDouble(),
+                  sellingPrice:
+                      (entry['selling_price'] as num?)?.toDouble() ?? 0.0,
+                  qty: qty,
+                  baseQty: qty,
+                  conversionFactor: (entry['conversion_factor'] as num?)
+                      ?.toDouble(),
+                  notes: entry['notes']?.toString() ?? '',
+                ),
+              ),
+            );
+          }
+        }
+        final rawOutputs = p['output_items'];
+        if (rawOutputs is List) {
+          for (final entry in rawOutputs.whereType<Map>()) {
+            final qty = (entry['qty'] as num?)?.toDouble() ?? 1.0;
+            _multiTargets.add(
+              _MultiLineControllers(
+                ConversionFormMultiLine(
+                  inventoryItemId: entry['inventory_item_id']?.toString() ?? '',
+                  name: entry['name']?.toString() ?? '',
+                  code: entry['code']?.toString(),
+                  barcode: entry['barcode']?.toString(),
+                  uom: entry['uom']?.toString() ?? 'Pcs',
+                  currentStock:
+                      (entry['current_stock'] as num?)?.toDouble() ?? 0.0,
+                  averageCost: (entry['average_cost'] as num?)?.toDouble(),
+                  sellingPrice:
+                      (entry['selling_price'] as num?)?.toDouble() ?? 0.0,
+                  qty: qty,
+                  baseQty: qty,
+                  conversionFactor:
+                      (entry['conversion_factor'] as num?)?.toDouble() ?? 1.0,
+                  notes: entry['notes']?.toString() ?? '',
+                ),
+              ),
+            );
+          }
         }
         _ensureMultiMinRows();
       }
@@ -764,44 +895,147 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   }
 
   Future<void> _handleCancel() async {
-    if (_isSubmitting) return;
-    if (!_isDirty) {
+    if (_isSubmitting || _isSavingDraft) return;
+    if (!_isDirty || widget.existing != null) {
       Navigator.of(context).pop(false);
       return;
     }
 
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text(
-          'Buang Perubahan?',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Perubahan pada form konversi stok ini belum disimpan. Yakin ingin menutup?',
-          style: TextStyle(fontSize: 13, color: SolluColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Lanjut Edit'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SolluColors.danger,
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            child: const Text('Ya, Tutup'),
-          ),
-        ],
-      ),
-    );
-
-    if (discard == true && mounted) {
+    final action = await PosDraftDirtyGuardDialog.show(context);
+    if (!mounted) return;
+    if (action == PosDraftDirtyAction.discard) {
       Navigator.of(context).pop(false);
+    } else if (action == PosDraftDirtyAction.saveDraft) {
+      await _saveToDraftCenter(closeOnSuccess: true);
+    }
+  }
+
+  Future<void> _saveToDraftCenter({bool closeOnSuccess = true}) async {
+    final policy = ref.read(inventoryConversionPolicyProvider);
+    final emp = policy.activeEmployee;
+    final actorId = emp?['id']?.toString() ?? '';
+    final actorName = emp?['name']?.toString() ?? 'Kasir';
+    if (actorId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sesi kasir tidak valid.'),
+          backgroundColor: SolluColors.danger,
+        ),
+      );
+      return;
+    }
+
+    final outletId = ref.read(stockConversionRepositoryProvider).currentOutletId;
+    final destOutlet = _isCrossOutlet
+        ? _destinationOutlets.where((o) => o.id == _toOutletId).firstOrNull
+        : null;
+    final payload = <String, dynamic>{
+      'outlet_id': outletId,
+      'from_outlet_id': outletId,
+      'target_outlet_id': _isCrossOutlet ? _toOutletId : outletId,
+      'to_outlet_id': _isCrossOutlet ? _toOutletId : outletId,
+      'to_outlet_name': destOutlet?.name ?? _draftToOutletName,
+      'is_cross_outlet': _isCrossOutlet,
+      'conversion_type': _conversionType.value,
+      'mode': _conversionType.value,
+      'allocation_method': _allocationMethod.value,
+      'template_id': _multiTemplateId,
+      'save_as_template': _saveMultiAsTemplate,
+      'template_name': _multiTemplateNameCtrl.text.trim(),
+      'notes': _notesCtrl.text.trim(),
+      'items': _rows
+          .map(
+            (r) => {
+              'template_id': r.model.templateId,
+              'source_inventory_item_id': r.model.sourceInventoryItemId,
+              'source_name': r.model.sourceName,
+              'source_code': r.model.sourceCode,
+              'source_barcode': r.model.sourceBarcode,
+              'source_uom': r.model.sourceUom,
+              'current_source_stock': r.model.currentSourceStock,
+              'source_average_cost': r.model.sourceAverageCost,
+              'target_inventory_item_id': r.model.targetInventoryItemId,
+              'target_name': r.model.targetName,
+              'target_code': r.model.targetCode,
+              'target_barcode': r.model.targetBarcode,
+              'target_uom': r.model.targetUom,
+              'current_target_stock': r.model.currentTargetStock,
+              'source_qty': r.model.sourceQty,
+              'target_qty': r.model.targetQty,
+              'notes': r.model.notes,
+            },
+          )
+          .toList(),
+      'input_items': _multiSources
+          .where((s) => s.model.hasItem)
+          .map(
+            (s) => {
+              'inventory_item_id': s.model.inventoryItemId,
+              'name': s.model.name,
+              'code': s.model.code,
+              'barcode': s.model.barcode,
+              'uom': s.model.uom,
+              'current_stock': s.model.currentStock,
+              'average_cost': s.model.averageCost,
+              'selling_price': s.model.sellingPrice,
+              'qty': s.model.qty,
+              'conversion_factor': s.model.conversionFactor,
+              'notes': s.model.notes,
+            },
+          )
+          .toList(),
+      'output_items': _multiTargets
+          .where((t) => t.model.hasItem)
+          .map(
+            (t) => {
+              'inventory_item_id': t.model.inventoryItemId,
+              'name': t.model.name,
+              'code': t.model.code,
+              'barcode': t.model.barcode,
+              'uom': t.model.uom,
+              'current_stock': t.model.currentStock,
+              'average_cost': t.model.averageCost,
+              'selling_price': t.model.sellingPrice,
+              'qty': t.model.qty,
+              'conversion_factor': t.model.conversionFactor,
+              'notes': t.model.notes,
+            },
+          )
+          .toList(),
+    };
+
+    setState(() => _isSavingDraft = true);
+    final res = await ref
+        .read(documentDraftRepositoryProvider)
+        .saveDraft(
+          existingDraftId: _activeDraftId,
+          actorId: actorId,
+          actorName: actorName,
+          documentType: PosDraftDocumentType.stockConversion,
+          payload: payload,
+        );
+    if (!mounted) return;
+    setState(() => _isSavingDraft = false);
+    if (res.success) {
+      _activeDraftId = res.draft?.id ?? _activeDraftId;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          backgroundColor: res.queuedOffline
+              ? SolluColors.info
+              : SolluColors.success,
+        ),
+      );
+      if (closeOnSuccess) {
+        Navigator.of(context).pop(true);
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          backgroundColor: SolluColors.danger,
+        ),
+      );
     }
   }
 
@@ -999,6 +1233,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
             sources: validMultiSources,
             targets: validMultiTargets,
             notes: _notesCtrl.text,
+            draftId: _activeDraftId,
           );
 
     if (!mounted) return;
@@ -1085,7 +1320,9 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                       child: Text(
                         widget.existing != null
                             ? 'Edit Draf ${widget.existing!.header.conversionNumber}'
-                            : 'Buat Konversi Stok',
+                            : (_activeDraftId != null
+                                  ? 'Lanjutkan Draf Konversi Stok'
+                                  : 'Buat Konversi Stok'),
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -1211,117 +1448,17 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                 ),
               ),
 
-              // Footer (Batal kiri, Simpan Draf + Primary kanan)
-              const Divider(height: 1, color: SolluColors.border),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compactFooter = constraints.maxWidth < 460;
-                    final cancelBtn = OutlinedButton(
-                      onPressed: _isSubmitting ? null : _handleCancel,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: SolluColors.textDark,
-                        side: const BorderSide(color: SolluColors.borderHover),
-                        minimumSize: const Size(0, 34),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: const Text('Batal'),
-                    );
-
-                    final draftBtn = OutlinedButton(
-                      onPressed: canSave ? () => _submit(isDraft: true) : null,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: SolluColors.primary,
-                        side: BorderSide(
-                          color: canSave
-                              ? SolluColors.primary
-                              : SolluColors.border,
-                        ),
-                        minimumSize: const Size(0, 34),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: const Text('Simpan Draf'),
-                    );
-
-                    final submitBtn = ElevatedButton.icon(
-                      onPressed: canSave ? () => _submit(isDraft: false) : null,
-                      icon: _isSubmitting
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.check_circle_outline, size: 15),
-                      label: Text(primaryActionLabel),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: SolluColors.primary,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: SolluColors.border,
-                        disabledForegroundColor: SolluColors.textMuted,
-                        elevation: 0,
-                        minimumSize: const Size(0, 34),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    );
-
-                    if (compactFooter) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(child: draftBtn),
-                              const SizedBox(width: 8),
-                              Expanded(child: submitBtn),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          cancelBtn,
-                        ],
-                      );
-                    }
-
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        cancelBtn,
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            draftBtn,
-                            const SizedBox(width: 8),
-                            submitBtn,
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ),
+              // Uniform Footer (Batal kiri, Simpan Draf + Primary kanan)
+              PosDraftFormFooter(
+                onCancel: _handleCancel,
+                onSaveDraft: widget.existing != null
+                    ? () => _submit(isDraft: true)
+                    : () => _saveToDraftCenter(closeOnSuccess: true),
+                onPrimary: () => _submit(isDraft: false),
+                primaryLabel: primaryActionLabel,
+                isSavingDraft: _isSavingDraft,
+                isSubmittingPrimary: _isSubmitting,
+                primaryEnabled: canSave,
               ),
             ],
           ),

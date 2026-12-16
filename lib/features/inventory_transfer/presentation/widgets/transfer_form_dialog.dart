@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/pos_draft_dirty_guard_dialog.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/pos_draft_form_footer.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/data/stock_transfer_pdf_service.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/domain/stock_transfer_models.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/presentation/providers/stock_transfer_providers.dart';
@@ -39,17 +44,22 @@ class _TransferFormLine {
 /// Create/Edit Stock Transfer modal — 1:1 with `TransferForm.vue` (strict global config, no mode picker).
 class TransferFormDialog extends ConsumerStatefulWidget {
   final StockTransferWithItems? existing;
+  final DocumentDraftItem? initialDraft;
 
-  const TransferFormDialog({super.key, this.existing});
+  const TransferFormDialog({super.key, this.existing, this.initialDraft});
 
   static Future<bool?> show(
     BuildContext context, {
     StockTransferWithItems? existing,
+    DocumentDraftItem? initialDraft,
   }) {
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => TransferFormDialog(existing: existing),
+      builder: (_) => TransferFormDialog(
+        existing: existing,
+        initialDraft: initialDraft,
+      ),
     );
   }
 
@@ -64,6 +74,10 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
   String? _selectedToOutletId;
   bool _loadingOutlets = true;
   bool _isSubmitting = false;
+  bool _isSavingDraft = false;
+  bool _isDirty = false;
+  String? _activeDraftId;
+  String? _draftToOutletName;
 
   bool get _isEdit => widget.existing != null;
 
@@ -71,6 +85,7 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
   void initState() {
     super.initState();
     final existing = widget.existing;
+    final initialDraft = widget.initialDraft;
     if (existing != null) {
       _selectedToOutletId = existing.header.toOutletId;
       _notesCtrl.text = existing.header.notes ?? '';
@@ -87,7 +102,33 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
           ),
         );
       }
+    } else if (initialDraft != null) {
+      _activeDraftId = initialDraft.id;
+      final p = initialDraft.payload;
+      final toId = p['to_outlet_id']?.toString();
+      _selectedToOutletId = (toId != null && toId.isNotEmpty) ? toId : null;
+      _draftToOutletName = p['to_outlet_name']?.toString();
+      _notesCtrl.text = p['notes']?.toString() ?? '';
+      final rawItems = p['items'];
+      if (rawItems is List) {
+        for (final entry in rawItems.whereType<Map>()) {
+          final invId = entry['inventory_item_id']?.toString() ?? '';
+          if (invId.isEmpty) continue;
+          _lines.add(
+            _TransferFormLine(
+              inventoryItemId: invId,
+              name: entry['name']?.toString() ?? 'Barang',
+              sku: entry['sku']?.toString(),
+              uom: entry['uom']?.toString() ?? 'Pcs',
+              currentStock: (entry['system_qty'] as num?)?.toDouble() ?? 0.0,
+              averageCost: (entry['average_cost'] as num?)?.toDouble(),
+              initialQty: (entry['qty'] as num?)?.toDouble() ?? 1.0,
+            ),
+          );
+        }
+      }
     }
+    _notesCtrl.addListener(() => _isDirty = true);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadOutlets());
   }
 
@@ -149,7 +190,85 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
           ),
         );
       }
+      _isDirty = true;
     });
+  }
+
+  Future<void> _handleCancel() async {
+    if (_isSubmitting || _isSavingDraft) return;
+    if (!_isDirty || _isEdit) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+    final action = await PosDraftDirtyGuardDialog.show(context);
+    if (!mounted) return;
+    if (action == PosDraftDirtyAction.discard) {
+      Navigator.of(context).pop(false);
+    } else if (action == PosDraftDirtyAction.saveDraft) {
+      await _saveToDraftCenter(closeOnSuccess: true);
+    }
+  }
+
+  Future<void> _saveToDraftCenter({bool closeOnSuccess = true}) async {
+    final emp = ref.read(activeEmployeeProvider);
+    final actorId = emp?['id']?.toString();
+    final actorName = emp?['name']?.toString() ?? 'Staf';
+    if (actorId == null || actorId.isEmpty) {
+      _showError('Sesi kasir tidak ditemukan.');
+      return;
+    }
+
+    final fromOutletId = ref.read(currentOutletIdProvider);
+    final destName = _selectedDestination?.name ?? _draftToOutletName;
+    final payload = <String, dynamic>{
+      'from_outlet_id': fromOutletId,
+      'to_outlet_id': _selectedToOutletId,
+      'to_outlet_name': destName,
+      'notes': _notesCtrl.text.trim(),
+      'items': _lines
+          .map(
+            (l) => {
+              'inventory_item_id': l.inventoryItemId,
+              'name': l.name,
+              'sku': l.sku,
+              'uom': l.uom,
+              'system_qty': l.currentStock,
+              'average_cost': l.averageCost,
+              'qty': l.qty,
+            },
+          )
+          .toList(),
+    };
+
+    setState(() => _isSavingDraft = true);
+    final res = await ref
+        .read(documentDraftRepositoryProvider)
+        .saveDraft(
+          existingDraftId: _activeDraftId,
+          actorId: actorId,
+          actorName: actorName,
+          documentType: PosDraftDocumentType.stockTransfer,
+          payload: payload,
+        );
+    if (!mounted) return;
+    setState(() => _isSavingDraft = false);
+    if (res.success) {
+      _activeDraftId = res.draft?.id ?? _activeDraftId;
+      _isDirty = false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          backgroundColor: res.queuedOffline
+              ? SolluColors.info
+              : SolluColors.success,
+        ),
+      );
+      if (closeOnSuccess) {
+        Navigator.of(context).pop(true);
+      }
+    } else {
+      _showError(res.message);
+    }
   }
 
   Future<void> _submit({required bool isDraft}) async {
@@ -194,6 +313,7 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
             items: payloadItems,
             isDraft: isDraft,
             notes: _notesCtrl.text,
+            draftId: _activeDraftId,
           );
 
     if (!mounted) return;
@@ -246,10 +366,15 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                     ? 'Kirim Mutasi'
                     : 'Simpan & Terapkan'));
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      backgroundColor: SolluColors.surface,
-      child: ConstrainedBox(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleCancel();
+      },
+      child: Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: SolluColors.surface,
+        child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 780, maxHeight: 680),
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -587,47 +712,26 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                         ),
                     ],
                   ),
-                  Row(
-                    children: [
-                      TextButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => Navigator.of(context).pop(false),
-                        child: const Text('Batal'),
-                      ),
-                      if (!_isEdit ||
-                          widget.existing!.statusEnum ==
-                              StockTransferStatus.draft) ...[
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: _isSubmitting
-                              ? null
-                              : () => _submit(isDraft: true),
-                          child: const Text('Simpan Draf'),
-                        ),
-                      ],
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => _submit(isDraft: false),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: SolluColors.primary,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                        ),
-                        child: Text(
-                          _isSubmitting ? 'Memproses...' : primaryLabel,
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              PosDraftFormFooter(
+                onCancel: _handleCancel,
+                onSaveDraft: _isEdit
+                    ? () => _submit(isDraft: true)
+                    : () => _saveToDraftCenter(closeOnSuccess: true),
+                onPrimary: () => _submit(isDraft: false),
+                primaryLabel: primaryLabel,
+                isSavingDraft: _isSavingDraft,
+                isSubmittingPrimary: _isSubmitting,
+                showSaveDraft: !_isEdit ||
+                    widget.existing!.statusEnum == StockTransferStatus.draft,
               ),
             ],
           ),
         ),
       ),
+    ),
     );
   }
 }

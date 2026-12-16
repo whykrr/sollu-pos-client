@@ -8,7 +8,6 @@ import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provi
 import 'package:sollu_pos_client/features/inventory_adjustment/data/stock_adjustment_pdf_service.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/domain/stock_adjustment_models.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/providers/stock_adjustment_providers.dart';
-import 'package:sollu_pos_client/features/inventory_adjustment/presentation/widgets/adjustment_form_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 /// Stock Adjustment detail modal — 1:1 parity with `AdjustmentDetailPopUp.vue`.
@@ -129,47 +128,6 @@ class _AdjustmentDetailDialogState
     );
     ctrl.dispose();
     return res;
-  }
-
-  Future<void> _handleDelete(StockAdjustmentWithItems detail) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Draf Penyesuaian Stok'),
-        content: const Text(
-          'Draf penyesuaian stok ini akan dihapus secara permanen. Lanjutkan?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SolluColors.danger,
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            child: const Text('Ya, Hapus Draf'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString() ?? '';
-    setState(() => _isProcessing = true);
-    final res = await ref
-        .read(stockAdjustmentRepositoryProvider)
-        .deleteDraftAdjustment(
-          adjustmentId: detail.header.id,
-          actorId: actorId,
-        );
-    if (!mounted) return;
-    setState(() => _isProcessing = false);
-    _showResultSnack(res);
-    if (res.success) Navigator.of(context).pop(true);
   }
 
   Future<void> _handleApprove(
@@ -666,18 +624,8 @@ class _AdjustmentDetailDialogState
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              // Left destructive action
-              if (status == AdjustmentStatus.draft && policy.canDeleteDirectly)
-                TextButton.icon(
-                  onPressed: _isProcessing ? null : () => _handleDelete(detail),
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: const Text('Hapus Draf'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: SolluColors.danger,
-                    minimumSize: const Size(110, 42),
-                  ),
-                )
-              else if (status == AdjustmentStatus.approved &&
+              // Left destructive action (official docs only; drafts live in Pusat Draf)
+              if (status == AdjustmentStatus.approved &&
                   policy.canShowVoidAction &&
                   !header.isOffline)
                 TextButton.icon(
@@ -722,32 +670,7 @@ class _AdjustmentDetailDialogState
                 child: const Text('Tutup'),
               ),
 
-              // Edit Draft
-              if (status == AdjustmentStatus.draft && policy.canUpdate)
-                ElevatedButton.icon(
-                  onPressed: (_isProcessing || policy.isStockFrozen)
-                      ? null
-                      : () async {
-                          final nav = Navigator.of(context);
-                          final updated = await AdjustmentFormDialog.show(
-                            context,
-                            existing: detail,
-                          );
-                          if (updated == true && mounted) {
-                            nav.pop(true);
-                          }
-                        },
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit Draf'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SolluColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    minimumSize: const Size(110, 42),
-                  ),
-                ),
-
-              // Reject & Approve when PendingApproval
+              // Reject & Approve when PendingApproval (drafts live in Pusat Draf)
               if (status == AdjustmentStatus.pendingApproval &&
                   policy.canShowReviewActions &&
                   !header.isOffline) ...[

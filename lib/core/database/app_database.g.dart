@@ -25398,6 +25398,1469 @@ class StockTransferItemsCompanion
   }
 }
 
+class $DocumentDraftsTable extends DocumentDrafts
+    with TableInfo<$DocumentDraftsTable, DocumentDraftRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DocumentDraftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _businessIdMeta = const VerificationMeta(
+    'businessId',
+  );
+  @override
+  late final GeneratedColumn<String> businessId = GeneratedColumn<String>(
+    'business_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _outletIdMeta = const VerificationMeta(
+    'outletId',
+  );
+  @override
+  late final GeneratedColumn<String> outletId = GeneratedColumn<String>(
+    'outlet_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _outletNameMeta = const VerificationMeta(
+    'outletName',
+  );
+  @override
+  late final GeneratedColumn<String> outletName = GeneratedColumn<String>(
+    'outlet_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _documentTypeMeta = const VerificationMeta(
+    'documentType',
+  );
+  @override
+  late final GeneratedColumn<String> documentType = GeneratedColumn<String>(
+    'document_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _summaryMetaJsonMeta = const VerificationMeta(
+    'summaryMetaJson',
+  );
+  @override
+  late final GeneratedColumn<String> summaryMetaJson = GeneratedColumn<String>(
+    'summary_meta_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _schemaVersionMeta = const VerificationMeta(
+    'schemaVersion',
+  );
+  @override
+  late final GeneratedColumn<int> schemaVersion = GeneratedColumn<int>(
+    'schema_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdByNameMeta = const VerificationMeta(
+    'createdByName',
+  );
+  @override
+  late final GeneratedColumn<String> createdByName = GeneratedColumn<String>(
+    'created_by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _assignedToMeta = const VerificationMeta(
+    'assignedTo',
+  );
+  @override
+  late final GeneratedColumn<String> assignedTo = GeneratedColumn<String>(
+    'assigned_to',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _assignedToNameMeta = const VerificationMeta(
+    'assignedToName',
+  );
+  @override
+  late final GeneratedColumn<String> assignedToName = GeneratedColumn<String>(
+    'assigned_to_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _assignedByMeta = const VerificationMeta(
+    'assignedBy',
+  );
+  @override
+  late final GeneratedColumn<String> assignedBy = GeneratedColumn<String>(
+    'assigned_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _assignedByNameMeta = const VerificationMeta(
+    'assignedByName',
+  );
+  @override
+  late final GeneratedColumn<String> assignedByName = GeneratedColumn<String>(
+    'assigned_by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _assignedAtMeta = const VerificationMeta(
+    'assignedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> assignedAt = GeneratedColumn<DateTime>(
+    'assigned_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _handoverNoteMeta = const VerificationMeta(
+    'handoverNote',
+  );
+  @override
+  late final GeneratedColumn<String> handoverNote = GeneratedColumn<String>(
+    'handover_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastEditedByMeta = const VerificationMeta(
+    'lastEditedBy',
+  );
+  @override
+  late final GeneratedColumn<String> lastEditedBy = GeneratedColumn<String>(
+    'last_edited_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastEditedByNameMeta = const VerificationMeta(
+    'lastEditedByName',
+  );
+  @override
+  late final GeneratedColumn<String> lastEditedByName = GeneratedColumn<String>(
+    'last_edited_by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastEditedAtMeta = const VerificationMeta(
+    'lastEditedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastEditedAt = GeneratedColumn<DateTime>(
+    'last_edited_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isOfflineMeta = const VerificationMeta(
+    'isOffline',
+  );
+  @override
+  late final GeneratedColumn<bool> isOffline = GeneratedColumn<bool>(
+    'is_offline',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_offline" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _syncStatusMeta = const VerificationMeta(
+    'syncStatus',
+  );
+  @override
+  late final GeneratedColumn<String> syncStatus = GeneratedColumn<String>(
+    'sync_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending'),
+  );
+  static const VerificationMeta _lastSyncErrorMeta = const VerificationMeta(
+    'lastSyncError',
+  );
+  @override
+  late final GeneratedColumn<String> lastSyncError = GeneratedColumn<String>(
+    'last_sync_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    businessId,
+    outletId,
+    outletName,
+    documentType,
+    title,
+    summaryMetaJson,
+    payloadJson,
+    schemaVersion,
+    createdBy,
+    createdByName,
+    assignedTo,
+    assignedToName,
+    assignedBy,
+    assignedByName,
+    assignedAt,
+    handoverNote,
+    lastEditedBy,
+    lastEditedByName,
+    lastEditedAt,
+    expiresAt,
+    isOffline,
+    syncStatus,
+    lastSyncError,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'document_drafts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DocumentDraftRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('business_id')) {
+      context.handle(
+        _businessIdMeta,
+        businessId.isAcceptableOrUnknown(data['business_id']!, _businessIdMeta),
+      );
+    }
+    if (data.containsKey('outlet_id')) {
+      context.handle(
+        _outletIdMeta,
+        outletId.isAcceptableOrUnknown(data['outlet_id']!, _outletIdMeta),
+      );
+    }
+    if (data.containsKey('outlet_name')) {
+      context.handle(
+        _outletNameMeta,
+        outletName.isAcceptableOrUnknown(data['outlet_name']!, _outletNameMeta),
+      );
+    }
+    if (data.containsKey('document_type')) {
+      context.handle(
+        _documentTypeMeta,
+        documentType.isAcceptableOrUnknown(
+          data['document_type']!,
+          _documentTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_documentTypeMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('summary_meta_json')) {
+      context.handle(
+        _summaryMetaJsonMeta,
+        summaryMetaJson.isAcceptableOrUnknown(
+          data['summary_meta_json']!,
+          _summaryMetaJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('schema_version')) {
+      context.handle(
+        _schemaVersionMeta,
+        schemaVersion.isAcceptableOrUnknown(
+          data['schema_version']!,
+          _schemaVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdByMeta);
+    }
+    if (data.containsKey('created_by_name')) {
+      context.handle(
+        _createdByNameMeta,
+        createdByName.isAcceptableOrUnknown(
+          data['created_by_name']!,
+          _createdByNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('assigned_to')) {
+      context.handle(
+        _assignedToMeta,
+        assignedTo.isAcceptableOrUnknown(data['assigned_to']!, _assignedToMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_assignedToMeta);
+    }
+    if (data.containsKey('assigned_to_name')) {
+      context.handle(
+        _assignedToNameMeta,
+        assignedToName.isAcceptableOrUnknown(
+          data['assigned_to_name']!,
+          _assignedToNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('assigned_by')) {
+      context.handle(
+        _assignedByMeta,
+        assignedBy.isAcceptableOrUnknown(data['assigned_by']!, _assignedByMeta),
+      );
+    }
+    if (data.containsKey('assigned_by_name')) {
+      context.handle(
+        _assignedByNameMeta,
+        assignedByName.isAcceptableOrUnknown(
+          data['assigned_by_name']!,
+          _assignedByNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('assigned_at')) {
+      context.handle(
+        _assignedAtMeta,
+        assignedAt.isAcceptableOrUnknown(data['assigned_at']!, _assignedAtMeta),
+      );
+    }
+    if (data.containsKey('handover_note')) {
+      context.handle(
+        _handoverNoteMeta,
+        handoverNote.isAcceptableOrUnknown(
+          data['handover_note']!,
+          _handoverNoteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_edited_by')) {
+      context.handle(
+        _lastEditedByMeta,
+        lastEditedBy.isAcceptableOrUnknown(
+          data['last_edited_by']!,
+          _lastEditedByMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_edited_by_name')) {
+      context.handle(
+        _lastEditedByNameMeta,
+        lastEditedByName.isAcceptableOrUnknown(
+          data['last_edited_by_name']!,
+          _lastEditedByNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_edited_at')) {
+      context.handle(
+        _lastEditedAtMeta,
+        lastEditedAt.isAcceptableOrUnknown(
+          data['last_edited_at']!,
+          _lastEditedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastEditedAtMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    }
+    if (data.containsKey('is_offline')) {
+      context.handle(
+        _isOfflineMeta,
+        isOffline.isAcceptableOrUnknown(data['is_offline']!, _isOfflineMeta),
+      );
+    }
+    if (data.containsKey('sync_status')) {
+      context.handle(
+        _syncStatusMeta,
+        syncStatus.isAcceptableOrUnknown(data['sync_status']!, _syncStatusMeta),
+      );
+    }
+    if (data.containsKey('last_sync_error')) {
+      context.handle(
+        _lastSyncErrorMeta,
+        lastSyncError.isAcceptableOrUnknown(
+          data['last_sync_error']!,
+          _lastSyncErrorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DocumentDraftRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DocumentDraftRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      businessId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}business_id'],
+      ),
+      outletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_id'],
+      ),
+      outletName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_name'],
+      ),
+      documentType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}document_type'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      summaryMetaJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_meta_json'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      schemaVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}schema_version'],
+      )!,
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      )!,
+      createdByName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by_name'],
+      ),
+      assignedTo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assigned_to'],
+      )!,
+      assignedToName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assigned_to_name'],
+      ),
+      assignedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assigned_by'],
+      ),
+      assignedByName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assigned_by_name'],
+      ),
+      assignedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}assigned_at'],
+      ),
+      handoverNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}handover_note'],
+      ),
+      lastEditedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_edited_by'],
+      ),
+      lastEditedByName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_edited_by_name'],
+      ),
+      lastEditedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_edited_at'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      ),
+      isOffline: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_offline'],
+      )!,
+      syncStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_status'],
+      )!,
+      lastSyncError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_sync_error'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DocumentDraftsTable createAlias(String alias) {
+    return $DocumentDraftsTable(attachedDatabase, alias);
+  }
+}
+
+class DocumentDraftRow extends DataClass
+    implements Insertable<DocumentDraftRow> {
+  final String id;
+  final String? businessId;
+  final String? outletId;
+  final String? outletName;
+  final String documentType;
+  final String title;
+  final String summaryMetaJson;
+  final String payloadJson;
+  final int schemaVersion;
+  final String createdBy;
+  final String? createdByName;
+  final String assignedTo;
+  final String? assignedToName;
+  final String? assignedBy;
+  final String? assignedByName;
+  final DateTime? assignedAt;
+  final String? handoverNote;
+  final String? lastEditedBy;
+  final String? lastEditedByName;
+  final DateTime lastEditedAt;
+  final DateTime? expiresAt;
+  final bool isOffline;
+  final String syncStatus;
+  final String? lastSyncError;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const DocumentDraftRow({
+    required this.id,
+    this.businessId,
+    this.outletId,
+    this.outletName,
+    required this.documentType,
+    required this.title,
+    required this.summaryMetaJson,
+    required this.payloadJson,
+    required this.schemaVersion,
+    required this.createdBy,
+    this.createdByName,
+    required this.assignedTo,
+    this.assignedToName,
+    this.assignedBy,
+    this.assignedByName,
+    this.assignedAt,
+    this.handoverNote,
+    this.lastEditedBy,
+    this.lastEditedByName,
+    required this.lastEditedAt,
+    this.expiresAt,
+    required this.isOffline,
+    required this.syncStatus,
+    this.lastSyncError,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || businessId != null) {
+      map['business_id'] = Variable<String>(businessId);
+    }
+    if (!nullToAbsent || outletId != null) {
+      map['outlet_id'] = Variable<String>(outletId);
+    }
+    if (!nullToAbsent || outletName != null) {
+      map['outlet_name'] = Variable<String>(outletName);
+    }
+    map['document_type'] = Variable<String>(documentType);
+    map['title'] = Variable<String>(title);
+    map['summary_meta_json'] = Variable<String>(summaryMetaJson);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['schema_version'] = Variable<int>(schemaVersion);
+    map['created_by'] = Variable<String>(createdBy);
+    if (!nullToAbsent || createdByName != null) {
+      map['created_by_name'] = Variable<String>(createdByName);
+    }
+    map['assigned_to'] = Variable<String>(assignedTo);
+    if (!nullToAbsent || assignedToName != null) {
+      map['assigned_to_name'] = Variable<String>(assignedToName);
+    }
+    if (!nullToAbsent || assignedBy != null) {
+      map['assigned_by'] = Variable<String>(assignedBy);
+    }
+    if (!nullToAbsent || assignedByName != null) {
+      map['assigned_by_name'] = Variable<String>(assignedByName);
+    }
+    if (!nullToAbsent || assignedAt != null) {
+      map['assigned_at'] = Variable<DateTime>(assignedAt);
+    }
+    if (!nullToAbsent || handoverNote != null) {
+      map['handover_note'] = Variable<String>(handoverNote);
+    }
+    if (!nullToAbsent || lastEditedBy != null) {
+      map['last_edited_by'] = Variable<String>(lastEditedBy);
+    }
+    if (!nullToAbsent || lastEditedByName != null) {
+      map['last_edited_by_name'] = Variable<String>(lastEditedByName);
+    }
+    map['last_edited_at'] = Variable<DateTime>(lastEditedAt);
+    if (!nullToAbsent || expiresAt != null) {
+      map['expires_at'] = Variable<DateTime>(expiresAt);
+    }
+    map['is_offline'] = Variable<bool>(isOffline);
+    map['sync_status'] = Variable<String>(syncStatus);
+    if (!nullToAbsent || lastSyncError != null) {
+      map['last_sync_error'] = Variable<String>(lastSyncError);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  DocumentDraftsCompanion toCompanion(bool nullToAbsent) {
+    return DocumentDraftsCompanion(
+      id: Value(id),
+      businessId: businessId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(businessId),
+      outletId: outletId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outletId),
+      outletName: outletName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outletName),
+      documentType: Value(documentType),
+      title: Value(title),
+      summaryMetaJson: Value(summaryMetaJson),
+      payloadJson: Value(payloadJson),
+      schemaVersion: Value(schemaVersion),
+      createdBy: Value(createdBy),
+      createdByName: createdByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdByName),
+      assignedTo: Value(assignedTo),
+      assignedToName: assignedToName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assignedToName),
+      assignedBy: assignedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assignedBy),
+      assignedByName: assignedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assignedByName),
+      assignedAt: assignedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assignedAt),
+      handoverNote: handoverNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(handoverNote),
+      lastEditedBy: lastEditedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastEditedBy),
+      lastEditedByName: lastEditedByName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastEditedByName),
+      lastEditedAt: Value(lastEditedAt),
+      expiresAt: expiresAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiresAt),
+      isOffline: Value(isOffline),
+      syncStatus: Value(syncStatus),
+      lastSyncError: lastSyncError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSyncError),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory DocumentDraftRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DocumentDraftRow(
+      id: serializer.fromJson<String>(json['id']),
+      businessId: serializer.fromJson<String?>(json['businessId']),
+      outletId: serializer.fromJson<String?>(json['outletId']),
+      outletName: serializer.fromJson<String?>(json['outletName']),
+      documentType: serializer.fromJson<String>(json['documentType']),
+      title: serializer.fromJson<String>(json['title']),
+      summaryMetaJson: serializer.fromJson<String>(json['summaryMetaJson']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      schemaVersion: serializer.fromJson<int>(json['schemaVersion']),
+      createdBy: serializer.fromJson<String>(json['createdBy']),
+      createdByName: serializer.fromJson<String?>(json['createdByName']),
+      assignedTo: serializer.fromJson<String>(json['assignedTo']),
+      assignedToName: serializer.fromJson<String?>(json['assignedToName']),
+      assignedBy: serializer.fromJson<String?>(json['assignedBy']),
+      assignedByName: serializer.fromJson<String?>(json['assignedByName']),
+      assignedAt: serializer.fromJson<DateTime?>(json['assignedAt']),
+      handoverNote: serializer.fromJson<String?>(json['handoverNote']),
+      lastEditedBy: serializer.fromJson<String?>(json['lastEditedBy']),
+      lastEditedByName: serializer.fromJson<String?>(json['lastEditedByName']),
+      lastEditedAt: serializer.fromJson<DateTime>(json['lastEditedAt']),
+      expiresAt: serializer.fromJson<DateTime?>(json['expiresAt']),
+      isOffline: serializer.fromJson<bool>(json['isOffline']),
+      syncStatus: serializer.fromJson<String>(json['syncStatus']),
+      lastSyncError: serializer.fromJson<String?>(json['lastSyncError']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'businessId': serializer.toJson<String?>(businessId),
+      'outletId': serializer.toJson<String?>(outletId),
+      'outletName': serializer.toJson<String?>(outletName),
+      'documentType': serializer.toJson<String>(documentType),
+      'title': serializer.toJson<String>(title),
+      'summaryMetaJson': serializer.toJson<String>(summaryMetaJson),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'schemaVersion': serializer.toJson<int>(schemaVersion),
+      'createdBy': serializer.toJson<String>(createdBy),
+      'createdByName': serializer.toJson<String?>(createdByName),
+      'assignedTo': serializer.toJson<String>(assignedTo),
+      'assignedToName': serializer.toJson<String?>(assignedToName),
+      'assignedBy': serializer.toJson<String?>(assignedBy),
+      'assignedByName': serializer.toJson<String?>(assignedByName),
+      'assignedAt': serializer.toJson<DateTime?>(assignedAt),
+      'handoverNote': serializer.toJson<String?>(handoverNote),
+      'lastEditedBy': serializer.toJson<String?>(lastEditedBy),
+      'lastEditedByName': serializer.toJson<String?>(lastEditedByName),
+      'lastEditedAt': serializer.toJson<DateTime>(lastEditedAt),
+      'expiresAt': serializer.toJson<DateTime?>(expiresAt),
+      'isOffline': serializer.toJson<bool>(isOffline),
+      'syncStatus': serializer.toJson<String>(syncStatus),
+      'lastSyncError': serializer.toJson<String?>(lastSyncError),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  DocumentDraftRow copyWith({
+    String? id,
+    Value<String?> businessId = const Value.absent(),
+    Value<String?> outletId = const Value.absent(),
+    Value<String?> outletName = const Value.absent(),
+    String? documentType,
+    String? title,
+    String? summaryMetaJson,
+    String? payloadJson,
+    int? schemaVersion,
+    String? createdBy,
+    Value<String?> createdByName = const Value.absent(),
+    String? assignedTo,
+    Value<String?> assignedToName = const Value.absent(),
+    Value<String?> assignedBy = const Value.absent(),
+    Value<String?> assignedByName = const Value.absent(),
+    Value<DateTime?> assignedAt = const Value.absent(),
+    Value<String?> handoverNote = const Value.absent(),
+    Value<String?> lastEditedBy = const Value.absent(),
+    Value<String?> lastEditedByName = const Value.absent(),
+    DateTime? lastEditedAt,
+    Value<DateTime?> expiresAt = const Value.absent(),
+    bool? isOffline,
+    String? syncStatus,
+    Value<String?> lastSyncError = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => DocumentDraftRow(
+    id: id ?? this.id,
+    businessId: businessId.present ? businessId.value : this.businessId,
+    outletId: outletId.present ? outletId.value : this.outletId,
+    outletName: outletName.present ? outletName.value : this.outletName,
+    documentType: documentType ?? this.documentType,
+    title: title ?? this.title,
+    summaryMetaJson: summaryMetaJson ?? this.summaryMetaJson,
+    payloadJson: payloadJson ?? this.payloadJson,
+    schemaVersion: schemaVersion ?? this.schemaVersion,
+    createdBy: createdBy ?? this.createdBy,
+    createdByName: createdByName.present
+        ? createdByName.value
+        : this.createdByName,
+    assignedTo: assignedTo ?? this.assignedTo,
+    assignedToName: assignedToName.present
+        ? assignedToName.value
+        : this.assignedToName,
+    assignedBy: assignedBy.present ? assignedBy.value : this.assignedBy,
+    assignedByName: assignedByName.present
+        ? assignedByName.value
+        : this.assignedByName,
+    assignedAt: assignedAt.present ? assignedAt.value : this.assignedAt,
+    handoverNote: handoverNote.present ? handoverNote.value : this.handoverNote,
+    lastEditedBy: lastEditedBy.present ? lastEditedBy.value : this.lastEditedBy,
+    lastEditedByName: lastEditedByName.present
+        ? lastEditedByName.value
+        : this.lastEditedByName,
+    lastEditedAt: lastEditedAt ?? this.lastEditedAt,
+    expiresAt: expiresAt.present ? expiresAt.value : this.expiresAt,
+    isOffline: isOffline ?? this.isOffline,
+    syncStatus: syncStatus ?? this.syncStatus,
+    lastSyncError: lastSyncError.present
+        ? lastSyncError.value
+        : this.lastSyncError,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  DocumentDraftRow copyWithCompanion(DocumentDraftsCompanion data) {
+    return DocumentDraftRow(
+      id: data.id.present ? data.id.value : this.id,
+      businessId: data.businessId.present
+          ? data.businessId.value
+          : this.businessId,
+      outletId: data.outletId.present ? data.outletId.value : this.outletId,
+      outletName: data.outletName.present
+          ? data.outletName.value
+          : this.outletName,
+      documentType: data.documentType.present
+          ? data.documentType.value
+          : this.documentType,
+      title: data.title.present ? data.title.value : this.title,
+      summaryMetaJson: data.summaryMetaJson.present
+          ? data.summaryMetaJson.value
+          : this.summaryMetaJson,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      schemaVersion: data.schemaVersion.present
+          ? data.schemaVersion.value
+          : this.schemaVersion,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+      createdByName: data.createdByName.present
+          ? data.createdByName.value
+          : this.createdByName,
+      assignedTo: data.assignedTo.present
+          ? data.assignedTo.value
+          : this.assignedTo,
+      assignedToName: data.assignedToName.present
+          ? data.assignedToName.value
+          : this.assignedToName,
+      assignedBy: data.assignedBy.present
+          ? data.assignedBy.value
+          : this.assignedBy,
+      assignedByName: data.assignedByName.present
+          ? data.assignedByName.value
+          : this.assignedByName,
+      assignedAt: data.assignedAt.present
+          ? data.assignedAt.value
+          : this.assignedAt,
+      handoverNote: data.handoverNote.present
+          ? data.handoverNote.value
+          : this.handoverNote,
+      lastEditedBy: data.lastEditedBy.present
+          ? data.lastEditedBy.value
+          : this.lastEditedBy,
+      lastEditedByName: data.lastEditedByName.present
+          ? data.lastEditedByName.value
+          : this.lastEditedByName,
+      lastEditedAt: data.lastEditedAt.present
+          ? data.lastEditedAt.value
+          : this.lastEditedAt,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      isOffline: data.isOffline.present ? data.isOffline.value : this.isOffline,
+      syncStatus: data.syncStatus.present
+          ? data.syncStatus.value
+          : this.syncStatus,
+      lastSyncError: data.lastSyncError.present
+          ? data.lastSyncError.value
+          : this.lastSyncError,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DocumentDraftRow(')
+          ..write('id: $id, ')
+          ..write('businessId: $businessId, ')
+          ..write('outletId: $outletId, ')
+          ..write('outletName: $outletName, ')
+          ..write('documentType: $documentType, ')
+          ..write('title: $title, ')
+          ..write('summaryMetaJson: $summaryMetaJson, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('schemaVersion: $schemaVersion, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('assignedTo: $assignedTo, ')
+          ..write('assignedToName: $assignedToName, ')
+          ..write('assignedBy: $assignedBy, ')
+          ..write('assignedByName: $assignedByName, ')
+          ..write('assignedAt: $assignedAt, ')
+          ..write('handoverNote: $handoverNote, ')
+          ..write('lastEditedBy: $lastEditedBy, ')
+          ..write('lastEditedByName: $lastEditedByName, ')
+          ..write('lastEditedAt: $lastEditedAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('isOffline: $isOffline, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('lastSyncError: $lastSyncError, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    businessId,
+    outletId,
+    outletName,
+    documentType,
+    title,
+    summaryMetaJson,
+    payloadJson,
+    schemaVersion,
+    createdBy,
+    createdByName,
+    assignedTo,
+    assignedToName,
+    assignedBy,
+    assignedByName,
+    assignedAt,
+    handoverNote,
+    lastEditedBy,
+    lastEditedByName,
+    lastEditedAt,
+    expiresAt,
+    isOffline,
+    syncStatus,
+    lastSyncError,
+    createdAt,
+    updatedAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DocumentDraftRow &&
+          other.id == this.id &&
+          other.businessId == this.businessId &&
+          other.outletId == this.outletId &&
+          other.outletName == this.outletName &&
+          other.documentType == this.documentType &&
+          other.title == this.title &&
+          other.summaryMetaJson == this.summaryMetaJson &&
+          other.payloadJson == this.payloadJson &&
+          other.schemaVersion == this.schemaVersion &&
+          other.createdBy == this.createdBy &&
+          other.createdByName == this.createdByName &&
+          other.assignedTo == this.assignedTo &&
+          other.assignedToName == this.assignedToName &&
+          other.assignedBy == this.assignedBy &&
+          other.assignedByName == this.assignedByName &&
+          other.assignedAt == this.assignedAt &&
+          other.handoverNote == this.handoverNote &&
+          other.lastEditedBy == this.lastEditedBy &&
+          other.lastEditedByName == this.lastEditedByName &&
+          other.lastEditedAt == this.lastEditedAt &&
+          other.expiresAt == this.expiresAt &&
+          other.isOffline == this.isOffline &&
+          other.syncStatus == this.syncStatus &&
+          other.lastSyncError == this.lastSyncError &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class DocumentDraftsCompanion extends UpdateCompanion<DocumentDraftRow> {
+  final Value<String> id;
+  final Value<String?> businessId;
+  final Value<String?> outletId;
+  final Value<String?> outletName;
+  final Value<String> documentType;
+  final Value<String> title;
+  final Value<String> summaryMetaJson;
+  final Value<String> payloadJson;
+  final Value<int> schemaVersion;
+  final Value<String> createdBy;
+  final Value<String?> createdByName;
+  final Value<String> assignedTo;
+  final Value<String?> assignedToName;
+  final Value<String?> assignedBy;
+  final Value<String?> assignedByName;
+  final Value<DateTime?> assignedAt;
+  final Value<String?> handoverNote;
+  final Value<String?> lastEditedBy;
+  final Value<String?> lastEditedByName;
+  final Value<DateTime> lastEditedAt;
+  final Value<DateTime?> expiresAt;
+  final Value<bool> isOffline;
+  final Value<String> syncStatus;
+  final Value<String?> lastSyncError;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const DocumentDraftsCompanion({
+    this.id = const Value.absent(),
+    this.businessId = const Value.absent(),
+    this.outletId = const Value.absent(),
+    this.outletName = const Value.absent(),
+    this.documentType = const Value.absent(),
+    this.title = const Value.absent(),
+    this.summaryMetaJson = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.schemaVersion = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.createdByName = const Value.absent(),
+    this.assignedTo = const Value.absent(),
+    this.assignedToName = const Value.absent(),
+    this.assignedBy = const Value.absent(),
+    this.assignedByName = const Value.absent(),
+    this.assignedAt = const Value.absent(),
+    this.handoverNote = const Value.absent(),
+    this.lastEditedBy = const Value.absent(),
+    this.lastEditedByName = const Value.absent(),
+    this.lastEditedAt = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.isOffline = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DocumentDraftsCompanion.insert({
+    required String id,
+    this.businessId = const Value.absent(),
+    this.outletId = const Value.absent(),
+    this.outletName = const Value.absent(),
+    required String documentType,
+    required String title,
+    this.summaryMetaJson = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.schemaVersion = const Value.absent(),
+    required String createdBy,
+    this.createdByName = const Value.absent(),
+    required String assignedTo,
+    this.assignedToName = const Value.absent(),
+    this.assignedBy = const Value.absent(),
+    this.assignedByName = const Value.absent(),
+    this.assignedAt = const Value.absent(),
+    this.handoverNote = const Value.absent(),
+    this.lastEditedBy = const Value.absent(),
+    this.lastEditedByName = const Value.absent(),
+    required DateTime lastEditedAt,
+    this.expiresAt = const Value.absent(),
+    this.isOffline = const Value.absent(),
+    this.syncStatus = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       documentType = Value(documentType),
+       title = Value(title),
+       createdBy = Value(createdBy),
+       assignedTo = Value(assignedTo),
+       lastEditedAt = Value(lastEditedAt),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<DocumentDraftRow> custom({
+    Expression<String>? id,
+    Expression<String>? businessId,
+    Expression<String>? outletId,
+    Expression<String>? outletName,
+    Expression<String>? documentType,
+    Expression<String>? title,
+    Expression<String>? summaryMetaJson,
+    Expression<String>? payloadJson,
+    Expression<int>? schemaVersion,
+    Expression<String>? createdBy,
+    Expression<String>? createdByName,
+    Expression<String>? assignedTo,
+    Expression<String>? assignedToName,
+    Expression<String>? assignedBy,
+    Expression<String>? assignedByName,
+    Expression<DateTime>? assignedAt,
+    Expression<String>? handoverNote,
+    Expression<String>? lastEditedBy,
+    Expression<String>? lastEditedByName,
+    Expression<DateTime>? lastEditedAt,
+    Expression<DateTime>? expiresAt,
+    Expression<bool>? isOffline,
+    Expression<String>? syncStatus,
+    Expression<String>? lastSyncError,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (businessId != null) 'business_id': businessId,
+      if (outletId != null) 'outlet_id': outletId,
+      if (outletName != null) 'outlet_name': outletName,
+      if (documentType != null) 'document_type': documentType,
+      if (title != null) 'title': title,
+      if (summaryMetaJson != null) 'summary_meta_json': summaryMetaJson,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (schemaVersion != null) 'schema_version': schemaVersion,
+      if (createdBy != null) 'created_by': createdBy,
+      if (createdByName != null) 'created_by_name': createdByName,
+      if (assignedTo != null) 'assigned_to': assignedTo,
+      if (assignedToName != null) 'assigned_to_name': assignedToName,
+      if (assignedBy != null) 'assigned_by': assignedBy,
+      if (assignedByName != null) 'assigned_by_name': assignedByName,
+      if (assignedAt != null) 'assigned_at': assignedAt,
+      if (handoverNote != null) 'handover_note': handoverNote,
+      if (lastEditedBy != null) 'last_edited_by': lastEditedBy,
+      if (lastEditedByName != null) 'last_edited_by_name': lastEditedByName,
+      if (lastEditedAt != null) 'last_edited_at': lastEditedAt,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (isOffline != null) 'is_offline': isOffline,
+      if (syncStatus != null) 'sync_status': syncStatus,
+      if (lastSyncError != null) 'last_sync_error': lastSyncError,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DocumentDraftsCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? businessId,
+    Value<String?>? outletId,
+    Value<String?>? outletName,
+    Value<String>? documentType,
+    Value<String>? title,
+    Value<String>? summaryMetaJson,
+    Value<String>? payloadJson,
+    Value<int>? schemaVersion,
+    Value<String>? createdBy,
+    Value<String?>? createdByName,
+    Value<String>? assignedTo,
+    Value<String?>? assignedToName,
+    Value<String?>? assignedBy,
+    Value<String?>? assignedByName,
+    Value<DateTime?>? assignedAt,
+    Value<String?>? handoverNote,
+    Value<String?>? lastEditedBy,
+    Value<String?>? lastEditedByName,
+    Value<DateTime>? lastEditedAt,
+    Value<DateTime?>? expiresAt,
+    Value<bool>? isOffline,
+    Value<String>? syncStatus,
+    Value<String?>? lastSyncError,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return DocumentDraftsCompanion(
+      id: id ?? this.id,
+      businessId: businessId ?? this.businessId,
+      outletId: outletId ?? this.outletId,
+      outletName: outletName ?? this.outletName,
+      documentType: documentType ?? this.documentType,
+      title: title ?? this.title,
+      summaryMetaJson: summaryMetaJson ?? this.summaryMetaJson,
+      payloadJson: payloadJson ?? this.payloadJson,
+      schemaVersion: schemaVersion ?? this.schemaVersion,
+      createdBy: createdBy ?? this.createdBy,
+      createdByName: createdByName ?? this.createdByName,
+      assignedTo: assignedTo ?? this.assignedTo,
+      assignedToName: assignedToName ?? this.assignedToName,
+      assignedBy: assignedBy ?? this.assignedBy,
+      assignedByName: assignedByName ?? this.assignedByName,
+      assignedAt: assignedAt ?? this.assignedAt,
+      handoverNote: handoverNote ?? this.handoverNote,
+      lastEditedBy: lastEditedBy ?? this.lastEditedBy,
+      lastEditedByName: lastEditedByName ?? this.lastEditedByName,
+      lastEditedAt: lastEditedAt ?? this.lastEditedAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      isOffline: isOffline ?? this.isOffline,
+      syncStatus: syncStatus ?? this.syncStatus,
+      lastSyncError: lastSyncError ?? this.lastSyncError,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (businessId.present) {
+      map['business_id'] = Variable<String>(businessId.value);
+    }
+    if (outletId.present) {
+      map['outlet_id'] = Variable<String>(outletId.value);
+    }
+    if (outletName.present) {
+      map['outlet_name'] = Variable<String>(outletName.value);
+    }
+    if (documentType.present) {
+      map['document_type'] = Variable<String>(documentType.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (summaryMetaJson.present) {
+      map['summary_meta_json'] = Variable<String>(summaryMetaJson.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (schemaVersion.present) {
+      map['schema_version'] = Variable<int>(schemaVersion.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (createdByName.present) {
+      map['created_by_name'] = Variable<String>(createdByName.value);
+    }
+    if (assignedTo.present) {
+      map['assigned_to'] = Variable<String>(assignedTo.value);
+    }
+    if (assignedToName.present) {
+      map['assigned_to_name'] = Variable<String>(assignedToName.value);
+    }
+    if (assignedBy.present) {
+      map['assigned_by'] = Variable<String>(assignedBy.value);
+    }
+    if (assignedByName.present) {
+      map['assigned_by_name'] = Variable<String>(assignedByName.value);
+    }
+    if (assignedAt.present) {
+      map['assigned_at'] = Variable<DateTime>(assignedAt.value);
+    }
+    if (handoverNote.present) {
+      map['handover_note'] = Variable<String>(handoverNote.value);
+    }
+    if (lastEditedBy.present) {
+      map['last_edited_by'] = Variable<String>(lastEditedBy.value);
+    }
+    if (lastEditedByName.present) {
+      map['last_edited_by_name'] = Variable<String>(lastEditedByName.value);
+    }
+    if (lastEditedAt.present) {
+      map['last_edited_at'] = Variable<DateTime>(lastEditedAt.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (isOffline.present) {
+      map['is_offline'] = Variable<bool>(isOffline.value);
+    }
+    if (syncStatus.present) {
+      map['sync_status'] = Variable<String>(syncStatus.value);
+    }
+    if (lastSyncError.present) {
+      map['last_sync_error'] = Variable<String>(lastSyncError.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DocumentDraftsCompanion(')
+          ..write('id: $id, ')
+          ..write('businessId: $businessId, ')
+          ..write('outletId: $outletId, ')
+          ..write('outletName: $outletName, ')
+          ..write('documentType: $documentType, ')
+          ..write('title: $title, ')
+          ..write('summaryMetaJson: $summaryMetaJson, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('schemaVersion: $schemaVersion, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('createdByName: $createdByName, ')
+          ..write('assignedTo: $assignedTo, ')
+          ..write('assignedToName: $assignedToName, ')
+          ..write('assignedBy: $assignedBy, ')
+          ..write('assignedByName: $assignedByName, ')
+          ..write('assignedAt: $assignedAt, ')
+          ..write('handoverNote: $handoverNote, ')
+          ..write('lastEditedBy: $lastEditedBy, ')
+          ..write('lastEditedByName: $lastEditedByName, ')
+          ..write('lastEditedAt: $lastEditedAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('isOffline: $isOffline, ')
+          ..write('syncStatus: $syncStatus, ')
+          ..write('lastSyncError: $lastSyncError, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -25463,6 +26926,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StockTransfersTable stockTransfers = $StockTransfersTable(this);
   late final $StockTransferItemsTable stockTransferItems =
       $StockTransferItemsTable(this);
+  late final $DocumentDraftsTable documentDrafts = $DocumentDraftsTable(this);
   late final Index idxVariantGroupsProductId = Index(
     'idx_variant_groups_product_id',
     'CREATE INDEX idx_variant_groups_product_id ON variant_groups (product_id)',
@@ -25547,6 +27011,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_stock_tf_items_tf_id',
     'CREATE INDEX idx_stock_tf_items_tf_id ON stock_transfer_items (stock_transfer_id)',
   );
+  late final Index idxDocDraftsAssignedTypeUpdated = Index(
+    'idx_doc_drafts_assigned_type_updated',
+    'CREATE INDEX idx_doc_drafts_assigned_type_updated ON document_drafts (assigned_to, document_type, updated_at)',
+  );
+  late final Index idxDocDraftsCreatorAssigned = Index(
+    'idx_doc_drafts_creator_assigned',
+    'CREATE INDEX idx_doc_drafts_creator_assigned ON document_drafts (created_by, assigned_to)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -25587,6 +27059,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stockConversionLines,
     stockTransfers,
     stockTransferItems,
+    documentDrafts,
     idxVariantGroupsProductId,
     idxProductModifierGroupsProductId,
     idxProductPricesProductId,
@@ -25608,6 +27081,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxStockTfStatusCreated,
     idxStockTfNumber,
     idxStockTfItemsTfId,
+    idxDocDraftsAssignedTypeUpdated,
+    idxDocDraftsCreatorAssigned,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -43747,6 +45222,647 @@ typedef $$StockTransferItemsTableProcessedTableManager =
       StockTransferItemRow,
       PrefetchHooks Function({bool stockTransferId})
     >;
+typedef $$DocumentDraftsTableCreateCompanionBuilder =
+    DocumentDraftsCompanion Function({
+      required String id,
+      Value<String?> businessId,
+      Value<String?> outletId,
+      Value<String?> outletName,
+      required String documentType,
+      required String title,
+      Value<String> summaryMetaJson,
+      Value<String> payloadJson,
+      Value<int> schemaVersion,
+      required String createdBy,
+      Value<String?> createdByName,
+      required String assignedTo,
+      Value<String?> assignedToName,
+      Value<String?> assignedBy,
+      Value<String?> assignedByName,
+      Value<DateTime?> assignedAt,
+      Value<String?> handoverNote,
+      Value<String?> lastEditedBy,
+      Value<String?> lastEditedByName,
+      required DateTime lastEditedAt,
+      Value<DateTime?> expiresAt,
+      Value<bool> isOffline,
+      Value<String> syncStatus,
+      Value<String?> lastSyncError,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$DocumentDraftsTableUpdateCompanionBuilder =
+    DocumentDraftsCompanion Function({
+      Value<String> id,
+      Value<String?> businessId,
+      Value<String?> outletId,
+      Value<String?> outletName,
+      Value<String> documentType,
+      Value<String> title,
+      Value<String> summaryMetaJson,
+      Value<String> payloadJson,
+      Value<int> schemaVersion,
+      Value<String> createdBy,
+      Value<String?> createdByName,
+      Value<String> assignedTo,
+      Value<String?> assignedToName,
+      Value<String?> assignedBy,
+      Value<String?> assignedByName,
+      Value<DateTime?> assignedAt,
+      Value<String?> handoverNote,
+      Value<String?> lastEditedBy,
+      Value<String?> lastEditedByName,
+      Value<DateTime> lastEditedAt,
+      Value<DateTime?> expiresAt,
+      Value<bool> isOffline,
+      Value<String> syncStatus,
+      Value<String?> lastSyncError,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$DocumentDraftsTableFilterComposer
+    extends Composer<_$AppDatabase, $DocumentDraftsTable> {
+  $$DocumentDraftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get businessId => $composableBuilder(
+    column: $table.businessId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outletName => $composableBuilder(
+    column: $table.outletName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summaryMetaJson => $composableBuilder(
+    column: $table.summaryMetaJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get schemaVersion => $composableBuilder(
+    column: $table.schemaVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdByName => $composableBuilder(
+    column: $table.createdByName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assignedTo => $composableBuilder(
+    column: $table.assignedTo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assignedToName => $composableBuilder(
+    column: $table.assignedToName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assignedBy => $composableBuilder(
+    column: $table.assignedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assignedByName => $composableBuilder(
+    column: $table.assignedByName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get assignedAt => $composableBuilder(
+    column: $table.assignedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get handoverNote => $composableBuilder(
+    column: $table.handoverNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastEditedBy => $composableBuilder(
+    column: $table.lastEditedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastEditedByName => $composableBuilder(
+    column: $table.lastEditedByName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastEditedAt => $composableBuilder(
+    column: $table.lastEditedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isOffline => $composableBuilder(
+    column: $table.isOffline,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DocumentDraftsTableOrderingComposer
+    extends Composer<_$AppDatabase, $DocumentDraftsTable> {
+  $$DocumentDraftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get businessId => $composableBuilder(
+    column: $table.businessId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outletName => $composableBuilder(
+    column: $table.outletName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summaryMetaJson => $composableBuilder(
+    column: $table.summaryMetaJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get schemaVersion => $composableBuilder(
+    column: $table.schemaVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdByName => $composableBuilder(
+    column: $table.createdByName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assignedTo => $composableBuilder(
+    column: $table.assignedTo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assignedToName => $composableBuilder(
+    column: $table.assignedToName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assignedBy => $composableBuilder(
+    column: $table.assignedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assignedByName => $composableBuilder(
+    column: $table.assignedByName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get assignedAt => $composableBuilder(
+    column: $table.assignedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get handoverNote => $composableBuilder(
+    column: $table.handoverNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastEditedBy => $composableBuilder(
+    column: $table.lastEditedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastEditedByName => $composableBuilder(
+    column: $table.lastEditedByName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastEditedAt => $composableBuilder(
+    column: $table.lastEditedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isOffline => $composableBuilder(
+    column: $table.isOffline,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DocumentDraftsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DocumentDraftsTable> {
+  $$DocumentDraftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get businessId => $composableBuilder(
+    column: $table.businessId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get outletId =>
+      $composableBuilder(column: $table.outletId, builder: (column) => column);
+
+  GeneratedColumn<String> get outletName => $composableBuilder(
+    column: $table.outletName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get summaryMetaJson => $composableBuilder(
+    column: $table.summaryMetaJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get schemaVersion => $composableBuilder(
+    column: $table.schemaVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByName => $composableBuilder(
+    column: $table.createdByName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get assignedTo => $composableBuilder(
+    column: $table.assignedTo,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get assignedToName => $composableBuilder(
+    column: $table.assignedToName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get assignedBy => $composableBuilder(
+    column: $table.assignedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get assignedByName => $composableBuilder(
+    column: $table.assignedByName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get assignedAt => $composableBuilder(
+    column: $table.assignedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get handoverNote => $composableBuilder(
+    column: $table.handoverNote,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastEditedBy => $composableBuilder(
+    column: $table.lastEditedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastEditedByName => $composableBuilder(
+    column: $table.lastEditedByName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastEditedAt => $composableBuilder(
+    column: $table.lastEditedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isOffline =>
+      $composableBuilder(column: $table.isOffline, builder: (column) => column);
+
+  GeneratedColumn<String> get syncStatus => $composableBuilder(
+    column: $table.syncStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$DocumentDraftsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DocumentDraftsTable,
+          DocumentDraftRow,
+          $$DocumentDraftsTableFilterComposer,
+          $$DocumentDraftsTableOrderingComposer,
+          $$DocumentDraftsTableAnnotationComposer,
+          $$DocumentDraftsTableCreateCompanionBuilder,
+          $$DocumentDraftsTableUpdateCompanionBuilder,
+          (
+            DocumentDraftRow,
+            BaseReferences<
+              _$AppDatabase,
+              $DocumentDraftsTable,
+              DocumentDraftRow
+            >,
+          ),
+          DocumentDraftRow,
+          PrefetchHooks Function()
+        > {
+  $$DocumentDraftsTableTableManager(
+    _$AppDatabase db,
+    $DocumentDraftsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DocumentDraftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DocumentDraftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DocumentDraftsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> businessId = const Value.absent(),
+                Value<String?> outletId = const Value.absent(),
+                Value<String?> outletName = const Value.absent(),
+                Value<String> documentType = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> summaryMetaJson = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<int> schemaVersion = const Value.absent(),
+                Value<String> createdBy = const Value.absent(),
+                Value<String?> createdByName = const Value.absent(),
+                Value<String> assignedTo = const Value.absent(),
+                Value<String?> assignedToName = const Value.absent(),
+                Value<String?> assignedBy = const Value.absent(),
+                Value<String?> assignedByName = const Value.absent(),
+                Value<DateTime?> assignedAt = const Value.absent(),
+                Value<String?> handoverNote = const Value.absent(),
+                Value<String?> lastEditedBy = const Value.absent(),
+                Value<String?> lastEditedByName = const Value.absent(),
+                Value<DateTime> lastEditedAt = const Value.absent(),
+                Value<DateTime?> expiresAt = const Value.absent(),
+                Value<bool> isOffline = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DocumentDraftsCompanion(
+                id: id,
+                businessId: businessId,
+                outletId: outletId,
+                outletName: outletName,
+                documentType: documentType,
+                title: title,
+                summaryMetaJson: summaryMetaJson,
+                payloadJson: payloadJson,
+                schemaVersion: schemaVersion,
+                createdBy: createdBy,
+                createdByName: createdByName,
+                assignedTo: assignedTo,
+                assignedToName: assignedToName,
+                assignedBy: assignedBy,
+                assignedByName: assignedByName,
+                assignedAt: assignedAt,
+                handoverNote: handoverNote,
+                lastEditedBy: lastEditedBy,
+                lastEditedByName: lastEditedByName,
+                lastEditedAt: lastEditedAt,
+                expiresAt: expiresAt,
+                isOffline: isOffline,
+                syncStatus: syncStatus,
+                lastSyncError: lastSyncError,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> businessId = const Value.absent(),
+                Value<String?> outletId = const Value.absent(),
+                Value<String?> outletName = const Value.absent(),
+                required String documentType,
+                required String title,
+                Value<String> summaryMetaJson = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<int> schemaVersion = const Value.absent(),
+                required String createdBy,
+                Value<String?> createdByName = const Value.absent(),
+                required String assignedTo,
+                Value<String?> assignedToName = const Value.absent(),
+                Value<String?> assignedBy = const Value.absent(),
+                Value<String?> assignedByName = const Value.absent(),
+                Value<DateTime?> assignedAt = const Value.absent(),
+                Value<String?> handoverNote = const Value.absent(),
+                Value<String?> lastEditedBy = const Value.absent(),
+                Value<String?> lastEditedByName = const Value.absent(),
+                required DateTime lastEditedAt,
+                Value<DateTime?> expiresAt = const Value.absent(),
+                Value<bool> isOffline = const Value.absent(),
+                Value<String> syncStatus = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => DocumentDraftsCompanion.insert(
+                id: id,
+                businessId: businessId,
+                outletId: outletId,
+                outletName: outletName,
+                documentType: documentType,
+                title: title,
+                summaryMetaJson: summaryMetaJson,
+                payloadJson: payloadJson,
+                schemaVersion: schemaVersion,
+                createdBy: createdBy,
+                createdByName: createdByName,
+                assignedTo: assignedTo,
+                assignedToName: assignedToName,
+                assignedBy: assignedBy,
+                assignedByName: assignedByName,
+                assignedAt: assignedAt,
+                handoverNote: handoverNote,
+                lastEditedBy: lastEditedBy,
+                lastEditedByName: lastEditedByName,
+                lastEditedAt: lastEditedAt,
+                expiresAt: expiresAt,
+                isOffline: isOffline,
+                syncStatus: syncStatus,
+                lastSyncError: lastSyncError,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DocumentDraftsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DocumentDraftsTable,
+      DocumentDraftRow,
+      $$DocumentDraftsTableFilterComposer,
+      $$DocumentDraftsTableOrderingComposer,
+      $$DocumentDraftsTableAnnotationComposer,
+      $$DocumentDraftsTableCreateCompanionBuilder,
+      $$DocumentDraftsTableUpdateCompanionBuilder,
+      (
+        DocumentDraftRow,
+        BaseReferences<_$AppDatabase, $DocumentDraftsTable, DocumentDraftRow>,
+      ),
+      DocumentDraftRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -43835,4 +45951,6 @@ class $AppDatabaseManager {
       $$StockTransfersTableTableManager(_db, _db.stockTransfers);
   $$StockTransferItemsTableTableManager get stockTransferItems =>
       $$StockTransferItemsTableTableManager(_db, _db.stockTransferItems);
+  $$DocumentDraftsTableTableManager get documentDrafts =>
+      $$DocumentDraftsTableTableManager(_db, _db.documentDrafts);
 }

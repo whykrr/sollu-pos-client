@@ -13,6 +13,7 @@ import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/features/document_draft/data/document_draft_repository.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 
 class StockConversionRepository {
@@ -21,6 +22,7 @@ class StockConversionRepository {
   final SyncOutboxDao _outboxDao;
   final OutletSettingsService _settingsService;
   final SyncEngine? _syncEngine;
+  final DocumentDraftRepository? _draftRepository;
   final Uuid _uuid = const Uuid();
   final Map<String, List<String>> _actorOutletIdsCache = {};
 
@@ -40,11 +42,13 @@ class StockConversionRepository {
     required SyncOutboxDao outboxDao,
     required OutletSettingsService settingsService,
     SyncEngine? syncEngine,
+    DocumentDraftRepository? draftRepository,
   }) : _db = db,
        _dioClient = dioClient,
        _outboxDao = outboxDao,
        _settingsService = settingsService,
-       _syncEngine = syncEngine;
+       _syncEngine = syncEngine,
+       _draftRepository = draftRepository;
 
   String? get currentOutletId =>
       _settingsService.getOutletProfile()?['id']?.toString();
@@ -55,6 +59,7 @@ class StockConversionRepository {
 
   Stream<List<StockConversionRow>> watchLocalConversions() {
     return (_db.select(_db.stockConversions)
+          ..where((t) => t.status.isNotValue('draft'))
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
         .watch();
   }
@@ -168,6 +173,7 @@ class StockConversionRepository {
         'sort': filter.sortField.apiField,
         'direction': filter.sortAscending ? 'asc' : 'desc',
         'conversion_type': filter.conversionType.value,
+        'exclude_drafts': 1,
       };
       if (actorId != null && actorId.isNotEmpty) {
         queryParams['actor_id'] = actorId;
@@ -393,6 +399,7 @@ class StockConversionRepository {
     List<ConversionFormMultiLine> sources = const [],
     List<ConversionFormMultiLine> targets = const [],
     String? notes,
+    String? draftId,
   }) async {
     final validationMsg = _validateFormPayload(
       conversionType: conversionType,
@@ -420,6 +427,8 @@ class StockConversionRepository {
     final now = DateTime.now();
     final apiPayload = <String, dynamic>{
       'id': conversionId,
+      if (!isDraft && draftId != null && draftId.isNotEmpty)
+        'draft_id': draftId,
       'actor_id': actorId,
       if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
       'conversion_type': conversionType.value,
@@ -462,6 +471,9 @@ class StockConversionRepository {
       final data = _extractDataMap(response.data);
       if (data != null) {
         await _applyRemoteMutationResponse(data);
+        if (!isDraft && draftId != null && draftId.isNotEmpty) {
+          await _draftRepository?.consumeLocalDraftOnPublish(draftId);
+        }
         final detail = await getLocalConversionDetail(conversionId);
         return ConversionActionResult(
           success: true,
@@ -619,6 +631,9 @@ class StockConversionRepository {
       );
     });
 
+    if (!isDraft && draftId != null && draftId.isNotEmpty) {
+      await _draftRepository?.consumeLocalDraftOnPublish(draftId);
+    }
     _syncEngine?.schedulePush(trigger: SyncTrigger.manual);
     final detail = await getLocalConversionDetail(conversionId);
 
@@ -651,6 +666,7 @@ class StockConversionRepository {
     List<ConversionFormMultiLine> sources = const [],
     List<ConversionFormMultiLine> targets = const [],
     String? notes,
+    String? draftId,
   }) async {
     final validationMsg = _validateFormPayload(
       conversionType: conversionType,
@@ -681,6 +697,8 @@ class StockConversionRepository {
 
     final apiPayload = <String, dynamic>{
       'id': conversionId,
+      if (!isDraft && draftId != null && draftId.isNotEmpty)
+        'draft_id': draftId,
       'actor_id': actorId,
       if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
       'conversion_type': conversionType.value,
@@ -888,6 +906,9 @@ class StockConversionRepository {
       );
     });
 
+    if (!isDraft && draftId != null && draftId.isNotEmpty) {
+      await _draftRepository?.consumeLocalDraftOnPublish(draftId);
+    }
     _syncEngine?.schedulePush(trigger: SyncTrigger.manual);
     final detail = await getLocalConversionDetail(conversionId);
 

@@ -64,6 +64,15 @@ class ApiEndpoints {
       '$stockTransfersV2/$id/receive';
   static String stockTransferVoidV2(String id) => '$stockTransfersV2/$id/void';
 
+  // --- Pusat Draf Dokumen (Document Draft Center V2) ---
+  static const String draftsV2 = '$posV2Prefix/drafts';
+  static const String draftsCountsV2 = '$draftsV2/counts';
+  static String draftDetailV2(String id) => '$draftsV2/$id';
+  static String draftAssignableUsersV2(String id) =>
+      '$draftsV2/$id/assignable-users';
+  static String draftAssignV2(String id) => '$draftsV2/$id/assign';
+  static String draftReclaimV2(String id) => '$draftsV2/$id/reclaim';
+
   // --- Device Management & Pairing ---
   static const String deviceConnect = '$posPrefix/device/connect';
   static const String deviceStatus = '$posPrefix/device/status';

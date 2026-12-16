@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
@@ -14,6 +15,8 @@ import 'package:sollu_pos_client/core/widgets/filter/sollu_action_bar.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_dropdown.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/module_drafts_button.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/domain/stock_transfer_models.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/presentation/providers/stock_transfer_providers.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/presentation/widgets/transfer_detail_dialog.dart';
@@ -21,7 +24,9 @@ import 'package:sollu_pos_client/features/inventory_transfer/presentation/widget
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 class StockTransfersScreen extends ConsumerStatefulWidget {
-  const StockTransfersScreen({super.key});
+  final DocumentDraftItem? initialDraft;
+
+  const StockTransfersScreen({super.key, this.initialDraft});
 
   @override
   ConsumerState<StockTransfersScreen> createState() =>
@@ -53,7 +58,12 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
       _searchController.text = initialSearch;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fetchRemote(page: 1);
+      if (!mounted) return;
+      _fetchRemote(page: 1);
+      final draft = widget.initialDraft;
+      if (draft != null) {
+        _openCreateForm(initialDraft: draft);
+      }
     });
   }
 
@@ -104,22 +114,11 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
     });
   }
 
-  Future<void> _openCreateForm() async {
-    final saved = await TransferFormDialog.show(context);
-    if (saved == true && mounted) {
-      _fetchRemote(page: 1);
-    }
-  }
-
-  Future<void> _openEditForm(StockTransferRow row) async {
-    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString();
-    final repo = ref.read(stockTransferRepositoryProvider);
-    final detail =
-        await repo.fetchRemoteTransferDetail(row.id, actorId: actorId) ??
-        await repo.getLocalTransferDetail(row.id);
-    if (!mounted || detail == null) return;
-
-    final saved = await TransferFormDialog.show(context, existing: detail);
+  Future<void> _openCreateForm({DocumentDraftItem? initialDraft}) async {
+    final saved = await TransferFormDialog.show(
+      context,
+      initialDraft: initialDraft,
+    );
     if (saved == true && mounted) {
       _fetchRemote(page: 1);
     }
@@ -406,7 +405,11 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                       value: filter.status,
                       allOptionLabel: 'Semua Status',
                       options: StockTransferStatus.values
-                          .where((s) => s != StockTransferStatus.approved)
+                          .where(
+                            (s) =>
+                                s != StockTransferStatus.approved &&
+                                s != StockTransferStatus.draft,
+                          )
                           .map(
                             (s) => SolluFilterOption<String?>(
                               value: s.value,
@@ -461,6 +464,12 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                     },
                   ),
                   tools: [
+                    if (policy.canCreate)
+                      ModuleDraftsButton(
+                        documentType: PosDraftDocumentType.stockTransfer,
+                        onResumeDraft: (draft) =>
+                            _openCreateForm(initialDraft: draft),
+                      ),
                     if (filter.hasActiveFilters)
                       TextButton.icon(
                         onPressed: _resetAllFilters,
@@ -720,16 +729,7 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                         width: 90,
                         child: Row(
                           children: [
-                            if (status == StockTransferStatus.draft &&
-                                policy.canEditAtCurrentOutlet(
-                                  row,
-                                  currentOutletId,
-                                ))
-                              TextButton(
-                                onPressed: () => _openEditForm(row),
-                                child: const Text('Edit'),
-                              )
-                            else if (status == StockTransferStatus.inTransit &&
+                            if (status == StockTransferStatus.inTransit &&
                                 policy.canReceiveAtCurrentOutlet(
                                   row,
                                   currentOutletId,

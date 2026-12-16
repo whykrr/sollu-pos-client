@@ -16,6 +16,7 @@ import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/widgets/employee_login_dialog.dart';
 import 'package:sollu_pos_client/features/dashboard/presentation/providers/dashboard_kpi_provider.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
@@ -28,6 +29,7 @@ class _DashboardModuleItem {
   final IconData icon;
   final Color accentColor;
   final bool isPrimary;
+  final int badgeCount;
 
   const _DashboardModuleItem({
     required this.title,
@@ -36,6 +38,7 @@ class _DashboardModuleItem {
     required this.icon,
     required this.accentColor,
     this.isPrimary = false,
+    this.badgeCount = 0,
   });
 }
 
@@ -76,6 +79,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     required bool canShowStockAdjustments,
     required bool canShowStockConversions,
     required bool canShowStockTransfers,
+    required int myDraftCount,
   }) {
     return [
       const _DashboardModuleItem(
@@ -123,6 +127,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           route: '/stock-transfers',
           icon: Icons.local_shipping_outlined,
           accentColor: SolluColors.primary,
+        ),
+      if (canShowStockAdjustments ||
+          canShowStockConversions ||
+          canShowStockTransfers)
+        _DashboardModuleItem(
+          title: 'Pusat Draf',
+          subtitle: 'Lanjutkan atau serahkan draf dokumen inventori Anda',
+          route: '/drafts',
+          icon: Icons.bookmark_border_rounded,
+          accentColor: SolluColors.secondary,
+          badgeCount: myDraftCount,
         ),
       const _DashboardModuleItem(
         title: 'Pengaturan',
@@ -192,7 +207,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final outletProfile = ref.watch(outletProfileProvider);
     final featureGating = ref.watch(featureGatingProvider);
     final kpi = ref.watch(dashboardKpiProvider);
+    final myDraftCount = ref.watch(myDraftCountProvider).value ?? 0;
     ref.watch(syncStatusProvider);
+
+    ref.listen<Map<String, dynamic>?>(activeEmployeeProvider, (prev, next) {
+      final prevId = prev?['id']?.toString();
+      final nextId = next?['id']?.toString();
+      if (nextId != null && nextId.isNotEmpty && nextId != prevId) {
+        ref
+            .read(documentDraftRepositoryProvider)
+            .refreshMyDraftsFromServer(actorId: nextId);
+      }
+    });
 
     final canShowStockAdjustments =
         featureGating.canUseStockAdjustments() &&
@@ -213,6 +239,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       canShowStockAdjustments: canShowStockAdjustments,
       canShowStockConversions: canShowStockConversions,
       canShowStockTransfers: canShowStockTransfers,
+      myDraftCount: myDraftCount,
     );
     final safeFocusedIndex = _focusedIndex.clamp(0, modules.length - 1);
 
@@ -918,6 +945,27 @@ class _DashboardModuleCardState extends State<_DashboardModuleCard> {
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
                                   color: SolluColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (item.badgeCount > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: SolluColors.secondary,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                '${item.badgeCount}',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),

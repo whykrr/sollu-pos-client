@@ -8,6 +8,7 @@ import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart'
     show dioClientProvider;
+import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/data/stock_adjustment_repository.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/domain/stock_adjustment_models.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/supervisor_challenge_dialog.dart';
@@ -22,6 +23,7 @@ final stockAdjustmentRepositoryProvider = Provider<StockAdjustmentRepository>((
     outboxDao: ref.watch(syncOutboxDaoProvider),
     settingsService: ref.watch(outletSettingsServiceProvider),
     syncEngine: ref.watch(syncEngineProvider),
+    draftRepository: ref.watch(documentDraftRepositoryProvider),
   );
 });
 

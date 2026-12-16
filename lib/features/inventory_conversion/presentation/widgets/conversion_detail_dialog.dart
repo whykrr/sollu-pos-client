@@ -13,7 +13,6 @@ import 'package:sollu_pos_client/features/inventory_adjustment/presentation/prov
 import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conversion_pdf_service.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/providers/stock_conversion_providers.dart';
-import 'package:sollu_pos_client/features/inventory_conversion/presentation/widgets/conversion_form_dialog.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/widgets/conversion_receive_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
@@ -142,62 +141,6 @@ class _ConversionDetailDialogState
     );
     ctrl.dispose();
     return res;
-  }
-
-  Future<void> _handleEdit(StockConversionWithItems detail) async {
-    Navigator.of(context).pop(false);
-    await ConversionFormDialog.show(context, existing: detail);
-  }
-
-  Future<void> _handleDelete(StockConversionWithItems detail) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Draf Konversi Ini?'),
-        content: const Text(
-          'Draf yang dihapus tidak bisa dikembalikan lagi ya.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SolluColors.danger,
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            child: const Text('Hapus Draf'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    final actorId = ref.read(inventoryConversionPolicyProvider).activeEmployeeId;
-    if (actorId == null || actorId.isEmpty) return;
-
-    setState(() => _isProcessing = true);
-    final res = await ref
-        .read(stockConversionRepositoryProvider)
-        .deleteDraftConversion(
-          conversionId: detail.header.id,
-          actorId: actorId,
-        );
-    if (!mounted) return;
-    setState(() => _isProcessing = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(res.message),
-        backgroundColor: res.success ? SolluColors.success : SolluColors.danger,
-      ),
-    );
-    if (res.success) {
-      Navigator.of(context).pop(true);
-    }
   }
 
   Future<void> _handleApprove(StockConversionWithItems detail) async {
@@ -680,45 +623,6 @@ class _ConversionDetailDialogState
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          if (status == StockConversionStatus.draft &&
-                              isOriginOutlet &&
-                              policy.canDeleteDirectly)
-                            OutlinedButton(
-                              onPressed: _isProcessing
-                                  ? null
-                                  : () => _handleDelete(detail),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: SolluColors.danger,
-                                side: const BorderSide(
-                                  color: Color(0xFFFECACA),
-                                ),
-                                minimumSize: const Size(0, 34),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              child: const Text('Hapus Draf'),
-                            ),
-
-                          if (status == StockConversionStatus.draft &&
-                              isOriginOutlet &&
-                              policy.canUpdate)
-                            ElevatedButton(
-                              onPressed: _isProcessing || policy.isStockFrozen
-                                  ? null
-                                  : () => _handleEdit(detail),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: SolluColors.primary,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                minimumSize: const Size(0, 34),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              child: const Text('Edit Draf'),
-                            ),
-
                           if (status == StockConversionStatus.pendingApproval &&
                               isOriginOutlet &&
                               policy.canShowReviewActions) ...[

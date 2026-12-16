@@ -262,11 +262,13 @@ void main() {
           findsOneWidget,
         );
 
-        // 8. Dirty guard when tapping Batal
+        // 8. 3-option Dirty guard when tapping Batal
         await tester.tap(find.text('Batal'));
         await tester.pumpAndSettle();
-        expect(find.text('Buang Perubahan?'), findsOneWidget);
-        await tester.tap(find.text('Lanjut Edit'));
+        expect(find.text('Perubahan Belum Disimpan'), findsOneWidget);
+        expect(find.text('Simpan ke Draf'), findsOneWidget);
+        expect(find.text('Buang Perubahan'), findsOneWidget);
+        await tester.tap(find.text('Lanjut Mengisi'));
         await tester.pumpAndSettle();
         expect(find.text('Buat Konversi Stok'), findsOneWidget);
       },

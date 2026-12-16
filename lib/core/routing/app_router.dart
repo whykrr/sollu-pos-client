@@ -6,6 +6,8 @@ import 'package:sollu_pos_client/features/auth/presentation/pages/splash_screen.
 import 'package:sollu_pos_client/features/auth/presentation/pages/login_screen.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/dashboard/presentation/pages/dashboard_screen.dart';
+import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/pages/draft_center_screen.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/pages/stock_adjustments_screen.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/pages/stock_conversions_screen.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/presentation/pages/stock_transfers_screen.dart';
@@ -137,31 +139,55 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: '/stock-adjustments',
+        path: '/drafts',
         pageBuilder: (context, state) => CustomTransitionPage(
-          child: const StockAdjustmentsScreen(),
+          child: const DraftCenterScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(opacity: animation, child: child);
           },
         ),
+      ),
+      GoRoute(
+        path: '/stock-adjustments',
+        pageBuilder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          final resumeDraft = extra?['resumeDraft'] as DocumentDraftItem?;
+          return CustomTransitionPage(
+            child: StockAdjustmentsScreen(initialDraft: resumeDraft),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  return FadeTransition(opacity: animation, child: child);
+                },
+          );
+        },
       ),
       GoRoute(
         path: '/stock-conversions',
-        pageBuilder: (context, state) => CustomTransitionPage(
-          child: const StockConversionsScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-        ),
+        pageBuilder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          final resumeDraft = extra?['resumeDraft'] as DocumentDraftItem?;
+          return CustomTransitionPage(
+            child: StockConversionsScreen(initialDraft: resumeDraft),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  return FadeTransition(opacity: animation, child: child);
+                },
+          );
+        },
       ),
       GoRoute(
         path: '/stock-transfers',
-        pageBuilder: (context, state) => CustomTransitionPage(
-          child: const StockTransfersScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-        ),
+        pageBuilder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          final resumeDraft = extra?['resumeDraft'] as DocumentDraftItem?;
+          return CustomTransitionPage(
+            child: StockTransfersScreen(initialDraft: resumeDraft),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  return FadeTransition(opacity: animation, child: child);
+                },
+          );
+        },
       ),
     ],
   );

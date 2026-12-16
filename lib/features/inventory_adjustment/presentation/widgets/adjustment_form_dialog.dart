@@ -1,28 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/pos_draft_dirty_guard_dialog.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/pos_draft_form_footer.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/data/stock_adjustment_pdf_service.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/domain/stock_adjustment_models.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/providers/stock_adjustment_providers.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/widgets/adjustment_item_picker_dialog.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 /// Create / Edit Draft Stock Adjustment dialog — 1:1 parity with `AdjustmentFormPopUp.vue`.
 class AdjustmentFormDialog extends ConsumerStatefulWidget {
   final StockAdjustmentWithItems? existing;
+  final DocumentDraftItem? initialDraft;
 
-  const AdjustmentFormDialog({super.key, this.existing});
+  const AdjustmentFormDialog({super.key, this.existing, this.initialDraft});
 
   static Future<bool?> show(
     BuildContext context, {
     StockAdjustmentWithItems? existing,
+    DocumentDraftItem? initialDraft,
   }) {
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AdjustmentFormDialog(existing: existing),
+      builder: (_) => AdjustmentFormDialog(
+        existing: existing,
+        initialDraft: initialDraft,
+      ),
     );
   }
 
@@ -41,14 +52,18 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
   bool _notesExpanded = false;
   bool _isDirty = false;
   bool _isSubmitting = false;
+  bool _isSavingDraft = false;
+  String? _activeDraftId;
   String? _formError;
 
   bool get _isEditMode => widget.existing != null;
+  bool get _isFromDraft => _activeDraftId != null && _activeDraftId!.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     final existing = widget.existing;
+    final initialDraft = widget.initialDraft;
     if (existing != null) {
       _notesController.text = existing.header.notes ?? '';
       _notesExpanded = _notesController.text.isNotEmpty;
@@ -66,6 +81,34 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
         );
         _items.add(line);
         _initControllersFor(line);
+      }
+    } else if (initialDraft != null) {
+      _activeDraftId = initialDraft.id;
+      final p = initialDraft.payload;
+      _notesController.text = p['notes']?.toString() ?? '';
+      _notesExpanded = _notesController.text.isNotEmpty;
+      final rawItems = p['items'];
+      if (rawItems is List) {
+        for (final entry in rawItems.whereType<Map>()) {
+          final invId = entry['inventory_item_id']?.toString() ?? '';
+          if (invId.isEmpty) continue;
+          final rawDelta = entry['qty_delta'] ?? entry['qty_change'];
+          final line = AdjustmentFormLineItem(
+            inventoryItemId: invId,
+            name: entry['name']?.toString() ?? 'Barang',
+            sku: entry['sku']?.toString(),
+            uom: entry['uom']?.toString() ?? 'Pcs',
+            currentStock: (entry['current_stock'] as num?)?.toDouble() ?? 0.0,
+            reason: entry['reason']?.toString(),
+            qtyChange: rawDelta is num
+                ? rawDelta.toDouble()
+                : double.tryParse(rawDelta?.toString() ?? ''),
+            unitCost: (entry['unit_cost'] as num?)?.toDouble(),
+            description: entry['description']?.toString() ?? '',
+          );
+          _items.add(line);
+          _initControllersFor(line);
+        }
       }
     }
   }
@@ -146,33 +189,77 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
       return;
     }
 
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Buang Perubahan?'),
-        content: const Text(
-          'Perubahan yang belum disimpan akan hilang. Tetap tutup formulir?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Lanjut Edit'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SolluColors.danger,
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
-    );
-
-    if (discard == true && mounted) {
+    final action = await PosDraftDirtyGuardDialog.show(context);
+    if (!mounted) return;
+    if (action == PosDraftDirtyAction.discard) {
       Navigator.of(context).pop(false);
+    } else if (action == PosDraftDirtyAction.saveDraft) {
+      await _saveToDraftCenter(closeOnSuccess: true);
+    }
+  }
+
+  Future<void> _saveToDraftCenter({bool closeOnSuccess = true}) async {
+    final emp = ref.read(activeEmployeeProvider);
+    final actorId = emp?['id']?.toString();
+    final actorName = emp?['name']?.toString() ?? 'Staf';
+    if (actorId == null || actorId.isEmpty) {
+      setState(() => _formError = 'Sesi karyawan tidak ditemukan.');
+      return;
+    }
+
+    final outletId = ref.read(currentOutletIdProvider);
+    final payload = <String, dynamic>{
+      'outlet_id': outletId,
+      'notes': _notesController.text.trim(),
+      'items': _items
+          .map(
+            (item) => {
+              'inventory_item_id': item.inventoryItemId,
+              'name': item.name,
+              'sku': item.sku,
+              'uom': item.uom,
+              'current_stock': item.currentStock,
+              'reason': item.reason,
+              'qty_delta': item.qtyChange,
+              'qty_change': item.qtyChange,
+              'unit_cost': item.unitCost,
+              'description': item.description,
+            },
+          )
+          .toList(),
+    };
+
+    setState(() {
+      _isSavingDraft = true;
+      _formError = null;
+    });
+    final res = await ref
+        .read(documentDraftRepositoryProvider)
+        .saveDraft(
+          existingDraftId: _activeDraftId,
+          actorId: actorId,
+          actorName: actorName,
+          documentType: PosDraftDocumentType.stockAdjustment,
+          payload: payload,
+        );
+    if (!mounted) return;
+    setState(() => _isSavingDraft = false);
+    if (res.success) {
+      _activeDraftId = res.draft?.id ?? _activeDraftId;
+      _isDirty = false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          backgroundColor: res.queuedOffline
+              ? SolluColors.info
+              : SolluColors.success,
+        ),
+      );
+      if (closeOnSuccess) {
+        Navigator.of(context).pop(true);
+      }
+    } else {
+      setState(() => _formError = res.message);
     }
   }
 
@@ -236,6 +323,7 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
             requiresSupervision: policy.requiresSupervisionOnSubmit,
             items: _items,
             notes: _notesController.text,
+            draftId: _activeDraftId,
           );
 
     if (!mounted) return;
@@ -262,11 +350,16 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
     final requiresSupervision = policy.requiresSupervisionOnSubmit;
     final manualReasons = AdjustmentReason.manualReasons;
 
-    return Dialog(
-      backgroundColor: SolluColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-      child: ConstrainedBox(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleCancel();
+      },
+      child: Dialog(
+        backgroundColor: SolluColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+        child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1060, maxHeight: 720),
         child: Column(
           children: [
@@ -282,7 +375,9 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
                         Text(
                           _isEditMode
                               ? 'Edit Draf Penyesuaian Stok'
-                              : 'Buat Penyesuaian Stok',
+                              : (_isFromDraft
+                                    ? 'Lanjutkan Draf Penyesuaian Stok'
+                                    : 'Buat Penyesuaian Stok'),
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -676,65 +771,24 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
               ),
             ),
 
-            const Divider(height: 1, color: SolluColors.border),
-
-            // Footer Actions (Simpan Draf | Batal | Ajukan Persetujuan / Terapkan)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Row(
-                children: [
-                  OutlinedButton(
-                    onPressed: (_isSubmitting || _items.isEmpty)
-                        ? null
-                        : () => _submit(asDraft: true),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: SolluColors.textDark,
-                      side: const BorderSide(color: SolluColors.border),
-                      minimumSize: const Size(120, 44),
-                    ),
-                    child: const Text('Simpan Draf'),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: _isSubmitting ? null : _handleCancel,
-                    style: TextButton.styleFrom(
-                      foregroundColor: SolluColors.textMuted,
-                      minimumSize: const Size(80, 44),
-                    ),
-                    child: const Text('Batal'),
-                  ),
-                  const SizedBox(width: 10),
-                  ElevatedButton(
-                    onPressed: (_isSubmitting || _items.isEmpty)
-                        ? null
-                        : () => _submit(asDraft: false),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: SolluColors.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      minimumSize: const Size(150, 44),
-                    ),
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            requiresSupervision
-                                ? 'Ajukan Persetujuan'
-                                : 'Terapkan',
-                          ),
-                  ),
-                ],
-              ),
+            // Uniform Footer Actions (Batal | Simpan Draf | Ajukan Persetujuan / Terapkan)
+            PosDraftFormFooter(
+              onCancel: _handleCancel,
+              onSaveDraft: _isEditMode
+                  ? () => _submit(asDraft: true)
+                  : () => _saveToDraftCenter(closeOnSuccess: true),
+              onPrimary: () => _submit(asDraft: false),
+              primaryLabel: requiresSupervision
+                  ? 'Ajukan Persetujuan'
+                  : 'Terapkan',
+              isSavingDraft: _isSavingDraft,
+              isSubmittingPrimary: _isSubmitting,
+              primaryEnabled: _items.isNotEmpty,
             ),
           ],
         ),
       ),
+    ),
     );
   }
 

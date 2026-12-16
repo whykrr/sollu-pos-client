@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
@@ -16,6 +17,8 @@ import 'package:sollu_pos_client/core/widgets/filter/sollu_action_bar.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_dropdown.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/module_drafts_button.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/providers/stock_conversion_providers.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/widgets/conversion_detail_dialog.dart';
@@ -24,7 +27,9 @@ import 'package:sollu_pos_client/features/inventory_conversion/presentation/widg
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 class StockConversionsScreen extends ConsumerStatefulWidget {
-  const StockConversionsScreen({super.key});
+  final DocumentDraftItem? initialDraft;
+
+  const StockConversionsScreen({super.key, this.initialDraft});
 
   @override
   ConsumerState<StockConversionsScreen> createState() =>
@@ -57,7 +62,12 @@ class _StockConversionsScreenState
       _searchController.text = initialSearch;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fetchRemote(page: 1);
+      if (!mounted) return;
+      _fetchRemote(page: 1);
+      final draft = widget.initialDraft;
+      if (draft != null) {
+        _openCreateForm(initialDraft: draft);
+      }
     });
   }
 
@@ -108,22 +118,11 @@ class _StockConversionsScreenState
     });
   }
 
-  Future<void> _openCreateForm() async {
-    final saved = await ConversionFormDialog.show(context);
-    if (saved == true && mounted) {
-      _fetchRemote(page: 1);
-    }
-  }
-
-  Future<void> _openEditForm(StockConversionRow row) async {
-    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString();
-    final repo = ref.read(stockConversionRepositoryProvider);
-    final detail =
-        await repo.fetchRemoteConversionDetail(row.id, actorId: actorId) ??
-        await repo.getLocalConversionDetail(row.id);
-    if (!mounted || detail == null) return;
-
-    final saved = await ConversionFormDialog.show(context, existing: detail);
+  Future<void> _openCreateForm({DocumentDraftItem? initialDraft}) async {
+    final saved = await ConversionFormDialog.show(
+      context,
+      initialDraft: initialDraft,
+    );
     if (saved == true && mounted) {
       _fetchRemote(page: 1);
     }
@@ -266,9 +265,6 @@ class _StockConversionsScreenState
 
     final allRows = conversionsAsync.value ?? const <StockConversionRow>[];
     final totalCount = allRows.length;
-    final draftCount = allRows
-        .where((r) => r.status == StockConversionStatus.draft.value)
-        .length;
     final pendingOrWaitingCount = allRows
         .where(
           (r) =>
@@ -397,7 +393,6 @@ class _StockConversionsScreenState
 
               _buildKpiStrip(
                 totalCount: totalCount,
-                draftCount: draftCount,
                 inProgressCount: pendingOrWaitingCount,
                 completedCount: completedCount,
                 activeStatus: filter.status,
@@ -441,6 +436,7 @@ class _StockConversionsScreenState
                       value: filter.status,
                       allOptionLabel: 'Semua Status',
                       options: StockConversionStatus.values
+                          .where((s) => s != StockConversionStatus.draft)
                           .map(
                             (s) => SolluFilterOption<String?>(
                               value: s.value,
@@ -495,6 +491,12 @@ class _StockConversionsScreenState
                     },
                   ),
                   tools: [
+                    if (policy.canCreate)
+                      ModuleDraftsButton(
+                        documentType: PosDraftDocumentType.stockConversion,
+                        onResumeDraft: (draft) =>
+                            _openCreateForm(initialDraft: draft),
+                      ),
                     OutlinedButton.icon(
                       onPressed: _openTemplateManager,
                       icon: const Icon(
@@ -659,7 +661,6 @@ class _StockConversionsScreenState
 
   Widget _buildKpiStrip({
     required int totalCount,
-    required int draftCount,
     required int inProgressCount,
     required int completedCount,
     required String? activeStatus,
@@ -671,13 +672,6 @@ class _StockConversionsScreenState
         value: '$totalCount',
         icon: Icons.compare_arrows_rounded,
         color: SolluColors.primary,
-      ),
-      (
-        key: StockConversionStatus.draft.value,
-        label: 'Draf',
-        value: '$draftCount',
-        icon: Icons.edit_note_outlined,
-        color: SolluColors.neutralDark,
       ),
       (
         key: StockConversionStatus.waitingReceipt.value,
@@ -790,13 +784,7 @@ class _StockConversionsScreenState
               ],
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: buildCard(cards[2])),
-                const SizedBox(width: 10),
-                Expanded(child: buildCard(cards[3])),
-              ],
-            ),
+            buildCard(cards[2]),
           ],
         );
       },
@@ -897,8 +885,6 @@ class _StockConversionsScreenState
             itemBuilder: (context, index) {
               final row = rows[index];
               final status = StockConversionStatus.fromValue(row.status);
-              final isOrigin =
-                  currentOutletId == null || row.fromOutletId == currentOutletId;
 
               return InkWell(
                 onTap: () => _openDetail(row),
@@ -1028,21 +1014,6 @@ class _StockConversionsScreenState
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            if (status == StockConversionStatus.draft &&
-                                isOrigin &&
-                                policy.canUpdate)
-                              IconButton(
-                                tooltip: 'Ubah Draf',
-                                onPressed: policy.isStockFrozen
-                                    ? null
-                                    : () => _openEditForm(row),
-                                icon: const Icon(
-                                  Icons.edit_outlined,
-                                  size: 17,
-                                  color: SolluColors.info,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                              ),
                             IconButton(
                               tooltip: 'Lihat Rincian',
                               onPressed: () => _openDetail(row),
@@ -1080,8 +1051,6 @@ class _StockConversionsScreenState
       itemBuilder: (context, index) {
         final row = rows[index];
         final status = StockConversionStatus.fromValue(row.status);
-        final isOrigin =
-            currentOutletId == null || row.fromOutletId == currentOutletId;
 
         return InkWell(
           onTap: () => _openDetail(row),
@@ -1152,21 +1121,6 @@ class _StockConversionsScreenState
                         color: SolluColors.textDark,
                       ),
                     ),
-                    if (status == StockConversionStatus.draft &&
-                        isOrigin &&
-                        policy.canUpdate) ...[
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: policy.isStockFrozen
-                            ? null
-                            : () => _openEditForm(row),
-                        child: const Icon(
-                          Icons.edit_outlined,
-                          size: 16,
-                          color: SolluColors.info,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ],

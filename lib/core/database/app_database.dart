@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'package:sollu_pos_client/core/database/tables/document_draft_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/inventory_adjustment_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/inventory_conversion_tables.dart';
 import 'package:sollu_pos_client/core/database/tables/inventory_transfer_tables.dart';
@@ -52,6 +53,7 @@ part 'app_database.g.dart';
     StockConversionLines,
     StockTransfers,
     StockTransferItems,
+    DocumentDrafts,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -59,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration {
@@ -323,6 +325,15 @@ class AppDatabase extends _$AppDatabase {
           );
           await customStatement(
             'CREATE INDEX IF NOT EXISTS idx_stock_tf_items_tf_id ON stock_transfer_items (stock_transfer_id);',
+          );
+        }
+        if (from < 22 && to >= 22) {
+          await m.createTable(documentDrafts);
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_doc_drafts_assigned_type_updated ON document_drafts (assigned_to, document_type, updated_at);',
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_doc_drafts_creator_assigned ON document_drafts (created_by, assigned_to);',
           );
         }
       },

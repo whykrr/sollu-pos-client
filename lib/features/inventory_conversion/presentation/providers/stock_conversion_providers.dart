@@ -7,6 +7,7 @@ import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart'
     show dioClientProvider;
+import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conversion_repository.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
@@ -20,6 +21,7 @@ final stockConversionRepositoryProvider = Provider<StockConversionRepository>((
     outboxDao: ref.watch(syncOutboxDaoProvider),
     settingsService: ref.watch(outletSettingsServiceProvider),
     syncEngine: ref.watch(syncEngineProvider),
+    draftRepository: ref.watch(documentDraftRepositoryProvider),
   );
 });
 

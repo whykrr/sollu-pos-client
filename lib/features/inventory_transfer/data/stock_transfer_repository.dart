@@ -7,6 +7,7 @@ import 'package:sollu_pos_client/core/network/api_endpoints.dart';
 import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
+import 'package:sollu_pos_client/features/document_draft/data/document_draft_repository.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/domain/stock_transfer_models.dart';
 
 class StockTransferRepository {
@@ -14,6 +15,7 @@ class StockTransferRepository {
   final DioClient _dioClient;
   final SyncOutboxDao _outboxDao;
   final OutletSettingsService _settingsService;
+  final DocumentDraftRepository? _draftRepository;
   final Map<String, List<String>> _actorOutletIdsCache = {};
 
   StockTransferRepository({
@@ -21,7 +23,8 @@ class StockTransferRepository {
     required this._dioClient,
     required this._outboxDao,
     required this._settingsService,
-  });
+    DocumentDraftRepository? draftRepository,
+  }) : _draftRepository = draftRepository;
 
   String? get currentOutletId =>
       _settingsService.getOutletProfile()?['id']?.toString();
@@ -42,6 +45,7 @@ class StockTransferRepository {
 
   Stream<List<StockTransferRow>> watchLocalTransfers() {
     return (_db.select(_db.stockTransfers)
+          ..where((t) => t.status.isNotValue('draft'))
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
         .watch();
   }
@@ -87,6 +91,7 @@ class StockTransferRepository {
         'sort': filter.sortField.apiField,
         'direction': filter.sortAscending ? 'asc' : 'desc',
         'transfer_type': filter.transferType.value,
+        'exclude_drafts': 1,
       };
       if (actorId != null && actorId.isNotEmpty) {
         queryParams['actor_id'] = actorId;
@@ -264,11 +269,14 @@ class StockTransferRepository {
     required List<({String inventoryItemId, double qty})> items,
     bool isDraft = false,
     String? notes,
+    String? draftId,
   }) async {
     try {
       final response = await _dioClient.dio.post(
         ApiEndpoints.stockTransfersV2,
         data: {
+          if (!isDraft && draftId != null && draftId.isNotEmpty)
+            'draft_id': draftId,
           'actor_id': actorId,
           'to_outlet_id': toOutletId,
           'submit_action': isDraft ? 'draft' : 'submit',
@@ -292,6 +300,9 @@ class StockTransferRepository {
         );
       }
       await _applyRemoteMutationResponse(data);
+      if (!isDraft && draftId != null && draftId.isNotEmpty) {
+        await _draftRepository?.consumeLocalDraftOnPublish(draftId);
+      }
       final id = data['transfer'] is Map
           ? (data['transfer'] as Map)['id']?.toString()
           : null;

@@ -13,6 +13,7 @@ import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/features/document_draft/data/document_draft_repository.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/domain/stock_adjustment_models.dart';
 
 class StockAdjustmentRepository {
@@ -21,6 +22,7 @@ class StockAdjustmentRepository {
   final SyncOutboxDao _outboxDao;
   final OutletSettingsService _settingsService;
   final SyncEngine? _syncEngine;
+  final DocumentDraftRepository? _draftRepository;
   final Uuid _uuid = const Uuid();
 
   StockAdjustmentRepository({
@@ -29,11 +31,13 @@ class StockAdjustmentRepository {
     required SyncOutboxDao outboxDao,
     required OutletSettingsService settingsService,
     SyncEngine? syncEngine,
+    DocumentDraftRepository? draftRepository,
   }) : _db = db,
        _dioClient = dioClient,
        _outboxDao = outboxDao,
        _settingsService = settingsService,
-       _syncEngine = syncEngine;
+       _syncEngine = syncEngine,
+       _draftRepository = draftRepository;
 
   // ──────────────────────────────────────────────────────────────────────────
   // 1. HYBRID READS (Reactive Local SQLite + Paginated Remote Upsert)
@@ -41,6 +45,7 @@ class StockAdjustmentRepository {
 
   Stream<List<StockAdjustmentRow>> watchLocalAdjustments() {
     return (_db.select(_db.stockAdjustments)
+          ..where((t) => t.status.isNotValue('draft'))
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
         .watch();
   }
@@ -141,6 +146,7 @@ class StockAdjustmentRepository {
         'per_page': perPage,
         'sort': filter.sortField.apiField,
         'direction': filter.sortAscending ? 'asc' : 'desc',
+        'exclude_drafts': 1,
       };
       if (actorId != null && actorId.isNotEmpty) {
         queryParams['actor_id'] = actorId;
@@ -254,6 +260,7 @@ class StockAdjustmentRepository {
     required bool requiresSupervision,
     required List<AdjustmentFormLineItem> items,
     String? notes,
+    String? draftId,
   }) async {
     if (items.isEmpty) {
       return const AdjustmentActionResult(
@@ -266,6 +273,8 @@ class StockAdjustmentRepository {
     final now = DateTime.now();
     final apiPayload = {
       'id': adjustmentId,
+      if (!isDraft && draftId != null && draftId.isNotEmpty)
+        'draft_id': draftId,
       'actor_id': actorId,
       'occurred_at': now.toIso8601String(),
       'notes': notes?.trim().isNotEmpty == true ? notes!.trim() : null,
@@ -282,6 +291,9 @@ class StockAdjustmentRepository {
       final data = _extractDataMap(response.data);
       if (data != null) {
         await _applyRemoteMutationResponse(data);
+        if (!isDraft && draftId != null && draftId.isNotEmpty) {
+          await _draftRepository?.consumeLocalDraftOnPublish(draftId);
+        }
         final detail = await getLocalAdjustmentDetail(adjustmentId);
         return AdjustmentActionResult(
           success: true,
@@ -421,6 +433,9 @@ class StockAdjustmentRepository {
       );
     });
 
+    if (!isDraft && draftId != null && draftId.isNotEmpty) {
+      await _draftRepository?.consumeLocalDraftOnPublish(draftId);
+    }
     _syncEngine?.schedulePush(trigger: SyncTrigger.manual);
     final detail = await getLocalAdjustmentDetail(adjustmentId);
 

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
@@ -16,6 +17,8 @@ import 'package:sollu_pos_client/core/widgets/filter/sollu_action_bar.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_dropdown.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/widgets/module_drafts_button.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/domain/stock_adjustment_models.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/providers/stock_adjustment_providers.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/widgets/adjustment_detail_dialog.dart';
@@ -24,7 +27,9 @@ import 'package:sollu_pos_client/features/inventory_adjustment/presentation/widg
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 class StockAdjustmentsScreen extends ConsumerStatefulWidget {
-  const StockAdjustmentsScreen({super.key});
+  final DocumentDraftItem? initialDraft;
+
+  const StockAdjustmentsScreen({super.key, this.initialDraft});
 
   @override
   ConsumerState<StockAdjustmentsScreen> createState() =>
@@ -51,7 +56,12 @@ class _StockAdjustmentsScreenState
       _searchController.text = initialSearch;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fetchRemote(page: 1);
+      if (!mounted) return;
+      _fetchRemote(page: 1);
+      final draft = widget.initialDraft;
+      if (draft != null) {
+        _openCreateForm(initialDraft: draft);
+      }
     });
   }
 
@@ -102,22 +112,11 @@ class _StockAdjustmentsScreenState
     });
   }
 
-  Future<void> _openCreateForm() async {
-    final saved = await AdjustmentFormDialog.show(context);
-    if (saved == true && mounted) {
-      _fetchRemote(page: 1);
-    }
-  }
-
-  Future<void> _openEditForm(StockAdjustmentRow row) async {
-    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString();
-    final repo = ref.read(stockAdjustmentRepositoryProvider);
-    final detail =
-        await repo.fetchRemoteAdjustmentDetail(row.id, actorId: actorId) ??
-        await repo.getLocalAdjustmentDetail(row.id);
-    if (!mounted || detail == null) return;
-
-    final saved = await AdjustmentFormDialog.show(context, existing: detail);
+  Future<void> _openCreateForm({DocumentDraftItem? initialDraft}) async {
+    final saved = await AdjustmentFormDialog.show(
+      context,
+      initialDraft: initialDraft,
+    );
     if (saved == true && mounted) {
       _fetchRemote(page: 1);
     }
@@ -219,9 +218,6 @@ class _StockAdjustmentsScreenState
 
     final allRows = adjustmentsAsync.value ?? const <StockAdjustmentRow>[];
     final totalCount = allRows.length;
-    final draftCount = allRows
-        .where((r) => r.status == AdjustmentStatus.draft.value)
-        .length;
     final pendingCount = allRows
         .where((r) => r.status == AdjustmentStatus.pendingApproval.value)
         .length;
@@ -356,7 +352,6 @@ class _StockAdjustmentsScreenState
               // Slot 2 — KPI Summary Strip
               _buildKpiStrip(
                 totalCount: totalCount,
-                draftCount: draftCount,
                 pendingCount: pendingCount,
                 approvedCount: approvedCount,
                 activeStatus: filter.status,
@@ -401,6 +396,7 @@ class _StockAdjustmentsScreenState
                       value: filter.status,
                       allOptionLabel: 'Semua Status',
                       options: AdjustmentStatus.values
+                          .where((s) => s != AdjustmentStatus.draft)
                           .map(
                             (s) => SolluFilterOption<String?>(
                               value: s.value,
@@ -436,6 +432,12 @@ class _StockAdjustmentsScreenState
                     },
                   ),
                   tools: [
+                    if (policy.canCreate)
+                      ModuleDraftsButton(
+                        documentType: PosDraftDocumentType.stockAdjustment,
+                        onResumeDraft: (draft) =>
+                            _openCreateForm(initialDraft: draft),
+                      ),
                     if (policy.canShowFreezeAction)
                       OutlinedButton.icon(
                         onPressed: _openFreezeModal,
@@ -597,7 +599,6 @@ class _StockAdjustmentsScreenState
 
   Widget _buildKpiStrip({
     required int totalCount,
-    required int draftCount,
     required int pendingCount,
     required int approvedCount,
     required String? activeStatus,
@@ -609,13 +610,6 @@ class _StockAdjustmentsScreenState
         value: '$totalCount',
         icon: Icons.assignment_outlined,
         color: SolluColors.primary,
-      ),
-      (
-        key: AdjustmentStatus.draft.value,
-        label: 'Draf',
-        value: '$draftCount',
-        icon: Icons.edit_note_outlined,
-        color: SolluColors.neutralDark,
       ),
       (
         key: AdjustmentStatus.pendingApproval.value,
@@ -728,13 +722,7 @@ class _StockAdjustmentsScreenState
               ],
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: buildCard(cards[2])),
-                const SizedBox(width: 10),
-                Expanded(child: buildCard(cards[3])),
-              ],
-            ),
+            buildCard(cards[2]),
           ],
         );
       },
@@ -948,22 +936,6 @@ class _StockAdjustmentsScreenState
     AdjustmentStatus status,
     InventoryAdjustmentAccessPolicy policy,
   ) {
-    if (status == AdjustmentStatus.draft && policy.canUpdate) {
-      return OutlinedButton.icon(
-        onPressed: policy.isStockFrozen ? null : () => _openEditForm(row),
-        icon: const Icon(Icons.edit_outlined, size: 13),
-        label: const Text('Edit'),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: SolluColors.primary,
-          side: const BorderSide(color: SolluColors.primaryBorder),
-          backgroundColor: SolluColors.primaryTint,
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
-        ),
-      );
-    }
-
     if (status == AdjustmentStatus.pendingApproval &&
         policy.canShowReviewActions &&
         !row.isOffline) {
