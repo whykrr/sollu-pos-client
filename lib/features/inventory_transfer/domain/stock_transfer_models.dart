@@ -355,15 +355,66 @@ class InventoryTransferAccessPolicy {
     StockTransferRow transfer,
     String? currentOutletId,
   ) {
-    if (!canUpdate) return false;
     if (currentOutletId != null &&
         currentOutletId.isNotEmpty &&
         transfer.fromOutletId != currentOutletId) {
       return false;
     }
     final status = StockTransferStatus.fromValue(transfer.status);
+    if (status == StockTransferStatus.rejected) {
+      return canEditRejected(transfer, currentOutletId);
+    }
+    if (!canUpdate) return false;
     return status == StockTransferStatus.draft ||
         status == StockTransferStatus.pending;
+  }
+
+  /// Whether the active employee can revise (edit & resubmit) a Rejected transfer.
+  /// Mirrors Laravel `StockTransferService::resolveActionCapabilities`.
+  bool canEditRejected(
+    StockTransferRow transfer,
+    String? currentOutletId,
+  ) {
+    if (currentOutletId != null &&
+        currentOutletId.isNotEmpty &&
+        transfer.fromOutletId != currentOutletId) {
+      return false;
+    }
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.isRootUser) return true;
+    final isOwner =
+        transfer.requestedBy != null &&
+        transfer.requestedBy!.isNotEmpty &&
+        transfer.requestedBy == activeEmployeeId;
+    if (isOwner) {
+      return canCreate || canUpdate;
+    }
+    return sodSettings.allowNonOwnerRejectedEdit && canUpdate;
+  }
+
+  /// Whether the active employee can permanently delete a Rejected transfer.
+  /// Mirrors Laravel `StockTransferService::resolveActionCapabilities`.
+  bool canDeleteRejected(
+    StockTransferRow transfer,
+    String? currentOutletId,
+  ) {
+    if (currentOutletId != null &&
+        currentOutletId.isNotEmpty &&
+        transfer.fromOutletId != currentOutletId) {
+      return false;
+    }
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.isRootUser) return true;
+    final isOwner =
+        transfer.requestedBy != null &&
+        transfer.requestedBy!.isNotEmpty &&
+        transfer.requestedBy == activeEmployeeId;
+    if (isOwner) {
+      return canCreate || canDeleteDirectly;
+    }
+    return sodSettings.allowNonOwnerRejectedDelete && canDeleteDirectly;
   }
 
   bool canDeleteDraftAtCurrentOutlet(

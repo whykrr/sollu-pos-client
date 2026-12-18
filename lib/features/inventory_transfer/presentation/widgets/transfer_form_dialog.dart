@@ -357,14 +357,21 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
       (s, l) => s + ((l.averageCost ?? 0.0) * l.qty),
     );
 
-    final primaryLabel = _isEdit &&
-            widget.existing!.statusEnum == StockTransferStatus.pending
-        ? 'Simpan Perubahan'
-        : (policy.requiresSupervisionOnSubmit
-              ? 'Ajukan Mutasi'
+    final isRevisingRejected =
+        _isEdit && widget.existing!.statusEnum == StockTransferStatus.rejected;
+    final primaryLabel = isRevisingRejected
+        ? (policy.requiresSupervisionOnSubmit
+              ? 'Ajukan Ulang'
               : (effectiveMode == StockTransferMode.twoStep
-                    ? 'Kirim Mutasi'
-                    : 'Simpan & Terapkan'));
+                    ? 'Revisi & Kirim Mutasi'
+                    : 'Revisi & Terapkan'))
+        : (_isEdit && widget.existing!.statusEnum == StockTransferStatus.pending
+              ? 'Simpan Perubahan'
+              : (policy.requiresSupervisionOnSubmit
+                    ? 'Ajukan Mutasi'
+                    : (effectiveMode == StockTransferMode.twoStep
+                          ? 'Kirim Mutasi'
+                          : 'Simpan & Terapkan')));
 
     return PopScope(
       canPop: false,
@@ -388,9 +395,11 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _isEdit
-                              ? 'Edit Mutasi (${widget.existing!.header.transferNumber})'
-                              : 'Buat Mutasi Stok Baru',
+                          isRevisingRejected
+                              ? 'Revisi Mutasi (${widget.existing!.header.transferNumber})'
+                              : (_isEdit
+                                    ? 'Edit Mutasi (${widget.existing!.header.transferNumber})'
+                                    : 'Buat Mutasi Stok Baru'),
                           style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
@@ -416,6 +425,42 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                 ],
               ),
               const SizedBox(height: 12),
+
+              if (isRevisingRejected) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Revisi Dokumen Ditolak (Wajib Online)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: SolluColors.danger,
+                        ),
+                      ),
+                      if ((widget.existing!.header.rejectionReason ??
+                              widget.existing!.header.notes ??
+                              '')
+                          .isNotEmpty)
+                        Text(
+                          'Alasan sebelumnya: ${widget.existing!.header.rejectionReason ?? widget.existing!.header.notes}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: SolluColors.textDark,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
 
               // Read-Only Active Global Transfer Method Banner
               Container(

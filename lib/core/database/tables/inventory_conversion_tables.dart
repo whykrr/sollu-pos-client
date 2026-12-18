@@ -30,6 +30,10 @@ class StockConversions extends Table {
   TextColumn get approvedBy => text().nullable()();
   TextColumn get approverName => text().nullable()();
   DateTimeColumn get approvedAt => dateTime().nullable()();
+  TextColumn get rejectedBy => text().nullable()();
+  TextColumn get rejecterName => text().nullable()();
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
+  TextColumn get rejectionReason => text().nullable()();
   TextColumn get receivedBy => text().nullable()();
   TextColumn get receiverName => text().nullable()();
   DateTimeColumn get receivedAt => dateTime().nullable()();

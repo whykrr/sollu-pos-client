@@ -466,6 +466,7 @@ class StockAdjustmentRepository {
     }
 
     final existing = await getLocalAdjustmentDetail(adjustmentId);
+    final isRejected = existing?.statusEnum == AdjustmentStatus.rejected;
     final isLocalOnlyUnpushed =
         existing != null &&
         existing.header.isOffline &&
@@ -475,7 +476,7 @@ class StockAdjustmentRepository {
       'id': adjustmentId,
       'actor_id': actorId,
       'notes': notes?.trim().isNotEmpty == true ? notes!.trim() : null,
-      'is_draft': isDraft,
+      'is_draft': isRejected ? false : isDraft,
       'items': items.map((e) => e.toApiJson()).toList(),
     };
 
@@ -494,17 +495,33 @@ class StockAdjustmentRepository {
             success: true,
             message:
                 response.data?['message']?.toString() ??
-                'Draf penyesuaian stok berhasil diperbarui.',
+                (isRejected
+                    ? 'Penyesuaian stok berhasil direvisi dan diajukan ulang.'
+                    : 'Draf penyesuaian stok berhasil diperbarui.'),
             detail: detail,
           );
         }
       } on DioException catch (e) {
+        if (isRejected) {
+          return AdjustmentActionResult(
+            success: false,
+            message: _isTransientNetworkError(e)
+                ? 'Revisi dokumen ditolak memerlukan koneksi internet.'
+                : _formatDioError(e),
+          );
+        }
         if (!_isTransientNetworkError(e)) {
           return AdjustmentActionResult(
             success: false,
             message: _formatDioError(e),
           );
         }
+      }
+      if (isRejected) {
+        return const AdjustmentActionResult(
+          success: false,
+          message: 'Revisi dokumen ditolak memerlukan koneksi internet.',
+        );
       }
     }
 
@@ -637,6 +654,7 @@ class StockAdjustmentRepository {
     required String actorId,
   }) async {
     final existing = await getLocalAdjustmentDetail(adjustmentId);
+    final isRejected = existing?.statusEnum == AdjustmentStatus.rejected;
     final isLocalOnlyUnpushed =
         existing != null &&
         existing.header.isOffline &&
@@ -686,15 +704,32 @@ class StockAdjustmentRepository {
         success: true,
         message:
             response.data?['message']?.toString() ??
-            'Draf penyesuaian stok berhasil dihapus.',
+            (isRejected
+                ? 'Dokumen penyesuaian stok yang ditolak berhasil dihapus.'
+                : 'Draf penyesuaian stok berhasil dihapus.'),
       );
     } on DioException catch (e) {
+      if (isRejected) {
+        return AdjustmentActionResult(
+          success: false,
+          message: _isTransientNetworkError(e)
+              ? 'Menghapus dokumen ditolak memerlukan koneksi internet.'
+              : _formatDioError(e),
+        );
+      }
       if (!_isTransientNetworkError(e)) {
         return AdjustmentActionResult(
           success: false,
           message: _formatDioError(e),
         );
       }
+    }
+
+    if (isRejected) {
+      return const AdjustmentActionResult(
+        success: false,
+        message: 'Menghapus dokumen ditolak memerlukan koneksi internet.',
+      );
     }
 
     // Offline fallback: delete locally & queue delete op
@@ -957,6 +992,10 @@ class StockAdjustmentRepository {
                 approvedBy: Value(m['approved_by']?.toString()),
                 approverName: Value(m['approver_name']?.toString()),
                 approvedAt: Value(_parseDateTime(m['approved_at'])),
+                rejectedBy: Value(m['rejected_by']?.toString()),
+                rejecterName: Value(m['rejecter_name']?.toString()),
+                rejectedAt: Value(_parseDateTime(m['rejected_at'])),
+                rejectionReason: Value(m['rejection_reason']?.toString()),
                 voidedBy: Value(m['voided_by']?.toString()),
                 voidedByName: Value(m['voided_by_name']?.toString()),
                 voidedAt: Value(_parseDateTime(m['voided_at'])),

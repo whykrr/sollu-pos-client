@@ -28,7 +28,18 @@ class _FakePosRepository implements PosRepository {
   Future<List<PosItem>> searchItems(String query, {int limit = 10}) async => [];
 
   @override
+  Future<PosSearchPageResult> searchItemsPaginated(
+    String query, {
+    int limit = 25,
+    int offset = 0,
+  }) async =>
+      const PosSearchPageResult(items: [], totalCount: 0, hasMore: false);
+
+  @override
   Future<PosItem?> findItemByBarcodeOrSku(String code) async => null;
+
+  @override
+  Future<PosItem?> findExactItemByBarcodeOrSku(String code) async => null;
 
   @override
   Future<List<String>> checkCartStockAvailability(List<dynamic> cart) async =>

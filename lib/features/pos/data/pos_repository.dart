@@ -1,6 +1,18 @@
 import 'package:drift/drift.dart';
 import '../../../core/database/app_database.dart';
 
+class PosSearchPageResult {
+  final List<PosItem> items;
+  final int totalCount;
+  final bool hasMore;
+
+  const PosSearchPageResult({
+    required this.items,
+    required this.totalCount,
+    required this.hasMore,
+  });
+}
+
 class PosItem {
   final String id; // productId or productItemId
   final String name;
@@ -800,6 +812,215 @@ class PosRepository {
         });
   }
 
+  String _escapeLike(String input) {
+    return input
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+  }
+
+  PosItem _mapRowToPosItem(QueryRow row) {
+    final id = row.read<String>('id');
+    final productId = row.read<String>('product_id');
+    final name = row.read<String>('name');
+    final variantCombination = row.read<String?>('variant_combination');
+    final sku = row.read<String?>('sku');
+    final barcode = row.read<String?>('barcode');
+    final trackInventory = row.read<bool>('track_inventory');
+    final isItemActive = row.read<bool>('item_is_active');
+    final isProductAvailable = row.read<bool>('product_is_available');
+    final stock = row.read<double>('stock');
+    final unit = row.read<String>('unit');
+    final categoryId = row.read<String?>('category_id');
+    final productType = row.read<String>('product_type');
+    final variantCount = row.read<int>('variant_count');
+    final modifierCount = row.read<int>('modifier_count');
+    final itemPrice = row.read<double>('item_price');
+    final inventoryId = row.read<String?>('inventory_id');
+    final productName = row.read<String>('product_name');
+    final productBarcode = row.read<String?>('product_barcode');
+    final productSku = row.read<String?>('product_sku');
+    final hasVariants =
+        row.read<bool?>('product_has_variants') ?? (variantCount > 0);
+    final hasModifiers =
+        row.read<bool?>('product_has_modifiers') ?? (modifierCount > 0);
+    final hasRecipe = row.read<bool?>('product_has_recipe') ?? false;
+
+    final effectiveActive = isItemActive && isProductAvailable;
+
+    return PosItem(
+      id: id,
+      name: name,
+      categoryId: categoryId,
+      price: itemPrice,
+      stock: stock,
+      unit: unit,
+      productType: productType,
+      isActive: effectiveActive,
+      hasVariants: hasVariants,
+      hasModifiers: hasModifiers,
+      isProductMode: false,
+      productItemId: id,
+      variantCombination: variantCombination,
+      sku: sku,
+      barcode: barcode,
+      trackInventory: trackInventory,
+      inventory: inventoryId != null
+          ? Inventory(
+              id: inventoryId,
+              productId: productId,
+              productItemId: id,
+              name: name,
+              sku: sku,
+              barcode: barcode,
+              trackInventory: trackInventory,
+              isActive: effectiveActive,
+              stock: stock,
+              unit: unit,
+            )
+          : null,
+      product: Product(
+        id: productId,
+        name: productName,
+        categoryId: categoryId,
+        sku: productSku,
+        barcode: productBarcode,
+        price: itemPrice,
+        isAvailable: isProductAvailable,
+        productType: productType,
+        unit: unit,
+        hasVariants: hasVariants,
+        hasModifiers: hasModifiers,
+        hasRecipe: hasRecipe,
+        trackInventory: trackInventory,
+      ),
+    );
+  }
+
+  /// Pencocokan eksak khusus Barcode/SKU (item maupun produk induk) untuk Fast Retail scanner & Smart Enter.
+  Future<PosItem?> findExactItemByBarcodeOrSku(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return null;
+
+    final rows = await _database
+        .customSelect(
+          '''
+      SELECT
+        base.id as id,
+        base.product_id as product_id,
+        base.name as name,
+        base.variant_combination as variant_combination,
+        base.sku as sku,
+        base.barcode as barcode,
+        base.track_inventory as track_inventory,
+        base.item_is_active as item_is_active,
+        COALESCE(i.stock, 0.0) + COALESCE((SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id), 0.0) as stock,
+        base.unit as unit,
+        base.category_id as category_id,
+        base.product_type as product_type,
+        base.product_is_available as product_is_available,
+        base.product_has_variants as product_has_variants,
+        base.product_has_modifiers as product_has_modifiers,
+        base.product_has_recipe as product_has_recipe,
+        base.variant_count as variant_count,
+        base.modifier_count as modifier_count,
+        COALESCE(
+          (SELECT amount FROM product_prices WHERE product_item_id = base.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE inventory_item_id = i.id LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id AND product_item_id IS NULL AND inventory_item_id IS NULL LIMIT 1),
+          (SELECT amount FROM product_prices WHERE product_id = base.product_id LIMIT 1),
+          base.product_price,
+          0.0
+        ) as item_price,
+        i.id as inventory_id,
+        base.product_name as product_name,
+        base.product_barcode as product_barcode,
+        base.product_sku as product_sku
+      FROM (
+        SELECT
+          pi.id as id,
+          pi.product_id as product_id,
+          pi.name as name,
+          pi.variant_combination as variant_combination,
+          pi.sku as sku,
+          pi.barcode as barcode,
+          pi.track_inventory as track_inventory,
+          pi.is_active as item_is_active,
+          COALESCE(pi.unit, p.unit, 'Pcs') as unit,
+          p.category_id as category_id,
+          COALESCE(p.product_type, 'basic') as product_type,
+          p.is_available as product_is_available,
+          p.has_variants as product_has_variants,
+          p.has_modifiers as product_has_modifiers,
+          p.has_recipe as product_has_recipe,
+          p.price as product_price,
+          p.name as product_name,
+          p.barcode as product_barcode,
+          p.sku as product_sku,
+          (SELECT COUNT(id) FROM variant_groups WHERE product_id = p.id) as variant_count,
+          (SELECT COUNT(modifier_group_id) FROM product_modifier_groups WHERE product_id = p.id) as modifier_count,
+          COALESCE(
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_item_id = pi.id
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            ),
+            (
+              SELECT inv.id
+              FROM inventories inv
+              WHERE inv.product_id = p.id AND pi.variant_combination IS NULL
+              ORDER BY inv.is_active DESC, inv.id ASC
+              LIMIT 1
+            )
+          ) as resolved_inventory_id
+        FROM product_items pi
+        INNER JOIN products p ON pi.product_id = p.id
+        WHERE (
+          pi.barcode = ? OR
+          pi.sku = ? OR
+          p.barcode = ? OR
+          p.sku = ?
+        ) AND pi.is_active = 1 AND p.is_available = 1
+      ) base
+      LEFT JOIN inventories i ON i.id = base.resolved_inventory_id
+      ORDER BY
+        CASE
+          WHEN base.barcode = ? THEN 1
+          WHEN base.sku = ? THEN 2
+          WHEN base.product_barcode = ? THEN 3
+          WHEN base.product_sku = ? THEN 4
+          ELSE 5
+        END
+      LIMIT 1
+      ''',
+          variables: [
+            Variable.withString(trimmed),
+            Variable.withString(trimmed),
+            Variable.withString(trimmed),
+            Variable.withString(trimmed),
+            Variable.withString(trimmed),
+            Variable.withString(trimmed),
+            Variable.withString(trimmed),
+            Variable.withString(trimmed),
+          ],
+          readsFrom: {
+            _database.productItems,
+            _database.products,
+            _database.inventories,
+            _database.localStockReservations,
+            _database.productPrices,
+            _database.variantGroups,
+            _database.productModifierGroups,
+          },
+        )
+        .get();
+
+    if (rows.isEmpty) return null;
+    return _mapRowToPosItem(rows.first);
+  }
+
   /// Instant Multi-Key Omni-Search: Mencocokkan barcode, sku, name, dan variant_combination.
   Future<PosItem?> findItemByBarcodeOrSku(String query) async {
     final trimmed = query.trim();
@@ -887,91 +1108,89 @@ class PosRepository {
         .get();
 
     if (rows.isNotEmpty) {
-      final row = rows.first;
-      final id = row.read<String>('id');
-      final productId = row.read<String>('product_id');
-      final name = row.read<String>('name');
-      final variantCombination = row.read<String?>('variant_combination');
-      final sku = row.read<String?>('sku');
-      final barcode = row.read<String?>('barcode');
-      final trackInventory = row.read<bool>('track_inventory');
-      final isItemActive = row.read<bool>('item_is_active');
-      final isProductAvailable = row.read<bool>('product_is_available');
-      final stock = row.read<double>('stock');
-      final unit = row.read<String>('unit');
-      final categoryId = row.read<String?>('category_id');
-      final productType = row.read<String>('product_type');
-      final variantCount = row.read<int>('variant_count');
-      final modifierCount = row.read<int>('modifier_count');
-      final itemPrice = row.read<double>('item_price');
-      final inventoryId = row.read<String?>('inventory_id');
-      final productName = row.read<String>('product_name');
-      final productBarcode = row.read<String?>('product_barcode');
-      final productSku = row.read<String?>('product_sku');
-      final hasVariants =
-          row.read<bool?>('product_has_variants') ?? (variantCount > 0);
-      final hasModifiers =
-          row.read<bool?>('product_has_modifiers') ?? (modifierCount > 0);
-      final hasRecipe = row.read<bool?>('product_has_recipe') ?? false;
-
-      final effectiveActive = isItemActive && isProductAvailable;
-
-      return PosItem(
-        id: id,
-        name: name,
-        categoryId: categoryId,
-        price: itemPrice,
-        stock: stock,
-        unit: unit,
-        productType: productType,
-        isActive: effectiveActive,
-        hasVariants: hasVariants,
-        hasModifiers: hasModifiers,
-        isProductMode: false,
-        productItemId: id,
-        variantCombination: variantCombination,
-        sku: sku,
-        barcode: barcode,
-        trackInventory: trackInventory,
-        inventory: inventoryId != null
-            ? Inventory(
-                id: inventoryId,
-                productId: productId,
-                productItemId: id,
-                name: name,
-                sku: sku,
-                barcode: barcode,
-                trackInventory: trackInventory,
-                isActive: effectiveActive,
-                stock: stock,
-                unit: unit,
-              )
-            : null,
-        product: Product(
-          id: productId,
-          name: productName,
-          categoryId: categoryId,
-          sku: productSku,
-          barcode: productBarcode,
-          price: itemPrice,
-          isAvailable: isProductAvailable,
-          productType: productType,
-          unit: unit,
-          hasVariants: hasVariants,
-          hasModifiers: hasModifiers,
-          hasRecipe: hasRecipe,
-          trackInventory: trackInventory,
-        ),
-      );
+      return _mapRowToPosItem(rows.first);
     }
 
     return null;
   }
 
-  /// Live Omni-Search untuk Autocomplete Dropdown: Mencocokkan barcode, sku, nama produk, dan kombinasi varian.
+  /// Live Omni-Search untuk Autocomplete Dropdown (backward-compatible wrapper).
   Future<List<PosItem>> searchItems(String query, {int limit = 10}) async {
+    final page = await searchItemsPaginated(query, limit: limit, offset: 0);
+    return page.items;
+  }
+
+  /// Live Omni-Search dengan pagination, multi-token AND matching, dan relevance-first + A-Z sorting.
+  Future<PosSearchPageResult> searchItemsPaginated(
+    String query, {
+    int limit = 25,
+    int offset = 0,
+  }) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty) return [];
+    if (trimmed.isEmpty || limit <= 0) {
+      return const PosSearchPageResult(items: [], totalCount: 0, hasMore: false);
+    }
+
+    final tokens = trimmed
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.isEmpty) {
+      return const PosSearchPageResult(items: [], totalCount: 0, hasMore: false);
+    }
+
+    const singleTokenClause = r'''(
+      pi.barcode = ? OR
+      pi.sku = ? OR
+      p.barcode = ? OR
+      p.sku = ? OR
+      pi.name LIKE ? ESCAPE '\' OR
+      p.name LIKE ? ESCAPE '\' OR
+      pi.variant_combination LIKE ? ESCAPE '\'
+    )''';
+    final tokenWhereSql = List.filled(tokens.length, singleTokenClause).join(' AND ');
+    final filterVariables = <Variable>[];
+    for (final token in tokens) {
+      final escaped = _escapeLike(token);
+      final containsPattern = '%$escaped%';
+      filterVariables.addAll([
+        Variable.withString(token),
+        Variable.withString(token),
+        Variable.withString(token),
+        Variable.withString(token),
+        Variable.withString(containsPattern),
+        Variable.withString(containsPattern),
+        Variable.withString(containsPattern),
+      ]);
+    }
+
+    final countRow = await _database
+        .customSelect(
+          '''
+      SELECT COUNT(*) as total
+      FROM product_items pi
+      INNER JOIN products p ON pi.product_id = p.id
+      WHERE ($tokenWhereSql) AND pi.is_active = 1 AND p.is_available = 1
+      ''',
+          variables: filterVariables,
+          readsFrom: {
+            _database.productItems,
+            _database.products,
+          },
+        )
+        .getSingle();
+
+    final totalCount = countRow.read<int>('total');
+    if (totalCount == 0 || offset >= totalCount) {
+      return PosSearchPageResult(
+        items: const [],
+        totalCount: totalCount,
+        hasMore: false,
+      );
+    }
+
+    final escapedFull = _escapeLike(trimmed);
+    final prefixPattern = '$escapedFull%';
 
     final rows = await _database
         .customSelect(
@@ -1048,15 +1267,7 @@ class PosRepository {
           ) as resolved_inventory_id
         FROM product_items pi
         INNER JOIN products p ON pi.product_id = p.id
-        WHERE (
-          pi.barcode = ? OR 
-          pi.sku = ? OR 
-          p.barcode = ? OR 
-          p.sku = ? OR
-          pi.name LIKE ? OR
-          p.name LIKE ? OR
-          pi.variant_combination LIKE ?
-        ) AND pi.is_active = 1 AND p.is_available = 1
+        WHERE ($tokenWhereSql) AND pi.is_active = 1 AND p.is_available = 1
       ) base
       LEFT JOIN inventories i ON i.id = base.resolved_inventory_id
       ORDER BY 
@@ -1065,27 +1276,28 @@ class PosRepository {
           WHEN base.sku = ? THEN 2
           WHEN base.product_barcode = ? THEN 3
           WHEN base.product_sku = ? THEN 4
-          WHEN base.name = ? THEN 5
-          WHEN base.product_name = ? THEN 6
-          ELSE 7
-        END
-      LIMIT ?
+          WHEN LOWER(base.name) = LOWER(?) THEN 5
+          WHEN LOWER(base.product_name) = LOWER(?) THEN 6
+          WHEN base.name LIKE ? ESCAPE '\\' OR base.product_name LIKE ? ESCAPE '\\' THEN 7
+          ELSE 8
+        END,
+        base.name COLLATE NOCASE ASC,
+        COALESCE(base.variant_combination, '') COLLATE NOCASE ASC,
+        base.id ASC
+      LIMIT ? OFFSET ?
       ''',
           variables: [
-            Variable.withString(trimmed),
-            Variable.withString(trimmed),
-            Variable.withString(trimmed),
-            Variable.withString(trimmed),
-            Variable.withString('%$trimmed%'),
-            Variable.withString('%$trimmed%'),
-            Variable.withString('%$trimmed%'),
+            ...filterVariables,
             Variable.withString(trimmed),
             Variable.withString(trimmed),
             Variable.withString(trimmed),
             Variable.withString(trimmed),
             Variable.withString(trimmed),
             Variable.withString(trimmed),
+            Variable.withString(prefixPattern),
+            Variable.withString(prefixPattern),
             Variable.withInt(limit),
+            Variable.withInt(offset),
           ],
           readsFrom: {
             _database.productItems,
@@ -1099,83 +1311,12 @@ class PosRepository {
         )
         .get();
 
-    return rows.map((row) {
-      final id = row.read<String>('id');
-      final productId = row.read<String>('product_id');
-      final name = row.read<String>('name');
-      final variantCombination = row.read<String?>('variant_combination');
-      final sku = row.read<String?>('sku');
-      final barcode = row.read<String?>('barcode');
-      final trackInventory = row.read<bool>('track_inventory');
-      final isItemActive = row.read<bool>('item_is_active');
-      final isProductAvailable = row.read<bool>('product_is_available');
-      final stock = row.read<double>('stock');
-      final unit = row.read<String>('unit');
-      final categoryId = row.read<String?>('category_id');
-      final productType = row.read<String>('product_type');
-      final variantCount = row.read<int>('variant_count');
-      final modifierCount = row.read<int>('modifier_count');
-      final itemPrice = row.read<double>('item_price');
-      final inventoryId = row.read<String?>('inventory_id');
-      final productName = row.read<String>('product_name');
-      final productBarcode = row.read<String?>('product_barcode');
-      final productSku = row.read<String?>('product_sku');
-      final hasVariants =
-          row.read<bool?>('product_has_variants') ?? (variantCount > 0);
-      final hasModifiers =
-          row.read<bool?>('product_has_modifiers') ?? (modifierCount > 0);
-      final hasRecipe = row.read<bool?>('product_has_recipe') ?? false;
-
-      final effectiveActive = isItemActive && isProductAvailable;
-
-      return PosItem(
-        id: id,
-        name: name,
-        categoryId: categoryId,
-        price: itemPrice,
-        stock: stock,
-        unit: unit,
-        productType: productType,
-        isActive: effectiveActive,
-        hasVariants: hasVariants,
-        hasModifiers: hasModifiers,
-        isProductMode: false,
-        productItemId: id,
-        variantCombination: variantCombination,
-        sku: sku,
-        barcode: barcode,
-        trackInventory: trackInventory,
-        inventory: inventoryId != null
-            ? Inventory(
-                id: inventoryId,
-                productId: productId,
-                productItemId: id,
-                name: name,
-                sku: sku,
-                barcode: barcode,
-                trackInventory: trackInventory,
-                isActive: effectiveActive,
-                stock: stock,
-                unit: unit,
-              )
-            : null,
-        product: Product(
-          id: productId,
-          name: productName,
-          categoryId: categoryId,
-          sku: productSku,
-          barcode: productBarcode,
-          price: itemPrice,
-          isAvailable: isProductAvailable,
-          productType: productType,
-          unit: unit,
-          hasVariants: hasVariants,
-          hasModifiers: hasModifiers,
-          hasRecipe: hasRecipe,
-          trackInventory: trackInventory,
-        ),
-      );
-    }).toList();
+    final items = rows.map(_mapRowToPosItem).toList();
+    return PosSearchPageResult(
+      items: items,
+      totalCount: totalCount,
+      hasMore: offset + items.length < totalCount,
+    );
   }
 
   /// Resolves the product_item_id for a given product and list of variant group option IDs

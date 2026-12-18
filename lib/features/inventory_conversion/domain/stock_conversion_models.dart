@@ -943,4 +943,52 @@ class InventoryConversionAccessPolicy {
   }
 
   bool get needsSupervisorPinForVoid => !canDeleteDirectly;
+
+  /// Whether the active employee can revise (edit & resubmit) a Rejected conversion.
+  /// Mirrors Laravel `StockConversionService::resolveActionCapabilities`.
+  bool canEditRejected(
+    StockConversionRow conversion, {
+    String? currentOutletId,
+  }) {
+    if (currentOutletId != null &&
+        currentOutletId.isNotEmpty &&
+        conversion.fromOutletId != currentOutletId) {
+      return false;
+    }
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.isRootUser) return true;
+    final isOwner =
+        conversion.createdBy != null &&
+        conversion.createdBy!.isNotEmpty &&
+        conversion.createdBy == activeEmployeeId;
+    if (isOwner) {
+      return canCreate || canUpdate;
+    }
+    return sodSettings.allowNonOwnerRejectedEdit && canUpdate;
+  }
+
+  /// Whether the active employee can permanently delete a Rejected conversion.
+  /// Mirrors Laravel `StockConversionService::resolveActionCapabilities`.
+  bool canDeleteRejected(
+    StockConversionRow conversion, {
+    String? currentOutletId,
+  }) {
+    if (currentOutletId != null &&
+        currentOutletId.isNotEmpty &&
+        conversion.fromOutletId != currentOutletId) {
+      return false;
+    }
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.isRootUser) return true;
+    final isOwner =
+        conversion.createdBy != null &&
+        conversion.createdBy!.isNotEmpty &&
+        conversion.createdBy == activeEmployeeId;
+    if (isOwner) {
+      return canCreate || canDeleteDirectly;
+    }
+    return sodSettings.allowNonOwnerRejectedDelete && canDeleteDirectly;
+  }
 }

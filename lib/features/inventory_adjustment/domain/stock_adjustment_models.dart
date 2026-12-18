@@ -311,4 +311,36 @@ class InventoryAdjustmentAccessPolicy {
 
   /// Whether executing Stock Freeze/Unfreeze needs Supervisor PIN challenge.
   bool get needsSupervisorPinForFreeze => !canManageFreezeDirectly;
+
+  /// Whether the active employee can revise (edit & resubmit) a Rejected adjustment.
+  /// Mirrors Laravel `InventorySodService::canEditRejectedDocument`.
+  bool canEditRejected(StockAdjustmentRow adjustment) {
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.isRootUser) return true;
+    final isOwner =
+        adjustment.createdBy != null &&
+        adjustment.createdBy!.isNotEmpty &&
+        adjustment.createdBy == activeEmployeeId;
+    if (isOwner) {
+      return canCreate || canUpdate;
+    }
+    return sodSettings.allowNonOwnerRejectedEdit && canUpdate;
+  }
+
+  /// Whether the active employee can permanently delete a Rejected adjustment.
+  /// Mirrors Laravel `InventorySodService::canDeleteRejectedDocument`.
+  bool canDeleteRejected(StockAdjustmentRow adjustment) {
+    final emp = activeEmployee;
+    if (emp == null) return false;
+    if (emp.isRootUser) return true;
+    final isOwner =
+        adjustment.createdBy != null &&
+        adjustment.createdBy!.isNotEmpty &&
+        adjustment.createdBy == activeEmployeeId;
+    if (isOwner) {
+      return canCreate || canDeleteDirectly;
+    }
+    return sodSettings.allowNonOwnerRejectedDelete && canDeleteDirectly;
+  }
 }

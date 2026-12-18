@@ -208,6 +208,45 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
     _showResult(res);
   }
 
+  Future<void> _handleDeleteRejected(StockTransferWithItems detail) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Mutasi Stok Ditolak?'),
+        content: Text(
+          'Dokumen ${detail.header.transferNumber} akan dihapus secara permanen. Tindakan ini memerlukan koneksi internet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: SolluColors.danger,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Ya, Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString();
+    if (actorId == null || actorId.isEmpty) return;
+
+    setState(() => _isProcessing = true);
+    final res = await ref
+        .read(stockTransferRepositoryProvider)
+        .deleteDraft(id: detail.header.id, actorId: actorId);
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+    _showResult(res, closeOnSuccess: true);
+  }
+
   Future<void> _handleVoid(
     StockTransferWithItems detail,
     InventoryTransferAccessPolicy policy,
@@ -570,6 +609,25 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                       Wrap(
                         spacing: 8,
                         children: [
+                          if (status == StockTransferStatus.rejected &&
+                              policy.canDeleteRejected(h, currentOutletId))
+                            OutlinedButton.icon(
+                              onPressed: _isProcessing
+                                  ? null
+                                  : () => _handleDeleteRejected(detail),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                size: 16,
+                                color: SolluColors.danger,
+                              ),
+                              label: const Text('Hapus'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: SolluColors.danger,
+                                side: const BorderSide(
+                                  color: Color(0xFFFECACA),
+                                ),
+                              ),
+                            ),
                           if (policy.canEditAtCurrentOutlet(h, currentOutletId))
                             ElevatedButton(
                               onPressed: _isProcessing
@@ -589,7 +647,11 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                                 foregroundColor: Colors.white,
                                 elevation: 0,
                               ),
-                              child: const Text('Edit'),
+                              child: Text(
+                                status == StockTransferStatus.rejected
+                                    ? 'Revisi'
+                                    : 'Edit',
+                              ),
                             ),
                           if (status == StockTransferStatus.pending &&
                               h.fromOutletId == currentOutletId &&

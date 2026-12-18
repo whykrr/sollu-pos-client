@@ -19,6 +19,10 @@ class StockAdjustments extends Table {
   TextColumn get approvedBy => text().nullable()();
   TextColumn get approverName => text().nullable()();
   DateTimeColumn get approvedAt => dateTime().nullable()();
+  TextColumn get rejectedBy => text().nullable()();
+  TextColumn get rejecterName => text().nullable()();
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
+  TextColumn get rejectionReason => text().nullable()();
   TextColumn get voidedBy => text().nullable()();
   TextColumn get voidedByName => text().nullable()();
   DateTimeColumn get voidedAt => dateTime().nullable()();

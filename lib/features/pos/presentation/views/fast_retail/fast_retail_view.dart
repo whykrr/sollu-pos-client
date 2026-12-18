@@ -45,6 +45,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
   final FocusNode _tableFocusNode = FocusNode();
   final TextEditingController _omniSearchController = TextEditingController();
   final ValueNotifier<int> _dismissDropdownNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<int> _revealDropdownNotifier = ValueNotifier<int>(0);
 
   DateTime? _lastBarcodeTimestamp;
   PosKeyboardManager? _keyboardManager;
@@ -67,6 +68,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     _tableFocusNode.removeListener(_onTableFocusChanged);
     _keyboardManager?.registerOmniFocusCallback(null);
     _dismissDropdownNotifier.dispose();
+    _revealDropdownNotifier.dispose();
     _keyboardFocusNode.dispose();
     _omniSearchFocusNode.dispose();
     _tableFocusNode.dispose();
@@ -179,6 +181,29 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     });
   }
 
+  void _addMatchedItemToCart(PosItem item, int multiplier) {
+    // Kasir Cepat selalu menambahkan item diskrit langsung ke keranjang tanpa VariantDialog
+    final cartItem = CartItem(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      productId: item.product?.id ??
+          (item.isProductMode
+              ? item.id
+              : (item.inventory?.productId ?? item.id)),
+      productItemId: item.productItemId ?? item.id,
+      inventoryItemId: item.inventory?.id ??
+          (item.isProductMode ? '' : item.id),
+      name: item.name,
+      variantCombination: item.variantCombination,
+      trackInventory: item.trackInventory,
+      price: item.price,
+      qty: multiplier > 0 ? multiplier : 1,
+      barcode: item.barcode,
+      sku: item.sku,
+    );
+
+    ref.read(cartProvider.notifier).addItem(cartItem);
+  }
+
   Future<void> _handleBarcodeOrSearchSubmit(String input, int multiplier) async {
     final query = input.trim();
     if (query.isEmpty) {
@@ -227,15 +252,34 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
     }
 
     final repository = ref.read(posRepositoryProvider);
-    final matchedItem = await repository.findItemByBarcodeOrSku(query);
-
+    final exactItem = await repository.findExactItemByBarcodeOrSku(query);
     if (!mounted) return;
 
-    if (matchedItem == null) {
+    PosItem? directItem = exactItem;
+    if (directItem == null) {
+      final page = await repository.searchItemsPaginated(
+        query,
+        limit: 2,
+        offset: 0,
+      );
+      if (!mounted) return;
+
+      if (page.totalCount > 1 || page.items.length > 1) {
+        _ensureOmniFocused();
+        _revealDropdownNotifier.value++;
+        return;
+      }
+
+      if (page.items.length == 1) {
+        directItem = page.items.first;
+      }
+    }
+
+    if (directItem == null) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Barcode/SKU "$query" tidak ditemukan dalam katalog'),
+          content: Text('Produk atau Barcode "$query" tidak ditemukan dalam katalog'),
           backgroundColor: SolluColors.danger,
           duration: const Duration(milliseconds: 1500),
         ),
@@ -245,11 +289,11 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
       return;
     }
 
-    if (!matchedItem.isActive) {
+    if (!directItem.isActive) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${matchedItem.name} sedang dinonaktifkan dari kasir.'),
+          content: Text('${directItem.name} sedang dinonaktifkan dari kasir.'),
           backgroundColor: SolluColors.danger,
           duration: const Duration(milliseconds: 1500),
         ),
@@ -259,26 +303,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
       return;
     }
 
-    // Kasir Cepat selalu beroperasi pada level Variant / ProductItem / SKU diskrit (Tanpa VariantDialog)
-    final cartItem = CartItem(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      productId: matchedItem.product?.id ??
-          (matchedItem.isProductMode
-              ? matchedItem.id
-              : (matchedItem.inventory?.productId ?? matchedItem.id)),
-      productItemId: matchedItem.productItemId ?? matchedItem.id,
-      inventoryItemId: matchedItem.inventory?.id ??
-          (matchedItem.isProductMode ? '' : matchedItem.id),
-      name: matchedItem.name,
-      variantCombination: matchedItem.variantCombination,
-      trackInventory: matchedItem.trackInventory,
-      price: matchedItem.price,
-      qty: multiplier > 0 ? multiplier : 1,
-      barcode: matchedItem.barcode,
-      sku: matchedItem.sku,
-    );
-
-    ref.read(cartProvider.notifier).addItem(cartItem);
+    _addMatchedItemToCart(directItem, multiplier);
 
     // Sukses scan: mengandalkan feedback visual di tabel keranjang & cockpit pole display tanpa SnackBar
     _omniSearchController.clear();
@@ -286,26 +311,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
   }
 
   void _handleItemPickedFromDropdown(PosItem item, [int multiplier = 1]) {
-    // Kasir Cepat selalu menambahkan item diskrit langsung ke keranjang tanpa VariantDialog
-    final cartItem = CartItem(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      productId: item.product?.id ??
-          (item.isProductMode
-              ? item.id
-              : (item.inventory?.productId ?? item.id)),
-      productItemId: item.productItemId ?? item.id,
-      inventoryItemId: item.inventory?.id ??
-          (item.isProductMode ? '' : item.id),
-      name: item.name,
-      variantCombination: item.variantCombination,
-      trackInventory: item.trackInventory,
-      price: item.price,
-      qty: multiplier > 0 ? multiplier : 1,
-      barcode: item.barcode,
-      sku: item.sku,
-    );
-
-    ref.read(cartProvider.notifier).addItem(cartItem);
+    _addMatchedItemToCart(item, multiplier);
     _omniSearchController.clear();
     _ensureOmniFocused();
   }
@@ -647,6 +653,7 @@ class _FastRetailViewState extends ConsumerState<FastRetailView> {
             onBackToDashboard: _handleBackToDashboard,
             lastBarcodeProcessedAt: _lastBarcodeTimestamp,
             dismissDropdownListenable: _dismissDropdownNotifier,
+            revealDropdownListenable: _revealDropdownNotifier,
           ),
           body: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,

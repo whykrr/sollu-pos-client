@@ -126,6 +126,14 @@ class OutletSettingsService {
     return {
       'enabled': enabled,
       'allow_owner_bypass': parseBool(map['allow_owner_bypass'], fallback: true),
+      'allow_non_owner_rejected_edit': parseBool(
+        map['allow_non_owner_rejected_edit'],
+        fallback: false,
+      ),
+      'allow_non_owner_rejected_delete': parseBool(
+        map['allow_non_owner_rejected_delete'],
+        fallback: false,
+      ),
       'rules': {
         'stock_adjustment': parseBool(rawRules['stock_adjustment'], fallback: true),
         'stock_opname': parseBool(rawRules['stock_opname'], fallback: true),

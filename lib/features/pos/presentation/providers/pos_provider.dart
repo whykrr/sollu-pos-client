@@ -92,24 +92,34 @@ final filteredPosItemsProvider = Provider<AsyncValue<List<PosItem>>>((ref) {
         });
       }
 
+      final searchTokens = searchQuery
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((t) => t.isNotEmpty)
+          .toList();
+
       final filteredItems = items.where((item) {
         final matchesCategory =
             selectedCategory == null ||
             (item.categoryId != null &&
                 matchingCategoryIds.contains(item.categoryId));
         final matchesSearch =
-            searchQuery.isEmpty ||
-            item.name.toLowerCase().contains(searchQuery) ||
-            (item.barcode?.toLowerCase().contains(searchQuery) ?? false) ||
-            (item.sku?.toLowerCase().contains(searchQuery) ?? false) ||
-            (item.variantCombination?.toLowerCase().contains(searchQuery) ??
-                false) ||
-            (item.product?.barcode?.toLowerCase().contains(searchQuery) ??
-                false) ||
-            (item.product?.sku?.toLowerCase().contains(searchQuery) ??
-                false) ||
-            (item.inventory?.barcode?.toLowerCase().contains(searchQuery) ??
-                false);
+            searchTokens.isEmpty ||
+            searchTokens.every(
+              (token) =>
+                  item.name.toLowerCase().contains(token) ||
+                  (item.barcode?.toLowerCase().contains(token) ?? false) ||
+                  (item.sku?.toLowerCase().contains(token) ?? false) ||
+                  (item.variantCombination?.toLowerCase().contains(token) ??
+                      false) ||
+                  (item.product?.name.toLowerCase().contains(token) ?? false) ||
+                  (item.product?.barcode?.toLowerCase().contains(token) ??
+                      false) ||
+                  (item.product?.sku?.toLowerCase().contains(token) ?? false) ||
+                  (item.inventory?.barcode?.toLowerCase().contains(token) ??
+                      false) ||
+                  (item.inventory?.sku?.toLowerCase().contains(token) ?? false),
+            );
 
         return matchesCategory && matchesSearch;
       }).toList();

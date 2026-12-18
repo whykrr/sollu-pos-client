@@ -8,6 +8,7 @@ import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provi
 import 'package:sollu_pos_client/features/inventory_adjustment/data/stock_adjustment_pdf_service.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/domain/stock_adjustment_models.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/providers/stock_adjustment_providers.dart';
+import 'package:sollu_pos_client/features/inventory_adjustment/presentation/widgets/adjustment_form_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 /// Stock Adjustment detail modal — 1:1 parity with `AdjustmentDetailPopUp.vue`.
@@ -227,6 +228,57 @@ class _AdjustmentDetailDialogState
     setState(() => _isProcessing = false);
     _showResultSnack(res);
     if (res.success) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _handleDeleteRejected(StockAdjustmentWithItems detail) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Penyesuaian Stok Ditolak?'),
+        content: Text(
+          'Dokumen ${detail.header.adjustmentNumber} akan dihapus secara permanen. Tindakan ini memerlukan koneksi internet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: SolluColors.danger,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Ya, Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString() ?? '';
+    setState(() => _isProcessing = true);
+    final res = await ref
+        .read(stockAdjustmentRepositoryProvider)
+        .deleteDraftAdjustment(
+          adjustmentId: detail.header.id,
+          actorId: actorId,
+        );
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+    _showResultSnack(res);
+    if (res.success) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _handleReviseRejected(StockAdjustmentWithItems detail) async {
+    final updated = await AdjustmentFormDialog.show(
+      context,
+      existing: detail,
+    );
+    if (updated == true && mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   Future<void> _handleVoid(
@@ -625,7 +677,21 @@ class _AdjustmentDetailDialogState
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               // Left destructive action (official docs only; drafts live in Pusat Draf)
-              if (status == AdjustmentStatus.approved &&
+              if (status == AdjustmentStatus.rejected &&
+                  policy.canDeleteRejected(header) &&
+                  !header.isOffline)
+                TextButton.icon(
+                  onPressed: _isProcessing
+                      ? null
+                      : () => _handleDeleteRejected(detail),
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Hapus'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: SolluColors.danger,
+                    minimumSize: const Size(86, 42),
+                  ),
+                )
+              else if (status == AdjustmentStatus.approved &&
                   policy.canShowVoidAction &&
                   !header.isOffline)
                 TextButton.icon(
@@ -669,6 +735,24 @@ class _AdjustmentDetailDialogState
                 ),
                 child: const Text('Tutup'),
               ),
+
+              // Revise when Rejected (online-only)
+              if (status == AdjustmentStatus.rejected &&
+                  policy.canEditRejected(header) &&
+                  !header.isOffline)
+                ElevatedButton.icon(
+                  onPressed: (_isProcessing || policy.isStockFrozen)
+                      ? null
+                      : () => _handleReviseRejected(detail),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Revisi'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: SolluColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(104, 42),
+                  ),
+                ),
 
               // Reject & Approve when PendingApproval (drafts live in Pusat Draf)
               if (status == AdjustmentStatus.pendingApproval &&
@@ -764,6 +848,13 @@ class _AdjustmentDetailDialogState
     }
 
     if (status == AdjustmentStatus.rejected) {
+      final reasonText =
+          (header.rejectionReason != null &&
+              header.rejectionReason!.trim().isNotEmpty)
+          ? header.rejectionReason!
+          : (header.notes ?? '');
+      final rejecterText = header.rejecterName ?? header.approverName;
+      final rejectedAtValue = header.rejectedAt ?? header.approvedAt;
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -792,12 +883,20 @@ class _AdjustmentDetailDialogState
                       color: SolluColors.danger,
                     ),
                   ),
-                  if (header.notes != null && header.notes!.isNotEmpty)
+                  if (reasonText.isNotEmpty)
                     Text(
-                      'Alasan: ${header.notes}',
+                      'Alasan: $reasonText',
                       style: const TextStyle(
                         fontSize: 12,
                         color: SolluColors.textDark,
+                      ),
+                    ),
+                  if (rejecterText != null || rejectedAtValue != null)
+                    Text(
+                      'Oleh ${rejecterText ?? '-'}${rejectedAtValue != null ? ' • ${dateFmt.format(rejectedAtValue)}' : ''}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: SolluColors.textMuted,
                       ),
                     ),
                 ],

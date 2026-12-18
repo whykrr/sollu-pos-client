@@ -680,6 +680,7 @@ class StockConversionRepository {
     }
 
     final existing = await getLocalConversionDetail(conversionId);
+    final isRejected = existing?.statusEnum == StockConversionStatus.rejected;
     final isLocalOnlyUnpushed =
         existing != null &&
         existing.header.isOffline &&
@@ -712,7 +713,7 @@ class StockConversionRepository {
       if (templateName != null && templateName.trim().isNotEmpty)
         'template_name': templateName.trim(),
       'notes': notes?.trim().isNotEmpty == true ? notes!.trim() : null,
-      'is_draft': isDraft,
+      'is_draft': isRejected ? false : isDraft,
       if (conversionType == StockConversionType.oneToOne)
         'items': items.map((e) => e.toApiJson()).toList()
       else ...{
@@ -745,11 +746,21 @@ class StockConversionRepository {
             success: true,
             message:
                 response.data?['message']?.toString() ??
-                'Draf konversi stok berhasil diperbarui.',
+                (isRejected
+                    ? 'Konversi stok berhasil direvisi dan diajukan ulang.'
+                    : 'Draf konversi stok berhasil diperbarui.'),
             detail: detail,
           );
         }
       } on DioException catch (e) {
+        if (isRejected) {
+          return ConversionActionResult(
+            success: false,
+            message: _isTransientNetworkError(e)
+                ? 'Revisi dokumen ditolak memerlukan koneksi internet.'
+                : _formatDioError(e),
+          );
+        }
         if (!_isTransientNetworkError(e)) {
           return ConversionActionResult(
             success: false,
@@ -763,6 +774,12 @@ class StockConversionRepository {
                 'Konversi stok lintas outlet membutuhkan koneksi internet aktif ke server.',
           );
         }
+      }
+      if (isRejected) {
+        return const ConversionActionResult(
+          success: false,
+          message: 'Revisi dokumen ditolak memerlukan koneksi internet.',
+        );
       }
     }
 
@@ -925,6 +942,7 @@ class StockConversionRepository {
     required String actorId,
   }) async {
     final existing = await getLocalConversionDetail(conversionId);
+    final isRejected = existing?.statusEnum == StockConversionStatus.rejected;
     final isLocalOnlyUnpushed =
         existing != null &&
         existing.header.isOffline &&
@@ -972,15 +990,32 @@ class StockConversionRepository {
         success: true,
         message:
             response.data?['message']?.toString() ??
-            'Draf konversi stok berhasil dihapus.',
+            (isRejected
+                ? 'Dokumen konversi stok yang ditolak berhasil dihapus.'
+                : 'Draf konversi stok berhasil dihapus.'),
       );
     } on DioException catch (e) {
+      if (isRejected) {
+        return ConversionActionResult(
+          success: false,
+          message: _isTransientNetworkError(e)
+              ? 'Menghapus dokumen ditolak memerlukan koneksi internet.'
+              : _formatDioError(e),
+        );
+      }
       if (!_isTransientNetworkError(e)) {
         return ConversionActionResult(
           success: false,
           message: _formatDioError(e),
         );
       }
+    }
+
+    if (isRejected) {
+      return const ConversionActionResult(
+        success: false,
+        message: 'Menghapus dokumen ditolak memerlukan koneksi internet.',
+      );
     }
 
     await _db.transaction(() async {
@@ -1806,6 +1841,10 @@ class StockConversionRepository {
                 approvedBy: Value(m['approved_by']?.toString()),
                 approverName: Value(m['approver_name']?.toString()),
                 approvedAt: Value(_parseDateTime(m['approved_at'])),
+                rejectedBy: Value(m['rejected_by']?.toString()),
+                rejecterName: Value(m['rejecter_name']?.toString()),
+                rejectedAt: Value(_parseDateTime(m['rejected_at'])),
+                rejectionReason: Value(m['rejection_reason']?.toString()),
                 receivedBy: Value(m['received_by']?.toString()),
                 receiverName: Value(m['receiver_name']?.toString()),
                 receivedAt: Value(_parseDateTime(m['received_at'])),

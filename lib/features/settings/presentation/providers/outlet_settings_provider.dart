@@ -99,6 +99,8 @@ final enableSupervisorPinProvider = Provider<bool>((ref) {
 class InventorySodSettings {
   final bool enabled;
   final bool allowOwnerBypass;
+  final bool allowNonOwnerRejectedEdit;
+  final bool allowNonOwnerRejectedDelete;
   final bool stockAdjustmentRule;
   final bool stockTransferApprovalRule;
   final bool stockTransferReceiveRule;
@@ -108,6 +110,8 @@ class InventorySodSettings {
   const InventorySodSettings({
     this.enabled = false,
     this.allowOwnerBypass = true,
+    this.allowNonOwnerRejectedEdit = false,
+    this.allowNonOwnerRejectedDelete = false,
     this.stockAdjustmentRule = true,
     this.stockTransferApprovalRule = true,
     this.stockTransferReceiveRule = true,
@@ -183,6 +187,14 @@ final inventorySodSettingsProvider = Provider<InventorySodSettings>((ref) {
       featureGating.canUseDoubleAuthorization();
   final enabled = hasDoubleAuth && parseBool(raw['enabled'], fallback: false);
   final allowOwnerBypass = parseBool(raw['allow_owner_bypass'], fallback: true);
+  final allowNonOwnerRejectedEdit = parseBool(
+    raw['allow_non_owner_rejected_edit'],
+    fallback: false,
+  );
+  final allowNonOwnerRejectedDelete = parseBool(
+    raw['allow_non_owner_rejected_delete'],
+    fallback: false,
+  );
   final rawRules = raw['rules'] is Map ? raw['rules'] as Map : const {};
   final stockAdjustmentRule = parseBool(
     rawRules['stock_adjustment'],
@@ -208,6 +220,8 @@ final inventorySodSettingsProvider = Provider<InventorySodSettings>((ref) {
   return InventorySodSettings(
     enabled: enabled,
     allowOwnerBypass: allowOwnerBypass,
+    allowNonOwnerRejectedEdit: allowNonOwnerRejectedEdit,
+    allowNonOwnerRejectedDelete: allowNonOwnerRejectedDelete,
     stockAdjustmentRule: stockAdjustmentRule,
     stockTransferApprovalRule: stockTransferApprovalRule,
     stockTransferReceiveRule: stockTransferReceiveRule,

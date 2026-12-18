@@ -30,6 +30,7 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
   final VoidCallback onBackToDashboard;
   final DateTime? lastBarcodeProcessedAt;
   final ValueListenable<int>? dismissDropdownListenable;
+  final ValueListenable<int>? revealDropdownListenable;
 
   const FastRetailHeader({
     super.key,
@@ -44,6 +45,7 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
     required this.onBackToDashboard,
     this.lastBarcodeProcessedAt,
     this.dismissDropdownListenable,
+    this.revealDropdownListenable,
   });
 
   @override
@@ -54,9 +56,17 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
 }
 
 class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
+  static const int _pageSize = 25;
+
   final LayerLink _layerLink = LayerLink();
+  final GlobalKey _omniAnchorKey = GlobalKey();
   OverlayEntry? _overlayEntry;
   List<PosItem> _searchResults = [];
+  int _totalSearchCount = 0;
+  bool _hasMoreResults = false;
+  bool _isLoadingMore = false;
+  int _searchRequestId = 0;
+  String _loadedQuery = '';
   int _selectedDropdownIndex = 0;
   bool _hasUserNavigatedDropdown = false;
   int _currentMultiplier = 1;
@@ -70,6 +80,7 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
     widget.searchController.addListener(_onSearchInputChanged);
     widget.searchFocusNode.addListener(_onFocusChanged);
     widget.dismissDropdownListenable?.addListener(_onExternalDismissDropdown);
+    widget.revealDropdownListenable?.addListener(_onExternalRevealDropdown);
   }
 
   @override
@@ -79,6 +90,10 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
       oldWidget.dismissDropdownListenable?.removeListener(_onExternalDismissDropdown);
       widget.dismissDropdownListenable?.addListener(_onExternalDismissDropdown);
     }
+    if (oldWidget.revealDropdownListenable != widget.revealDropdownListenable) {
+      oldWidget.revealDropdownListenable?.removeListener(_onExternalRevealDropdown);
+      widget.revealDropdownListenable?.addListener(_onExternalRevealDropdown);
+    }
   }
 
   @override
@@ -86,6 +101,7 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
     _debounceTimer?.cancel();
     _removeDropdownOverlay();
     widget.dismissDropdownListenable?.removeListener(_onExternalDismissDropdown);
+    widget.revealDropdownListenable?.removeListener(_onExternalRevealDropdown);
     widget.searchController.removeListener(_onSearchInputChanged);
     widget.searchFocusNode.removeListener(_onFocusChanged);
     super.dispose();
@@ -95,6 +111,27 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
     _debounceTimer?.cancel();
     _hasUserNavigatedDropdown = false;
     _removeDropdownOverlay();
+  }
+
+  void _onExternalRevealDropdown() {
+    _debounceTimer?.cancel();
+    _parseMultiplierAndQuery(widget.searchController.text);
+    if (_effectiveQuery.isEmpty) return;
+
+    if (!widget.searchFocusNode.hasFocus && widget.searchFocusNode.canRequestFocus) {
+      widget.searchFocusNode.requestFocus();
+    }
+
+    if (_loadedQuery == _effectiveQuery && _searchResults.isNotEmpty) {
+      setState(() {
+        _hasUserNavigatedDropdown = true;
+        _selectedDropdownIndex = 0;
+      });
+      _showDropdownOverlay();
+      return;
+    }
+
+    _performSearch(_effectiveQuery, highlightFirst: true);
   }
 
   void _onFocusChanged() {
@@ -118,6 +155,71 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
     }
   }
 
+  Future<void> _performSearch(
+    String querySnapshot, {
+    bool highlightFirst = false,
+  }) async {
+    final reqId = ++_searchRequestId;
+    final posRepo = ref.read(posRepositoryProvider);
+    final page = await posRepo.searchItemsPaginated(
+      querySnapshot,
+      limit: _pageSize,
+      offset: 0,
+    );
+    if (!mounted || reqId != _searchRequestId || querySnapshot != _effectiveQuery) {
+      return;
+    }
+
+    setState(() {
+      _searchResults = page.items;
+      _totalSearchCount = page.totalCount;
+      _hasMoreResults = page.hasMore;
+      _isLoadingMore = false;
+      _loadedQuery = querySnapshot;
+      _selectedDropdownIndex = 0;
+      _hasUserNavigatedDropdown = highlightFirst && page.items.isNotEmpty;
+    });
+
+    if (widget.searchFocusNode.hasFocus && _effectiveQuery.isNotEmpty) {
+      _showDropdownOverlay();
+    } else {
+      _removeDropdownOverlay();
+    }
+  }
+
+  Future<void> _loadMoreResults() async {
+    if (_isLoadingMore || !_hasMoreResults || _effectiveQuery.isEmpty) return;
+
+    final reqId = _searchRequestId;
+    final querySnapshot = _effectiveQuery;
+    setState(() {
+      _isLoadingMore = true;
+    });
+    _overlayEntry?.markNeedsBuild();
+
+    final posRepo = ref.read(posRepositoryProvider);
+    final page = await posRepo.searchItemsPaginated(
+      querySnapshot,
+      limit: _pageSize,
+      offset: _searchResults.length,
+    );
+
+    if (!mounted || reqId != _searchRequestId || querySnapshot != _effectiveQuery) {
+      return;
+    }
+
+    final existingIds = _searchResults.map((e) => e.id).toSet();
+    final appended = page.items.where((item) => !existingIds.contains(item.id));
+
+    setState(() {
+      _searchResults = [..._searchResults, ...appended];
+      _totalSearchCount = page.totalCount;
+      _hasMoreResults = page.hasMore;
+      _isLoadingMore = false;
+    });
+    _overlayEntry?.markNeedsBuild();
+  }
+
   void _onSearchInputChanged() {
     final text = widget.searchController.text;
     _parseMultiplierAndQuery(text);
@@ -126,26 +228,33 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
 
     _debounceTimer?.cancel();
     if (_effectiveQuery.isEmpty) {
+      _searchRequestId++;
+      _searchResults = [];
+      _totalSearchCount = 0;
+      _hasMoreResults = false;
+      _isLoadingMore = false;
+      _loadedQuery = '';
       _removeDropdownOverlay();
       return;
     }
 
-    _debounceTimer = Timer(const Duration(milliseconds: 150), () async {
-      final posRepo = ref.read(posRepositoryProvider);
-      final results = await posRepo.searchItems(_effectiveQuery, limit: 8);
-      if (!mounted) return;
-
-      setState(() {
-        _searchResults = results;
-        _selectedDropdownIndex = 0;
-      });
-
-      if (results.isNotEmpty && widget.searchFocusNode.hasFocus) {
-        _showDropdownOverlay();
-      } else {
-        _removeDropdownOverlay();
-      }
+    final querySnapshot = _effectiveQuery;
+    _debounceTimer = Timer(const Duration(milliseconds: 150), () {
+      _performSearch(querySnapshot);
     });
+  }
+
+  double _resolveDropdownWidth() {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final maxAllowed = (screenWidth - 32).clamp(300.0, 760.0);
+    final box = _omniAnchorKey.currentContext?.findRenderObject() as RenderBox?;
+    final anchorWidth = box != null && box.hasSize ? box.size.width : 540.0;
+    return anchorWidth.clamp(540.0 > maxAllowed ? maxAllowed : 540.0, maxAllowed);
+  }
+
+  double _resolveDropdownMaxHeight() {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    return (screenHeight * 0.55).clamp(300.0, 440.0);
   }
 
   void _showDropdownOverlay() {
@@ -153,43 +262,55 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
 
     final overlay = Overlay.of(context);
     _overlayEntry = OverlayEntry(
-      builder: (ctx) => Stack(
-        children: [
-          // Dismiss on tap outside
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: _removeDropdownOverlay,
+      builder: (ctx) {
+        final dropdownWidth = _resolveDropdownWidth();
+        final dropdownMaxHeight = _resolveDropdownMaxHeight();
+
+        return Stack(
+          children: [
+            // Dismiss on tap outside
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _removeDropdownOverlay,
+              ),
             ),
-          ),
-          Positioned(
-            width: 540,
-            child: CompositedTransformFollower(
-              link: _layerLink,
-              showWhenUnlinked: false,
-              offset: const Offset(0, 46),
-              child: TextFieldTapRegion(
-                child: FastRetailSearchDropdown(
-                  items: _searchResults,
-                  selectedIndex: _selectedDropdownIndex,
-                  multiplier: _currentMultiplier,
-                  onItemSelected: (item) {
-                    final mult = _currentMultiplier;
-                    _hasUserNavigatedDropdown = false;
-                    _removeDropdownOverlay();
-                    if (widget.onItemPickedWithMultiplier != null) {
-                      widget.onItemPickedWithMultiplier!(item, mult);
-                    } else {
-                      widget.onItemPickedFromDropdown(item);
-                    }
-                  },
-                  onClose: _removeDropdownOverlay,
+            Positioned(
+              width: dropdownWidth,
+              child: CompositedTransformFollower(
+                link: _layerLink,
+                showWhenUnlinked: false,
+                offset: const Offset(0, 46),
+                child: TextFieldTapRegion(
+                  child: FastRetailSearchDropdown(
+                    items: _searchResults,
+                    selectedIndex: _selectedDropdownIndex,
+                    multiplier: _currentMultiplier,
+                    query: _effectiveQuery,
+                    totalCount: _totalSearchCount,
+                    hasMore: _hasMoreResults,
+                    isLoadingMore: _isLoadingMore,
+                    onLoadMore: _loadMoreResults,
+                    width: dropdownWidth,
+                    maxHeight: dropdownMaxHeight,
+                    onItemSelected: (item) {
+                      final mult = _currentMultiplier;
+                      _hasUserNavigatedDropdown = false;
+                      _removeDropdownOverlay();
+                      if (widget.onItemPickedWithMultiplier != null) {
+                        widget.onItemPickedWithMultiplier!(item, mult);
+                      } else {
+                        widget.onItemPickedFromDropdown(item);
+                      }
+                    },
+                    onClose: _removeDropdownOverlay,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
 
     overlay.insert(_overlayEntry!);
@@ -208,11 +329,15 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
     // Arrow Down
     if (key == LogicalKeyboardKey.arrowDown) {
       if (_overlayEntry != null && _searchResults.isNotEmpty) {
+        final nextIndex = (_selectedDropdownIndex + 1).clamp(0, _searchResults.length - 1);
         setState(() {
           _hasUserNavigatedDropdown = true;
-          _selectedDropdownIndex = (_selectedDropdownIndex + 1).clamp(0, _searchResults.length - 1);
+          _selectedDropdownIndex = nextIndex;
         });
         _overlayEntry?.markNeedsBuild();
+        if (nextIndex >= _searchResults.length - 4 && _hasMoreResults) {
+          _loadMoreResults();
+        }
         return KeyEventResult.handled;
       } else if (widget.searchController.text.isEmpty) {
         widget.onFocusTable();
@@ -335,6 +460,7 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
           // OMNI-BAR TEXTFIELD WITH COMPOSITED TRANSFORM TARGET
           Expanded(
             child: CompositedTransformTarget(
+              key: _omniAnchorKey,
               link: _layerLink,
               child: Focus(
                 onKeyEvent: _handleOmniKeyEvent,

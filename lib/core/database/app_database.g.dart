@@ -15888,6 +15888,50 @@ class $StockAdjustmentsTable extends StockAdjustments
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _rejectedByMeta = const VerificationMeta(
+    'rejectedBy',
+  );
+  @override
+  late final GeneratedColumn<String> rejectedBy = GeneratedColumn<String>(
+    'rejected_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejecterNameMeta = const VerificationMeta(
+    'rejecterName',
+  );
+  @override
+  late final GeneratedColumn<String> rejecterName = GeneratedColumn<String>(
+    'rejecter_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectedAtMeta = const VerificationMeta(
+    'rejectedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> rejectedAt = GeneratedColumn<DateTime>(
+    'rejected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectionReasonMeta = const VerificationMeta(
+    'rejectionReason',
+  );
+  @override
+  late final GeneratedColumn<String> rejectionReason = GeneratedColumn<String>(
+    'rejection_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _voidedByMeta = const VerificationMeta(
     'voidedBy',
   );
@@ -16018,6 +16062,10 @@ class $StockAdjustmentsTable extends StockAdjustments
     approvedBy,
     approverName,
     approvedAt,
+    rejectedBy,
+    rejecterName,
+    rejectedAt,
+    rejectionReason,
     voidedBy,
     voidedByName,
     voidedAt,
@@ -16126,6 +16174,36 @@ class $StockAdjustmentsTable extends StockAdjustments
       context.handle(
         _approvedAtMeta,
         approvedAt.isAcceptableOrUnknown(data['approved_at']!, _approvedAtMeta),
+      );
+    }
+    if (data.containsKey('rejected_by')) {
+      context.handle(
+        _rejectedByMeta,
+        rejectedBy.isAcceptableOrUnknown(data['rejected_by']!, _rejectedByMeta),
+      );
+    }
+    if (data.containsKey('rejecter_name')) {
+      context.handle(
+        _rejecterNameMeta,
+        rejecterName.isAcceptableOrUnknown(
+          data['rejecter_name']!,
+          _rejecterNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rejected_at')) {
+      context.handle(
+        _rejectedAtMeta,
+        rejectedAt.isAcceptableOrUnknown(data['rejected_at']!, _rejectedAtMeta),
+      );
+    }
+    if (data.containsKey('rejection_reason')) {
+      context.handle(
+        _rejectionReasonMeta,
+        rejectionReason.isAcceptableOrUnknown(
+          data['rejection_reason']!,
+          _rejectionReasonMeta,
+        ),
       );
     }
     if (data.containsKey('voided_by')) {
@@ -16253,6 +16331,22 @@ class $StockAdjustmentsTable extends StockAdjustments
         DriftSqlType.dateTime,
         data['${effectivePrefix}approved_at'],
       ),
+      rejectedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejected_by'],
+      ),
+      rejecterName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejecter_name'],
+      ),
+      rejectedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}rejected_at'],
+      ),
+      rejectionReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejection_reason'],
+      ),
       voidedBy: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}voided_by'],
@@ -16316,6 +16410,10 @@ class StockAdjustmentRow extends DataClass
   final String? approvedBy;
   final String? approverName;
   final DateTime? approvedAt;
+  final String? rejectedBy;
+  final String? rejecterName;
+  final DateTime? rejectedAt;
+  final String? rejectionReason;
   final String? voidedBy;
   final String? voidedByName;
   final DateTime? voidedAt;
@@ -16339,6 +16437,10 @@ class StockAdjustmentRow extends DataClass
     this.approvedBy,
     this.approverName,
     this.approvedAt,
+    this.rejectedBy,
+    this.rejecterName,
+    this.rejectedAt,
+    this.rejectionReason,
     this.voidedBy,
     this.voidedByName,
     this.voidedAt,
@@ -16378,6 +16480,18 @@ class StockAdjustmentRow extends DataClass
     }
     if (!nullToAbsent || approvedAt != null) {
       map['approved_at'] = Variable<DateTime>(approvedAt);
+    }
+    if (!nullToAbsent || rejectedBy != null) {
+      map['rejected_by'] = Variable<String>(rejectedBy);
+    }
+    if (!nullToAbsent || rejecterName != null) {
+      map['rejecter_name'] = Variable<String>(rejecterName);
+    }
+    if (!nullToAbsent || rejectedAt != null) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt);
+    }
+    if (!nullToAbsent || rejectionReason != null) {
+      map['rejection_reason'] = Variable<String>(rejectionReason);
     }
     if (!nullToAbsent || voidedBy != null) {
       map['voided_by'] = Variable<String>(voidedBy);
@@ -16432,6 +16546,18 @@ class StockAdjustmentRow extends DataClass
       approvedAt: approvedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(approvedAt),
+      rejectedBy: rejectedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedBy),
+      rejecterName: rejecterName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejecterName),
+      rejectedAt: rejectedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedAt),
+      rejectionReason: rejectionReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectionReason),
       voidedBy: voidedBy == null && nullToAbsent
           ? const Value.absent()
           : Value(voidedBy),
@@ -16475,6 +16601,10 @@ class StockAdjustmentRow extends DataClass
       approvedBy: serializer.fromJson<String?>(json['approvedBy']),
       approverName: serializer.fromJson<String?>(json['approverName']),
       approvedAt: serializer.fromJson<DateTime?>(json['approvedAt']),
+      rejectedBy: serializer.fromJson<String?>(json['rejectedBy']),
+      rejecterName: serializer.fromJson<String?>(json['rejecterName']),
+      rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
+      rejectionReason: serializer.fromJson<String?>(json['rejectionReason']),
       voidedBy: serializer.fromJson<String?>(json['voidedBy']),
       voidedByName: serializer.fromJson<String?>(json['voidedByName']),
       voidedAt: serializer.fromJson<DateTime?>(json['voidedAt']),
@@ -16503,6 +16633,10 @@ class StockAdjustmentRow extends DataClass
       'approvedBy': serializer.toJson<String?>(approvedBy),
       'approverName': serializer.toJson<String?>(approverName),
       'approvedAt': serializer.toJson<DateTime?>(approvedAt),
+      'rejectedBy': serializer.toJson<String?>(rejectedBy),
+      'rejecterName': serializer.toJson<String?>(rejecterName),
+      'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
+      'rejectionReason': serializer.toJson<String?>(rejectionReason),
       'voidedBy': serializer.toJson<String?>(voidedBy),
       'voidedByName': serializer.toJson<String?>(voidedByName),
       'voidedAt': serializer.toJson<DateTime?>(voidedAt),
@@ -16529,6 +16663,10 @@ class StockAdjustmentRow extends DataClass
     Value<String?> approvedBy = const Value.absent(),
     Value<String?> approverName = const Value.absent(),
     Value<DateTime?> approvedAt = const Value.absent(),
+    Value<String?> rejectedBy = const Value.absent(),
+    Value<String?> rejecterName = const Value.absent(),
+    Value<DateTime?> rejectedAt = const Value.absent(),
+    Value<String?> rejectionReason = const Value.absent(),
     Value<String?> voidedBy = const Value.absent(),
     Value<String?> voidedByName = const Value.absent(),
     Value<DateTime?> voidedAt = const Value.absent(),
@@ -16552,6 +16690,12 @@ class StockAdjustmentRow extends DataClass
     approvedBy: approvedBy.present ? approvedBy.value : this.approvedBy,
     approverName: approverName.present ? approverName.value : this.approverName,
     approvedAt: approvedAt.present ? approvedAt.value : this.approvedAt,
+    rejectedBy: rejectedBy.present ? rejectedBy.value : this.rejectedBy,
+    rejecterName: rejecterName.present ? rejecterName.value : this.rejecterName,
+    rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
+    rejectionReason: rejectionReason.present
+        ? rejectionReason.value
+        : this.rejectionReason,
     voidedBy: voidedBy.present ? voidedBy.value : this.voidedBy,
     voidedByName: voidedByName.present ? voidedByName.value : this.voidedByName,
     voidedAt: voidedAt.present ? voidedAt.value : this.voidedAt,
@@ -16593,6 +16737,18 @@ class StockAdjustmentRow extends DataClass
       approvedAt: data.approvedAt.present
           ? data.approvedAt.value
           : this.approvedAt,
+      rejectedBy: data.rejectedBy.present
+          ? data.rejectedBy.value
+          : this.rejectedBy,
+      rejecterName: data.rejecterName.present
+          ? data.rejecterName.value
+          : this.rejecterName,
+      rejectedAt: data.rejectedAt.present
+          ? data.rejectedAt.value
+          : this.rejectedAt,
+      rejectionReason: data.rejectionReason.present
+          ? data.rejectionReason.value
+          : this.rejectionReason,
       voidedBy: data.voidedBy.present ? data.voidedBy.value : this.voidedBy,
       voidedByName: data.voidedByName.present
           ? data.voidedByName.value
@@ -16631,6 +16787,10 @@ class StockAdjustmentRow extends DataClass
           ..write('approvedBy: $approvedBy, ')
           ..write('approverName: $approverName, ')
           ..write('approvedAt: $approvedAt, ')
+          ..write('rejectedBy: $rejectedBy, ')
+          ..write('rejecterName: $rejecterName, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('rejectionReason: $rejectionReason, ')
           ..write('voidedBy: $voidedBy, ')
           ..write('voidedByName: $voidedByName, ')
           ..write('voidedAt: $voidedAt, ')
@@ -16659,6 +16819,10 @@ class StockAdjustmentRow extends DataClass
     approvedBy,
     approverName,
     approvedAt,
+    rejectedBy,
+    rejecterName,
+    rejectedAt,
+    rejectionReason,
     voidedBy,
     voidedByName,
     voidedAt,
@@ -16686,6 +16850,10 @@ class StockAdjustmentRow extends DataClass
           other.approvedBy == this.approvedBy &&
           other.approverName == this.approverName &&
           other.approvedAt == this.approvedAt &&
+          other.rejectedBy == this.rejectedBy &&
+          other.rejecterName == this.rejecterName &&
+          other.rejectedAt == this.rejectedAt &&
+          other.rejectionReason == this.rejectionReason &&
           other.voidedBy == this.voidedBy &&
           other.voidedByName == this.voidedByName &&
           other.voidedAt == this.voidedAt &&
@@ -16711,6 +16879,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
   final Value<String?> approvedBy;
   final Value<String?> approverName;
   final Value<DateTime?> approvedAt;
+  final Value<String?> rejectedBy;
+  final Value<String?> rejecterName;
+  final Value<DateTime?> rejectedAt;
+  final Value<String?> rejectionReason;
   final Value<String?> voidedBy;
   final Value<String?> voidedByName;
   final Value<DateTime?> voidedAt;
@@ -16735,6 +16907,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
     this.approvedBy = const Value.absent(),
     this.approverName = const Value.absent(),
     this.approvedAt = const Value.absent(),
+    this.rejectedBy = const Value.absent(),
+    this.rejecterName = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    this.rejectionReason = const Value.absent(),
     this.voidedBy = const Value.absent(),
     this.voidedByName = const Value.absent(),
     this.voidedAt = const Value.absent(),
@@ -16760,6 +16936,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
     this.approvedBy = const Value.absent(),
     this.approverName = const Value.absent(),
     this.approvedAt = const Value.absent(),
+    this.rejectedBy = const Value.absent(),
+    this.rejecterName = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    this.rejectionReason = const Value.absent(),
     this.voidedBy = const Value.absent(),
     this.voidedByName = const Value.absent(),
     this.voidedAt = const Value.absent(),
@@ -16788,6 +16968,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
     Expression<String>? approvedBy,
     Expression<String>? approverName,
     Expression<DateTime>? approvedAt,
+    Expression<String>? rejectedBy,
+    Expression<String>? rejecterName,
+    Expression<DateTime>? rejectedAt,
+    Expression<String>? rejectionReason,
     Expression<String>? voidedBy,
     Expression<String>? voidedByName,
     Expression<DateTime>? voidedAt,
@@ -16813,6 +16997,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
       if (approvedBy != null) 'approved_by': approvedBy,
       if (approverName != null) 'approver_name': approverName,
       if (approvedAt != null) 'approved_at': approvedAt,
+      if (rejectedBy != null) 'rejected_by': rejectedBy,
+      if (rejecterName != null) 'rejecter_name': rejecterName,
+      if (rejectedAt != null) 'rejected_at': rejectedAt,
+      if (rejectionReason != null) 'rejection_reason': rejectionReason,
       if (voidedBy != null) 'voided_by': voidedBy,
       if (voidedByName != null) 'voided_by_name': voidedByName,
       if (voidedAt != null) 'voided_at': voidedAt,
@@ -16840,6 +17028,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
     Value<String?>? approvedBy,
     Value<String?>? approverName,
     Value<DateTime?>? approvedAt,
+    Value<String?>? rejectedBy,
+    Value<String?>? rejecterName,
+    Value<DateTime?>? rejectedAt,
+    Value<String?>? rejectionReason,
     Value<String?>? voidedBy,
     Value<String?>? voidedByName,
     Value<DateTime?>? voidedAt,
@@ -16865,6 +17057,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
       approvedBy: approvedBy ?? this.approvedBy,
       approverName: approverName ?? this.approverName,
       approvedAt: approvedAt ?? this.approvedAt,
+      rejectedBy: rejectedBy ?? this.rejectedBy,
+      rejecterName: rejecterName ?? this.rejecterName,
+      rejectedAt: rejectedAt ?? this.rejectedAt,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
       voidedBy: voidedBy ?? this.voidedBy,
       voidedByName: voidedByName ?? this.voidedByName,
       voidedAt: voidedAt ?? this.voidedAt,
@@ -16918,6 +17114,18 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
     if (approvedAt.present) {
       map['approved_at'] = Variable<DateTime>(approvedAt.value);
     }
+    if (rejectedBy.present) {
+      map['rejected_by'] = Variable<String>(rejectedBy.value);
+    }
+    if (rejecterName.present) {
+      map['rejecter_name'] = Variable<String>(rejecterName.value);
+    }
+    if (rejectedAt.present) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt.value);
+    }
+    if (rejectionReason.present) {
+      map['rejection_reason'] = Variable<String>(rejectionReason.value);
+    }
     if (voidedBy.present) {
       map['voided_by'] = Variable<String>(voidedBy.value);
     }
@@ -16969,6 +17177,10 @@ class StockAdjustmentsCompanion extends UpdateCompanion<StockAdjustmentRow> {
           ..write('approvedBy: $approvedBy, ')
           ..write('approverName: $approverName, ')
           ..write('approvedAt: $approvedAt, ')
+          ..write('rejectedBy: $rejectedBy, ')
+          ..write('rejecterName: $rejecterName, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('rejectionReason: $rejectionReason, ')
           ..write('voidedBy: $voidedBy, ')
           ..write('voidedByName: $voidedByName, ')
           ..write('voidedAt: $voidedAt, ')
@@ -18055,6 +18267,50 @@ class $StockConversionsTable extends StockConversions
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _rejectedByMeta = const VerificationMeta(
+    'rejectedBy',
+  );
+  @override
+  late final GeneratedColumn<String> rejectedBy = GeneratedColumn<String>(
+    'rejected_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejecterNameMeta = const VerificationMeta(
+    'rejecterName',
+  );
+  @override
+  late final GeneratedColumn<String> rejecterName = GeneratedColumn<String>(
+    'rejecter_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectedAtMeta = const VerificationMeta(
+    'rejectedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> rejectedAt = GeneratedColumn<DateTime>(
+    'rejected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectionReasonMeta = const VerificationMeta(
+    'rejectionReason',
+  );
+  @override
+  late final GeneratedColumn<String> rejectionReason = GeneratedColumn<String>(
+    'rejection_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _receivedByMeta = const VerificationMeta(
     'receivedBy',
   );
@@ -18241,6 +18497,10 @@ class $StockConversionsTable extends StockConversions
     approvedBy,
     approverName,
     approvedAt,
+    rejectedBy,
+    rejecterName,
+    rejectedAt,
+    rejectionReason,
     receivedBy,
     receiverName,
     receivedAt,
@@ -18432,6 +18692,36 @@ class $StockConversionsTable extends StockConversions
         approvedAt.isAcceptableOrUnknown(data['approved_at']!, _approvedAtMeta),
       );
     }
+    if (data.containsKey('rejected_by')) {
+      context.handle(
+        _rejectedByMeta,
+        rejectedBy.isAcceptableOrUnknown(data['rejected_by']!, _rejectedByMeta),
+      );
+    }
+    if (data.containsKey('rejecter_name')) {
+      context.handle(
+        _rejecterNameMeta,
+        rejecterName.isAcceptableOrUnknown(
+          data['rejecter_name']!,
+          _rejecterNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rejected_at')) {
+      context.handle(
+        _rejectedAtMeta,
+        rejectedAt.isAcceptableOrUnknown(data['rejected_at']!, _rejectedAtMeta),
+      );
+    }
+    if (data.containsKey('rejection_reason')) {
+      context.handle(
+        _rejectionReasonMeta,
+        rejectionReason.isAcceptableOrUnknown(
+          data['rejection_reason']!,
+          _rejectionReasonMeta,
+        ),
+      );
+    }
     if (data.containsKey('received_by')) {
       context.handle(
         _receivedByMeta,
@@ -18619,6 +18909,22 @@ class $StockConversionsTable extends StockConversions
         DriftSqlType.dateTime,
         data['${effectivePrefix}approved_at'],
       ),
+      rejectedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejected_by'],
+      ),
+      rejecterName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejecter_name'],
+      ),
+      rejectedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}rejected_at'],
+      ),
+      rejectionReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejection_reason'],
+      ),
       receivedBy: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}received_by'],
@@ -18706,6 +19012,10 @@ class StockConversionRow extends DataClass
   final String? approvedBy;
   final String? approverName;
   final DateTime? approvedAt;
+  final String? rejectedBy;
+  final String? rejecterName;
+  final DateTime? rejectedAt;
+  final String? rejectionReason;
   final String? receivedBy;
   final String? receiverName;
   final DateTime? receivedAt;
@@ -18741,6 +19051,10 @@ class StockConversionRow extends DataClass
     this.approvedBy,
     this.approverName,
     this.approvedAt,
+    this.rejectedBy,
+    this.rejecterName,
+    this.rejectedAt,
+    this.rejectionReason,
     this.receivedBy,
     this.receiverName,
     this.receivedAt,
@@ -18800,6 +19114,18 @@ class StockConversionRow extends DataClass
     }
     if (!nullToAbsent || approvedAt != null) {
       map['approved_at'] = Variable<DateTime>(approvedAt);
+    }
+    if (!nullToAbsent || rejectedBy != null) {
+      map['rejected_by'] = Variable<String>(rejectedBy);
+    }
+    if (!nullToAbsent || rejecterName != null) {
+      map['rejecter_name'] = Variable<String>(rejecterName);
+    }
+    if (!nullToAbsent || rejectedAt != null) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt);
+    }
+    if (!nullToAbsent || rejectionReason != null) {
+      map['rejection_reason'] = Variable<String>(rejectionReason);
     }
     if (!nullToAbsent || receivedBy != null) {
       map['received_by'] = Variable<String>(receivedBy);
@@ -18880,6 +19206,18 @@ class StockConversionRow extends DataClass
       approvedAt: approvedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(approvedAt),
+      rejectedBy: rejectedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedBy),
+      rejecterName: rejecterName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejecterName),
+      rejectedAt: rejectedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedAt),
+      rejectionReason: rejectionReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectionReason),
       receivedBy: receivedBy == null && nullToAbsent
           ? const Value.absent()
           : Value(receivedBy),
@@ -18941,6 +19279,10 @@ class StockConversionRow extends DataClass
       approvedBy: serializer.fromJson<String?>(json['approvedBy']),
       approverName: serializer.fromJson<String?>(json['approverName']),
       approvedAt: serializer.fromJson<DateTime?>(json['approvedAt']),
+      rejectedBy: serializer.fromJson<String?>(json['rejectedBy']),
+      rejecterName: serializer.fromJson<String?>(json['rejecterName']),
+      rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
+      rejectionReason: serializer.fromJson<String?>(json['rejectionReason']),
       receivedBy: serializer.fromJson<String?>(json['receivedBy']),
       receiverName: serializer.fromJson<String?>(json['receiverName']),
       receivedAt: serializer.fromJson<DateTime?>(json['receivedAt']),
@@ -18981,6 +19323,10 @@ class StockConversionRow extends DataClass
       'approvedBy': serializer.toJson<String?>(approvedBy),
       'approverName': serializer.toJson<String?>(approverName),
       'approvedAt': serializer.toJson<DateTime?>(approvedAt),
+      'rejectedBy': serializer.toJson<String?>(rejectedBy),
+      'rejecterName': serializer.toJson<String?>(rejecterName),
+      'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
+      'rejectionReason': serializer.toJson<String?>(rejectionReason),
       'receivedBy': serializer.toJson<String?>(receivedBy),
       'receiverName': serializer.toJson<String?>(receiverName),
       'receivedAt': serializer.toJson<DateTime?>(receivedAt),
@@ -19019,6 +19365,10 @@ class StockConversionRow extends DataClass
     Value<String?> approvedBy = const Value.absent(),
     Value<String?> approverName = const Value.absent(),
     Value<DateTime?> approvedAt = const Value.absent(),
+    Value<String?> rejectedBy = const Value.absent(),
+    Value<String?> rejecterName = const Value.absent(),
+    Value<DateTime?> rejectedAt = const Value.absent(),
+    Value<String?> rejectionReason = const Value.absent(),
     Value<String?> receivedBy = const Value.absent(),
     Value<String?> receiverName = const Value.absent(),
     Value<DateTime?> receivedAt = const Value.absent(),
@@ -19060,6 +19410,12 @@ class StockConversionRow extends DataClass
     approvedBy: approvedBy.present ? approvedBy.value : this.approvedBy,
     approverName: approverName.present ? approverName.value : this.approverName,
     approvedAt: approvedAt.present ? approvedAt.value : this.approvedAt,
+    rejectedBy: rejectedBy.present ? rejectedBy.value : this.rejectedBy,
+    rejecterName: rejecterName.present ? rejecterName.value : this.rejecterName,
+    rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
+    rejectionReason: rejectionReason.present
+        ? rejectionReason.value
+        : this.rejectionReason,
     receivedBy: receivedBy.present ? receivedBy.value : this.receivedBy,
     receiverName: receiverName.present ? receiverName.value : this.receiverName,
     receivedAt: receivedAt.present ? receivedAt.value : this.receivedAt,
@@ -19131,6 +19487,18 @@ class StockConversionRow extends DataClass
       approvedAt: data.approvedAt.present
           ? data.approvedAt.value
           : this.approvedAt,
+      rejectedBy: data.rejectedBy.present
+          ? data.rejectedBy.value
+          : this.rejectedBy,
+      rejecterName: data.rejecterName.present
+          ? data.rejecterName.value
+          : this.rejecterName,
+      rejectedAt: data.rejectedAt.present
+          ? data.rejectedAt.value
+          : this.rejectedAt,
+      rejectionReason: data.rejectionReason.present
+          ? data.rejectionReason.value
+          : this.rejectionReason,
       receivedBy: data.receivedBy.present
           ? data.receivedBy.value
           : this.receivedBy,
@@ -19189,6 +19557,10 @@ class StockConversionRow extends DataClass
           ..write('approvedBy: $approvedBy, ')
           ..write('approverName: $approverName, ')
           ..write('approvedAt: $approvedAt, ')
+          ..write('rejectedBy: $rejectedBy, ')
+          ..write('rejecterName: $rejecterName, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('rejectionReason: $rejectionReason, ')
           ..write('receivedBy: $receivedBy, ')
           ..write('receiverName: $receiverName, ')
           ..write('receivedAt: $receivedAt, ')
@@ -19229,6 +19601,10 @@ class StockConversionRow extends DataClass
     approvedBy,
     approverName,
     approvedAt,
+    rejectedBy,
+    rejecterName,
+    rejectedAt,
+    rejectionReason,
     receivedBy,
     receiverName,
     receivedAt,
@@ -19268,6 +19644,10 @@ class StockConversionRow extends DataClass
           other.approvedBy == this.approvedBy &&
           other.approverName == this.approverName &&
           other.approvedAt == this.approvedAt &&
+          other.rejectedBy == this.rejectedBy &&
+          other.rejecterName == this.rejecterName &&
+          other.rejectedAt == this.rejectedAt &&
+          other.rejectionReason == this.rejectionReason &&
           other.receivedBy == this.receivedBy &&
           other.receiverName == this.receiverName &&
           other.receivedAt == this.receivedAt &&
@@ -19305,6 +19685,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
   final Value<String?> approvedBy;
   final Value<String?> approverName;
   final Value<DateTime?> approvedAt;
+  final Value<String?> rejectedBy;
+  final Value<String?> rejecterName;
+  final Value<DateTime?> rejectedAt;
+  final Value<String?> rejectionReason;
   final Value<String?> receivedBy;
   final Value<String?> receiverName;
   final Value<DateTime?> receivedAt;
@@ -19341,6 +19725,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     this.approvedBy = const Value.absent(),
     this.approverName = const Value.absent(),
     this.approvedAt = const Value.absent(),
+    this.rejectedBy = const Value.absent(),
+    this.rejecterName = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    this.rejectionReason = const Value.absent(),
     this.receivedBy = const Value.absent(),
     this.receiverName = const Value.absent(),
     this.receivedAt = const Value.absent(),
@@ -19378,6 +19766,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     this.approvedBy = const Value.absent(),
     this.approverName = const Value.absent(),
     this.approvedAt = const Value.absent(),
+    this.rejectedBy = const Value.absent(),
+    this.rejecterName = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    this.rejectionReason = const Value.absent(),
     this.receivedBy = const Value.absent(),
     this.receiverName = const Value.absent(),
     this.receivedAt = const Value.absent(),
@@ -19419,6 +19811,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     Expression<String>? approvedBy,
     Expression<String>? approverName,
     Expression<DateTime>? approvedAt,
+    Expression<String>? rejectedBy,
+    Expression<String>? rejecterName,
+    Expression<DateTime>? rejectedAt,
+    Expression<String>? rejectionReason,
     Expression<String>? receivedBy,
     Expression<String>? receiverName,
     Expression<DateTime>? receivedAt,
@@ -19456,6 +19852,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
       if (approvedBy != null) 'approved_by': approvedBy,
       if (approverName != null) 'approver_name': approverName,
       if (approvedAt != null) 'approved_at': approvedAt,
+      if (rejectedBy != null) 'rejected_by': rejectedBy,
+      if (rejecterName != null) 'rejecter_name': rejecterName,
+      if (rejectedAt != null) 'rejected_at': rejectedAt,
+      if (rejectionReason != null) 'rejection_reason': rejectionReason,
       if (receivedBy != null) 'received_by': receivedBy,
       if (receiverName != null) 'receiver_name': receiverName,
       if (receivedAt != null) 'received_at': receivedAt,
@@ -19495,6 +19895,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     Value<String?>? approvedBy,
     Value<String?>? approverName,
     Value<DateTime?>? approvedAt,
+    Value<String?>? rejectedBy,
+    Value<String?>? rejecterName,
+    Value<DateTime?>? rejectedAt,
+    Value<String?>? rejectionReason,
     Value<String?>? receivedBy,
     Value<String?>? receiverName,
     Value<DateTime?>? receivedAt,
@@ -19532,6 +19936,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
       approvedBy: approvedBy ?? this.approvedBy,
       approverName: approverName ?? this.approverName,
       approvedAt: approvedAt ?? this.approvedAt,
+      rejectedBy: rejectedBy ?? this.rejectedBy,
+      rejecterName: rejecterName ?? this.rejecterName,
+      rejectedAt: rejectedAt ?? this.rejectedAt,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
       receivedBy: receivedBy ?? this.receivedBy,
       receiverName: receiverName ?? this.receiverName,
       receivedAt: receivedAt ?? this.receivedAt,
@@ -19613,6 +20021,18 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     if (approvedAt.present) {
       map['approved_at'] = Variable<DateTime>(approvedAt.value);
     }
+    if (rejectedBy.present) {
+      map['rejected_by'] = Variable<String>(rejectedBy.value);
+    }
+    if (rejecterName.present) {
+      map['rejecter_name'] = Variable<String>(rejecterName.value);
+    }
+    if (rejectedAt.present) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt.value);
+    }
+    if (rejectionReason.present) {
+      map['rejection_reason'] = Variable<String>(rejectionReason.value);
+    }
     if (receivedBy.present) {
       map['received_by'] = Variable<String>(receivedBy.value);
     }
@@ -19684,6 +20104,10 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
           ..write('approvedBy: $approvedBy, ')
           ..write('approverName: $approverName, ')
           ..write('approvedAt: $approvedAt, ')
+          ..write('rejectedBy: $rejectedBy, ')
+          ..write('rejecterName: $rejecterName, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('rejectionReason: $rejectionReason, ')
           ..write('receivedBy: $receivedBy, ')
           ..write('receiverName: $receiverName, ')
           ..write('receivedAt: $receivedAt, ')
@@ -40018,6 +40442,10 @@ typedef $$StockAdjustmentsTableCreateCompanionBuilder =
       Value<String?> approvedBy,
       Value<String?> approverName,
       Value<DateTime?> approvedAt,
+      Value<String?> rejectedBy,
+      Value<String?> rejecterName,
+      Value<DateTime?> rejectedAt,
+      Value<String?> rejectionReason,
       Value<String?> voidedBy,
       Value<String?> voidedByName,
       Value<DateTime?> voidedAt,
@@ -40044,6 +40472,10 @@ typedef $$StockAdjustmentsTableUpdateCompanionBuilder =
       Value<String?> approvedBy,
       Value<String?> approverName,
       Value<DateTime?> approvedAt,
+      Value<String?> rejectedBy,
+      Value<String?> rejecterName,
+      Value<DateTime?> rejectedAt,
+      Value<String?> rejectionReason,
       Value<String?> voidedBy,
       Value<String?> voidedByName,
       Value<DateTime?> voidedAt,
@@ -40167,6 +40599,26 @@ class $$StockAdjustmentsTableFilterComposer
 
   ColumnFilters<DateTime> get approvedAt => $composableBuilder(
     column: $table.approvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -40315,6 +40767,26 @@ class $$StockAdjustmentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get voidedBy => $composableBuilder(
     column: $table.voidedBy,
     builder: (column) => ColumnOrderings(column),
@@ -40422,6 +40894,26 @@ class $$StockAdjustmentsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get approvedAt => $composableBuilder(
     column: $table.approvedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
     builder: (column) => column,
   );
 
@@ -40534,6 +41026,10 @@ class $$StockAdjustmentsTableTableManager
                 Value<String?> approvedBy = const Value.absent(),
                 Value<String?> approverName = const Value.absent(),
                 Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> rejectedBy = const Value.absent(),
+                Value<String?> rejecterName = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<String?> rejectionReason = const Value.absent(),
                 Value<String?> voidedBy = const Value.absent(),
                 Value<String?> voidedByName = const Value.absent(),
                 Value<DateTime?> voidedAt = const Value.absent(),
@@ -40558,6 +41054,10 @@ class $$StockAdjustmentsTableTableManager
                 approvedBy: approvedBy,
                 approverName: approverName,
                 approvedAt: approvedAt,
+                rejectedBy: rejectedBy,
+                rejecterName: rejecterName,
+                rejectedAt: rejectedAt,
+                rejectionReason: rejectionReason,
                 voidedBy: voidedBy,
                 voidedByName: voidedByName,
                 voidedAt: voidedAt,
@@ -40584,6 +41084,10 @@ class $$StockAdjustmentsTableTableManager
                 Value<String?> approvedBy = const Value.absent(),
                 Value<String?> approverName = const Value.absent(),
                 Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> rejectedBy = const Value.absent(),
+                Value<String?> rejecterName = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<String?> rejectionReason = const Value.absent(),
                 Value<String?> voidedBy = const Value.absent(),
                 Value<String?> voidedByName = const Value.absent(),
                 Value<DateTime?> voidedAt = const Value.absent(),
@@ -40608,6 +41112,10 @@ class $$StockAdjustmentsTableTableManager
                 approvedBy: approvedBy,
                 approverName: approverName,
                 approvedAt: approvedAt,
+                rejectedBy: rejectedBy,
+                rejecterName: rejecterName,
+                rejectedAt: rejectedAt,
+                rejectionReason: rejectionReason,
                 voidedBy: voidedBy,
                 voidedByName: voidedByName,
                 voidedAt: voidedAt,
@@ -41223,6 +41731,10 @@ typedef $$StockConversionsTableCreateCompanionBuilder =
       Value<String?> approvedBy,
       Value<String?> approverName,
       Value<DateTime?> approvedAt,
+      Value<String?> rejectedBy,
+      Value<String?> rejecterName,
+      Value<DateTime?> rejectedAt,
+      Value<String?> rejectionReason,
       Value<String?> receivedBy,
       Value<String?> receiverName,
       Value<DateTime?> receivedAt,
@@ -41261,6 +41773,10 @@ typedef $$StockConversionsTableUpdateCompanionBuilder =
       Value<String?> approvedBy,
       Value<String?> approverName,
       Value<DateTime?> approvedAt,
+      Value<String?> rejectedBy,
+      Value<String?> rejecterName,
+      Value<DateTime?> rejectedAt,
+      Value<String?> rejectionReason,
       Value<String?> receivedBy,
       Value<String?> receiverName,
       Value<DateTime?> receivedAt,
@@ -41458,6 +41974,26 @@ class $$StockConversionsTableFilterComposer
 
   ColumnFilters<DateTime> get approvedAt => $composableBuilder(
     column: $table.approvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -41691,6 +42227,26 @@ class $$StockConversionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get receivedBy => $composableBuilder(
     column: $table.receivedBy,
     builder: (column) => ColumnOrderings(column),
@@ -41863,6 +42419,26 @@ class $$StockConversionsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get rejectedBy => $composableBuilder(
+    column: $table.rejectedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejecterName => $composableBuilder(
+    column: $table.rejecterName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get rejectionReason => $composableBuilder(
+    column: $table.rejectionReason,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get receivedBy => $composableBuilder(
     column: $table.receivedBy,
     builder: (column) => column,
@@ -42029,6 +42605,10 @@ class $$StockConversionsTableTableManager
                 Value<String?> approvedBy = const Value.absent(),
                 Value<String?> approverName = const Value.absent(),
                 Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> rejectedBy = const Value.absent(),
+                Value<String?> rejecterName = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<String?> rejectionReason = const Value.absent(),
                 Value<String?> receivedBy = const Value.absent(),
                 Value<String?> receiverName = const Value.absent(),
                 Value<DateTime?> receivedAt = const Value.absent(),
@@ -42065,6 +42645,10 @@ class $$StockConversionsTableTableManager
                 approvedBy: approvedBy,
                 approverName: approverName,
                 approvedAt: approvedAt,
+                rejectedBy: rejectedBy,
+                rejecterName: rejecterName,
+                rejectedAt: rejectedAt,
+                rejectionReason: rejectionReason,
                 receivedBy: receivedBy,
                 receiverName: receiverName,
                 receivedAt: receivedAt,
@@ -42103,6 +42687,10 @@ class $$StockConversionsTableTableManager
                 Value<String?> approvedBy = const Value.absent(),
                 Value<String?> approverName = const Value.absent(),
                 Value<DateTime?> approvedAt = const Value.absent(),
+                Value<String?> rejectedBy = const Value.absent(),
+                Value<String?> rejecterName = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<String?> rejectionReason = const Value.absent(),
                 Value<String?> receivedBy = const Value.absent(),
                 Value<String?> receiverName = const Value.absent(),
                 Value<DateTime?> receivedAt = const Value.absent(),
@@ -42139,6 +42727,10 @@ class $$StockConversionsTableTableManager
                 approvedBy: approvedBy,
                 approverName: approverName,
                 approvedAt: approvedAt,
+                rejectedBy: rejectedBy,
+                rejecterName: rejecterName,
+                rejectedAt: rejectedAt,
+                rejectionReason: rejectionReason,
                 receivedBy: receivedBy,
                 receiverName: receiverName,
                 receivedAt: receivedAt,

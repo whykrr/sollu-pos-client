@@ -77,11 +77,37 @@ class _FakePosRepository extends PosRepository {
 
   @override
   Future<List<PosItem>> searchItems(String query, {int limit = 8}) async {
+    final page = await searchItemsPaginated(query, limit: limit, offset: 0);
+    return page.items;
+  }
+
+  @override
+  Future<PosSearchPageResult> searchItemsPaginated(
+    String query, {
+    int limit = 25,
+    int offset = 0,
+  }) async {
     final q = query.trim().toLowerCase();
-    return items
+    final matched = items
         .where((i) => i.name.toLowerCase().contains(q))
-        .take(limit)
         .toList();
+    final pageItems = matched.skip(offset).take(limit).toList();
+    return PosSearchPageResult(
+      items: pageItems,
+      totalCount: matched.length,
+      hasMore: offset + pageItems.length < matched.length,
+    );
+  }
+
+  @override
+  Future<PosItem?> findExactItemByBarcodeOrSku(String query) async {
+    final q = query.trim();
+    for (final item in items) {
+      if (item.barcode == q || item.sku == q) {
+        return item;
+      }
+    }
+    return null;
   }
 }
 

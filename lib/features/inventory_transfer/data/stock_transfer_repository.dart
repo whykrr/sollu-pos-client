@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/network/api_endpoints.dart';
 import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
@@ -316,7 +317,14 @@ class StockTransferRepository {
         detail: detail,
       );
     } on DioException catch (e) {
-      return TransferActionResult(success: false, message: _formatDioError(e));
+      final msg =
+          (e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.receiveTimeout ||
+              e.type == DioExceptionType.sendTimeout)
+          ? 'Operasi mutasi stok memerlukan koneksi internet.'
+          : _formatDioError(e);
+      return TransferActionResult(success: false, message: msg);
     } catch (e) {
       return TransferActionResult(
         success: false,
@@ -334,13 +342,16 @@ class StockTransferRepository {
     String? notes,
   }) async {
     try {
+      final existing = await getLocalTransferDetail(id);
+      final isRejected = existing?.statusEnum == StockTransferStatus.rejected;
+      final effectiveIsDraft = isRejected ? false : isDraft;
       final response = await _dioClient.dio.put(
         ApiEndpoints.stockTransferDetailV2(id),
         data: {
           'actor_id': actorId,
           'to_outlet_id': toOutletId,
-          'submit_action': isDraft ? 'draft' : 'submit',
-          'is_draft': isDraft,
+          'submit_action': effectiveIsDraft ? 'draft' : 'submit',
+          'is_draft': effectiveIsDraft,
           if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
           'items': items
               .map(
@@ -370,7 +381,14 @@ class StockTransferRepository {
         detail: detail,
       );
     } on DioException catch (e) {
-      return TransferActionResult(success: false, message: _formatDioError(e));
+      final msg =
+          (e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.receiveTimeout ||
+              e.type == DioExceptionType.sendTimeout)
+          ? 'Operasi mutasi stok memerlukan koneksi internet.'
+          : _formatDioError(e);
+      return TransferActionResult(success: false, message: msg);
     } catch (e) {
       return TransferActionResult(
         success: false,
@@ -403,7 +421,14 @@ class StockTransferRepository {
         ),
       );
     } on DioException catch (e) {
-      return TransferActionResult(success: false, message: _formatDioError(e));
+      final msg =
+          (e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.receiveTimeout ||
+              e.type == DioExceptionType.sendTimeout)
+          ? 'Operasi mutasi stok memerlukan koneksi internet.'
+          : _formatDioError(e);
+      return TransferActionResult(success: false, message: msg);
     } catch (e) {
       return TransferActionResult(
         success: false,
@@ -533,7 +558,14 @@ class StockTransferRepository {
         detail: detail,
       );
     } on DioException catch (e) {
-      return TransferActionResult(success: false, message: _formatDioError(e));
+      final msg =
+          (e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.receiveTimeout ||
+              e.type == DioExceptionType.sendTimeout)
+          ? 'Operasi mutasi stok memerlukan koneksi internet.'
+          : _formatDioError(e);
+      return TransferActionResult(success: false, message: msg);
     } catch (e) {
       return TransferActionResult(
         success: false,

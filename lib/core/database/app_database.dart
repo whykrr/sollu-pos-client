@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration {
@@ -335,6 +335,51 @@ class AppDatabase extends _$AppDatabase {
           await customStatement(
             'CREATE INDEX IF NOT EXISTS idx_doc_drafts_creator_assigned ON document_drafts (created_by, assigned_to);',
           );
+        }
+        if (from < 23) {
+          final adjCols = await customSelect(
+            "PRAGMA table_info('stock_adjustments')",
+          ).get();
+          final adjNames = adjCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!adjNames.contains('rejected_by')) {
+            await m.addColumn(stockAdjustments, stockAdjustments.rejectedBy);
+          }
+          if (!adjNames.contains('rejecter_name')) {
+            await m.addColumn(stockAdjustments, stockAdjustments.rejecterName);
+          }
+          if (!adjNames.contains('rejected_at')) {
+            await m.addColumn(stockAdjustments, stockAdjustments.rejectedAt);
+          }
+          if (!adjNames.contains('rejection_reason')) {
+            await m.addColumn(
+              stockAdjustments,
+              stockAdjustments.rejectionReason,
+            );
+          }
+
+          final convCols = await customSelect(
+            "PRAGMA table_info('stock_conversions')",
+          ).get();
+          final convNames = convCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!convNames.contains('rejected_by')) {
+            await m.addColumn(stockConversions, stockConversions.rejectedBy);
+          }
+          if (!convNames.contains('rejecter_name')) {
+            await m.addColumn(stockConversions, stockConversions.rejecterName);
+          }
+          if (!convNames.contains('rejected_at')) {
+            await m.addColumn(stockConversions, stockConversions.rejectedAt);
+          }
+          if (!convNames.contains('rejection_reason')) {
+            await m.addColumn(
+              stockConversions,
+              stockConversions.rejectionReason,
+            );
+          }
         }
       },
     );

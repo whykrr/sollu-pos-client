@@ -1287,9 +1287,15 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       conversionMode,
       policy.requiresSupervisionOnSubmit,
     );
-    final primaryActionLabel = policy.requiresSupervisionOnSubmit
-        ? 'Ajukan Persetujuan'
-        : 'Terapkan Konversi';
+    final isRevisingRejected =
+        widget.existing?.statusEnum == StockConversionStatus.rejected;
+    final primaryActionLabel = isRevisingRejected
+        ? (policy.requiresSupervisionOnSubmit
+              ? 'Ajukan Ulang'
+              : 'Revisi & Terapkan')
+        : (policy.requiresSupervisionOnSubmit
+              ? 'Ajukan Persetujuan'
+              : 'Terapkan Konversi');
     final hasAnyLines = _conversionType == StockConversionType.oneToOne
         ? _rows.isNotEmpty
         : (_multiSources.any((s) => s.model.hasItem) &&
@@ -1319,7 +1325,9 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                     Expanded(
                       child: Text(
                         widget.existing != null
-                            ? 'Edit Draf ${widget.existing!.header.conversionNumber}'
+                            ? (isRevisingRejected
+                                  ? 'Revisi ${widget.existing!.header.conversionNumber}'
+                                  : 'Edit Draf ${widget.existing!.header.conversionNumber}')
                             : (_activeDraftId != null
                                   ? 'Lanjutkan Draf Konversi Stok'
                                   : 'Buat Konversi Stok'),
@@ -1347,6 +1355,44 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (isRevisingRejected) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Revisi Dokumen Ditolak (Wajib Online)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                                color: SolluColors.danger,
+                              ),
+                            ),
+                            if ((widget.existing!.header.rejectionReason ??
+                                    widget.existing!.header.notes ??
+                                    '')
+                                .trim()
+                                .isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Alasan sebelumnya: ${(widget.existing!.header.rejectionReason != null && widget.existing!.header.rejectionReason!.trim().isNotEmpty) ? widget.existing!.header.rejectionReason! : widget.existing!.header.notes!}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: SolluColors.textDark,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     // 1. Info Alur Aktif Banner
                     _buildActiveFlowBanner(
                       activeFlowLabel: activeFlowLabel,
@@ -1455,6 +1501,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
                     ? () => _submit(isDraft: true)
                     : () => _saveToDraftCenter(closeOnSuccess: true),
                 onPrimary: () => _submit(isDraft: false),
+                showSaveDraft: !isRevisingRejected,
                 primaryLabel: primaryActionLabel,
                 isSavingDraft: _isSavingDraft,
                 isSubmittingPrimary: _isSubmitting,

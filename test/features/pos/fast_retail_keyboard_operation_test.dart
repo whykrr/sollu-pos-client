@@ -61,18 +61,38 @@ class MockPosRepository implements PosRepository {
 
   @override
   Future<List<PosItem>> searchItems(String query, {int limit = 10}) async {
+    final page = await searchItemsPaginated(query, limit: limit, offset: 0);
+    return page.items;
+  }
+
+  @override
+  Future<PosSearchPageResult> searchItemsPaginated(
+    String query, {
+    int limit = 25,
+    int offset = 0,
+  }) async {
     final lower = query.toLowerCase();
-    return testItems
+    final matched = testItems
         .where((item) =>
             item.name.toLowerCase().contains(lower) ||
             (item.barcode != null && item.barcode!.toLowerCase().contains(lower)) ||
             (item.sku != null && item.sku!.toLowerCase().contains(lower)))
-        .take(limit)
         .toList();
+    final pageItems = matched.skip(offset).take(limit).toList();
+    return PosSearchPageResult(
+      items: pageItems,
+      totalCount: matched.length,
+      hasMore: offset + pageItems.length < matched.length,
+    );
   }
 
   @override
   Future<PosItem?> findItemByBarcodeOrSku(String code) async {
+    return findExactItemByBarcodeOrSku(code);
+  }
+
+  @override
+  Future<PosItem?> findExactItemByBarcodeOrSku(String code) async {
     final lower = code.toLowerCase();
     for (final item in testItems) {
       if ((item.barcode != null && item.barcode!.toLowerCase() == lower) ||

@@ -57,6 +57,8 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
   String? _formError;
 
   bool get _isEditMode => widget.existing != null;
+  bool get _isRevisingRejected =>
+      widget.existing?.statusEnum == AdjustmentStatus.rejected;
   bool get _isFromDraft => _activeDraftId != null && _activeDraftId!.isNotEmpty;
 
   @override
@@ -373,11 +375,13 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _isEditMode
-                              ? 'Edit Draf Penyesuaian Stok'
-                              : (_isFromDraft
-                                    ? 'Lanjutkan Draf Penyesuaian Stok'
-                                    : 'Buat Penyesuaian Stok'),
+                          _isRevisingRejected
+                              ? 'Revisi Penyesuaian Stok'
+                              : (_isEditMode
+                                    ? 'Edit Draf Penyesuaian Stok'
+                                    : (_isFromDraft
+                                          ? 'Lanjutkan Draf Penyesuaian Stok'
+                                          : 'Buat Penyesuaian Stok')),
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -414,6 +418,43 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_isRevisingRejected) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Revisi Dokumen Ditolak (Wajib Online)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                                color: SolluColors.danger,
+                              ),
+                            ),
+                            if ((widget.existing?.header.rejectionReason ??
+                                    widget.existing?.header.notes ??
+                                    '')
+                                .isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Alasan sebelumnya: ${widget.existing!.header.rejectionReason ?? widget.existing!.header.notes}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: SolluColors.textDark,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     // Collapsible Notes Section (DisclosureSection parity)
                     Container(
                       decoration: BoxDecoration(
@@ -778,9 +819,10 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
                   ? () => _submit(asDraft: true)
                   : () => _saveToDraftCenter(closeOnSuccess: true),
               onPrimary: () => _submit(asDraft: false),
-              primaryLabel: requiresSupervision
-                  ? 'Ajukan Persetujuan'
-                  : 'Terapkan',
+              showSaveDraft: !_isRevisingRejected,
+              primaryLabel: _isRevisingRejected
+                  ? (requiresSupervision ? 'Ajukan Ulang' : 'Revisi & Terapkan')
+                  : (requiresSupervision ? 'Ajukan Persetujuan' : 'Terapkan'),
               isSavingDraft: _isSavingDraft,
               isSubmittingPrimary: _isSubmitting,
               primaryEnabled: _items.isNotEmpty,

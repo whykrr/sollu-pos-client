@@ -13,6 +13,7 @@ import 'package:sollu_pos_client/features/inventory_adjustment/presentation/prov
 import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conversion_pdf_service.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/providers/stock_conversion_providers.dart';
+import 'package:sollu_pos_client/features/inventory_conversion/presentation/widgets/conversion_form_dialog.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/widgets/conversion_receive_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
@@ -296,6 +297,62 @@ class _ConversionDetailDialogState
     );
   }
 
+  Future<void> _handleDeleteRejected(StockConversionWithItems detail) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Konversi Stok Ditolak?'),
+        content: Text(
+          'Dokumen ${detail.header.conversionNumber} akan dihapus secara permanen. Tindakan ini memerlukan koneksi internet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: SolluColors.danger,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Ya, Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final actorId = ref.read(activeEmployeeProvider)?['id']?.toString() ?? '';
+    setState(() => _isProcessing = true);
+    final res = await ref
+        .read(stockConversionRepositoryProvider)
+        .deleteDraftConversion(
+          conversionId: detail.header.id,
+          actorId: actorId,
+        );
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message),
+        backgroundColor: res.success ? SolluColors.success : SolluColors.danger,
+      ),
+    );
+    if (res.success) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _handleReviseRejected(StockConversionWithItems detail) async {
+    final updated = await ConversionFormDialog.show(
+      context,
+      existing: detail,
+    );
+    if (updated == true && mounted) {
+      Navigator.of(context).pop(true);
+    }
+  }
+
   Future<void> _printA4(
     StockConversionWithItems detail,
     bool canViewHpp,
@@ -442,6 +499,64 @@ class _ConversionDetailDialogState
                         const SizedBox(height: 12),
                       ],
 
+                      if (status == StockConversionStatus.rejected) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.cancel_outlined,
+                                color: SolluColors.danger,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Pengajuan Ditolak',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: SolluColors.danger,
+                                      ),
+                                    ),
+                                    if ((h.rejectionReason ?? h.notes ?? '')
+                                        .trim()
+                                        .isNotEmpty)
+                                      Text(
+                                        'Alasan: ${(h.rejectionReason != null && h.rejectionReason!.trim().isNotEmpty) ? h.rejectionReason! : h.notes!}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: SolluColors.textDark,
+                                        ),
+                                      ),
+                                    if ((h.rejecterName ?? h.approverName) !=
+                                            null ||
+                                        (h.rejectedAt ?? h.approvedAt) != null)
+                                      Text(
+                                        'Oleh ${h.rejecterName ?? h.approverName ?? '-'}${(h.rejectedAt ?? h.approvedAt) != null ? ' • ${dateFmt.format((h.rejectedAt ?? h.approvedAt)!)}' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: SolluColors.textMuted,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
                       if (status == StockConversionStatus.voided &&
                           h.voidReason != null &&
                           h.voidReason!.isNotEmpty) ...[
@@ -585,6 +700,34 @@ class _ConversionDetailDialogState
                               ),
                             ),
 
+                          if (status == StockConversionStatus.rejected &&
+                              !h.isOffline &&
+                              policy.canDeleteRejected(
+                                h,
+                                currentOutletId: currentOutletId,
+                              ))
+                            OutlinedButton.icon(
+                              onPressed: _isProcessing
+                                  ? null
+                                  : () => _handleDeleteRejected(detail),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                size: 15,
+                                color: SolluColors.danger,
+                              ),
+                              label: const Text('Hapus'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: SolluColors.danger,
+                                side: const BorderSide(
+                                  color: Color(0xFFFECACA),
+                                ),
+                                minimumSize: const Size(0, 34),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                            ),
+
                           if ((status == StockConversionStatus.pendingApproval ||
                                   status ==
                                       StockConversionStatus.waitingReceipt ||
@@ -623,6 +766,29 @@ class _ConversionDetailDialogState
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                          if (status == StockConversionStatus.rejected &&
+                              !h.isOffline &&
+                              policy.canEditRejected(
+                                h,
+                                currentOutletId: currentOutletId,
+                              ))
+                            ElevatedButton.icon(
+                              onPressed: _isProcessing || policy.isStockFrozen
+                                  ? null
+                                  : () => _handleReviseRejected(detail),
+                              icon: const Icon(Icons.edit_outlined, size: 15),
+                              label: const Text('Revisi'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: SolluColors.primary,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                minimumSize: const Size(0, 34),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                            ),
+
                           if (status == StockConversionStatus.pendingApproval &&
                               isOriginOutlet &&
                               policy.canShowReviewActions) ...[
