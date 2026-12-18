@@ -4,19 +4,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/sync/services/pos_audit_event_service.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/pin_security_helper.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
+import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 
 class EmployeeLoginDialog extends ConsumerStatefulWidget {
-  const EmployeeLoginDialog({super.key});
+  final String? preselectedEmployeeId;
 
-  static Future<void> show(BuildContext context) {
-    return showDialog(
+  const EmployeeLoginDialog({
+    super.key,
+    this.preselectedEmployeeId,
+  });
+
+  static Future<bool?> show(
+    BuildContext context, {
+    String? preselectedEmployeeId,
+    bool barrierDismissible = true,
+  }) {
+    return showDialog<bool>(
       context: context,
-      barrierDismissible: true,
-      builder: (context) => const EmployeeLoginDialog(),
+      barrierDismissible: barrierDismissible,
+      builder: (context) => EmployeeLoginDialog(
+        preselectedEmployeeId: preselectedEmployeeId,
+      ),
     );
   }
 
@@ -29,6 +42,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
   final FocusNode _focusNode = FocusNode();
 
   Employee? _selectedEmployee;
+  bool _didApplyPreselection = false;
   String _searchQuery = '';
   int _selectedEmployeeIndex = 0;
   String _inputPin = '';
@@ -132,6 +146,7 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
       final isRoot = _selectedEmployee!.isRootUser || _selectedEmployee!.role == 'Akun Utama';
       final roleLabel = isRoot ? 'Akun Utama' : (_selectedEmployee!.role ?? 'Kasir');
 
+      final previousEmployee = ref.read(activeEmployeeProvider);
       final mapEmployee = {
         'id': _selectedEmployee!.id,
         'name': _selectedEmployee!.name,
@@ -141,12 +156,35 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
         'permissions': perms,
       };
       ref.read(activeEmployeeProvider.notifier).login(mapEmployee);
-      Navigator.of(context).pop();
+
+      // Catat jejak audit perpindahan kasir saat berganti dari akun lain
+      final prevId = previousEmployee?['id']?.toString();
+      if (prevId != _selectedEmployee!.id) {
+        final activeShift = ref.read(activeShiftProvider).asData?.value;
+        unawaited(
+          ref.read(posAuditEventServiceProvider).logCashierSwitched(
+                fromUserId: prevId,
+                fromUserName: previousEmployee?['name']?.toString(),
+                toUserId: _selectedEmployee!.id,
+                toUserName: _selectedEmployee!.name,
+                shiftId: activeShift?.id,
+              ),
+        );
+      }
+
+      Navigator.of(context).pop(true);
     } else {
       // PIN Salah
       final locked = _pinLimiter.recordFailure();
       if (locked) {
         _startLockoutTicker();
+        unawaited(
+          ref.read(posAuditEventServiceProvider).logPinLockout(
+                targetUserId: _selectedEmployee?.id,
+                targetUserName: _selectedEmployee?.name,
+                attempts: 5,
+              ),
+        );
       }
       setState(() {
         _errorMessage = locked
@@ -161,6 +199,17 @@ class _EmployeeLoginDialogState extends ConsumerState<EmployeeLoginDialog> {
   Widget build(BuildContext context) {
     final employeesAsync = ref.watch(employeeListProvider);
     final employees = employeesAsync.asData?.value ?? [];
+    if (!_didApplyPreselection &&
+        widget.preselectedEmployeeId != null &&
+        employees.isNotEmpty) {
+      _didApplyPreselection = true;
+      for (final emp in employees) {
+        if (emp.id == widget.preselectedEmployeeId) {
+          _selectedEmployee = emp;
+          break;
+        }
+      }
+    }
     final filtered = employees.where((emp) {
       if (_searchQuery.isEmpty) return true;
       final q = _searchQuery.toLowerCase();

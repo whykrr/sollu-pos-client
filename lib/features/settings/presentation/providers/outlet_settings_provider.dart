@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/enums/pos_discount_mode.dart';
+import '../../../../core/enums/pos_shift_mode.dart';
 import '../../../../core/providers/preferences_provider.dart';
 import 'feature_gating_provider.dart';
 
@@ -159,6 +160,81 @@ class InventoryConversionSettings {
   bool get isWithReceiptMode => workflowMode == 'with_receipt';
   bool get isDirectMode => !isWithReceiptMode;
 }
+
+/// Value object konfigurasi Pembayaran Split (Split Tender & Split Bill) yang disinkronkan dari Cloud (`settings.split_payment`).
+class SplitPaymentSettings {
+  final bool enabled;
+  final bool allowSplitBill;
+  final int? maxPayments;
+
+  const SplitPaymentSettings({
+    this.enabled = false,
+    this.allowSplitBill = false,
+    this.maxPayments = 3,
+  });
+
+  bool get canUseSplitTender => enabled;
+  bool get canUseSplitBill => enabled && allowSplitBill;
+}
+
+/// Provider reaktif konfigurasi Split Payment per outlet yang digate oleh FeatureEnum::SPLIT_PAYMENT ('split_payment').
+final splitPaymentSettingsProvider = Provider<SplitPaymentSettings>((ref) {
+  final featureGating = ref.watch(featureGatingProvider);
+  final hasFeature = featureGating.canUseSplitPayment();
+  if (!hasFeature) {
+    return const SplitPaymentSettings(
+      enabled: false,
+      allowSplitBill: false,
+      maxPayments: 3,
+    );
+  }
+
+  final settings = ref.watch(outletSettingsProvider);
+  final raw = settings?['splitPayment'] ?? settings?['split_payment'];
+  if (raw is! Map) {
+    // Backward-compatible default (opt-out) untuk outlet Pro sebelum sync konfigurasi baru
+    return const SplitPaymentSettings(
+      enabled: true,
+      allowSplitBill: true,
+      maxPayments: 3,
+    );
+  }
+
+  bool parseBool(dynamic val, {required bool fallback}) {
+    if (val == null) return fallback;
+    return val == true || val == 1 || val == '1' || val == 'true';
+  }
+
+  final enabled = parseBool(raw['enabled'], fallback: true);
+  final allowSplitBill =
+      enabled && parseBool(raw['allow_split_bill'], fallback: true);
+  int? maxPayments = 3;
+  if (raw.containsKey('max_payments')) {
+    final rawMax = raw['max_payments'];
+    if (rawMax == null || rawMax.toString().trim().isEmpty) {
+      maxPayments = null;
+    } else {
+      final parsed = int.tryParse(rawMax.toString());
+      maxPayments = parsed != null ? parsed.clamp(2, 10) : 3;
+    }
+  }
+
+  return SplitPaymentSettings(
+    enabled: enabled,
+    allowSplitBill: allowSplitBill,
+    maxPayments: maxPayments,
+  );
+});
+
+/// Shortcut provider: apakah Split Tender aktif di outlet ini.
+final canUseSplitTenderProvider = Provider<bool>((ref) {
+  return ref.watch(splitPaymentSettingsProvider).canUseSplitTender;
+});
+
+/// Shortcut provider: apakah Split Bill (pisah struk per item) aktif di outlet ini.
+final canUseSplitBillProvider = Provider<bool>((ref) {
+  return ref.watch(splitPaymentSettingsProvider).canUseSplitBill;
+});
 
 /// Provider reaktif status pembekuan stok outlet (`outlet.is_stock_frozen`).
 final isStockFrozenProvider = Provider<bool>((ref) {
@@ -348,6 +424,39 @@ final posDiscountModeProvider = Provider<PosDiscountMode>((ref) {
   final settings = ref.watch(outletSettingsProvider);
   final raw = settings?['posDiscountMode'] ?? settings?['pos_discount_mode'];
   return PosDiscountMode.fromValue(raw);
+});
+
+/// Mode pengelolaan shift kasir ('shared_drawer' default vs 'dedicated')
+final shiftModeProvider = Provider<PosShiftMode>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw = settings?['shiftMode'] ?? settings?['shift_mode'];
+  return PosShiftMode.fromValue(raw);
+});
+
+/// Kebijakan kunci layar otomatis POS ('off', 'after_idle', 'after_transaction')
+final idleLockPolicyProvider = Provider<PosIdleLockPolicy>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw = settings?['idleLockPolicy'] ?? settings?['idle_lock_policy'];
+  return PosIdleLockPolicy.fromValue(raw);
+});
+
+/// Durasi idle (menit) sebelum layar POS terkunci otomatis (default 5 menit)
+final idleLockTimeoutMinutesProvider = Provider<int>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  final raw = settings?['idleLockTimeoutMinutes'] ??
+      settings?['idle_lock_timeout_minutes'];
+  final parsed = (raw as num?)?.toInt() ?? int.tryParse(raw?.toString() ?? '') ?? 5;
+  return parsed.clamp(1, 120);
+});
+
+/// Toggle preventif: wajib pilih metode pembayaran secara manual (tanpa default Tunai)
+final requireExplicitPaymentMethodProvider = Provider<bool>((ref) {
+  final settings = ref.watch(outletSettingsProvider);
+  if (settings == null) return false;
+  final raw = settings['requireExplicitPaymentMethod'] ??
+      settings['require_explicit_payment_method'];
+  if (raw == null) return false;
+  return raw == true || raw == 1 || raw == '1' || raw == 'true';
 });
 
 /// Helper domain kalkulasi pajak (inklusif vs eksklusif)

@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 24;
 
   @override
   MigrationStrategy get migration {
@@ -380,6 +380,47 @@ class AppDatabase extends _$AppDatabase {
               stockConversions.rejectionReason,
             );
           }
+        }
+        if (from < 24) {
+          final txCols = await customSelect(
+            "PRAGMA table_info('transactions')",
+          ).get();
+          final txNames = txCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!txNames.contains('cashier_id')) {
+            await m.addColumn(transactions, transactions.cashierId);
+          }
+          if (!txNames.contains('cashier_name')) {
+            await m.addColumn(transactions, transactions.cashierName);
+          }
+
+          final cashLogCols = await customSelect(
+            "PRAGMA table_info('shift_cash_logs')",
+          ).get();
+          final cashLogNames = cashLogCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!cashLogNames.contains('user_id')) {
+            await m.addColumn(shiftCashLogs, shiftCashLogs.userId);
+          }
+
+          // Backfill historical records from shift opener so legacy receipts/logs stay populated.
+          await customStatement('''
+            UPDATE transactions
+            SET cashier_id = (SELECT user_id FROM shifts WHERE shifts.id = transactions.shift_id)
+            WHERE cashier_id IS NULL AND shift_id IS NOT NULL;
+          ''');
+          await customStatement('''
+            UPDATE transactions
+            SET cashier_name = (SELECT name FROM employees WHERE employees.id = transactions.cashier_id)
+            WHERE cashier_name IS NULL AND cashier_id IS NOT NULL;
+          ''');
+          await customStatement('''
+            UPDATE shift_cash_logs
+            SET user_id = (SELECT user_id FROM shifts WHERE shifts.id = shift_cash_logs.shift_id)
+            WHERE user_id IS NULL;
+          ''');
         }
       },
     );

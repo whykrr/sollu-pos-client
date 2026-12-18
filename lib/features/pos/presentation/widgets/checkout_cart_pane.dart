@@ -5,15 +5,21 @@ import '../../../../core/theme/sollu_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../providers/cart_provider.dart';
 import '../providers/promo_provider.dart';
+import '../../domain/split_payment_models.dart';
 import '../../../settings/presentation/providers/outlet_settings_provider.dart';
 
 class CheckoutCartPane extends ConsumerWidget {
-  const CheckoutCartPane({super.key});
+  final SplitBillSelection? splitBill;
+
+  const CheckoutCartPane({super.key, this.splitBill});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cart = ref.watch(cartProvider);
-    final appliedDiscount = ref.watch(appliedDiscountProvider);
+    final List<CartItem> cart = splitBill != null
+        ? splitBill!.selectedItems
+        : ref.watch(cartProvider);
+    final appliedDiscount =
+        splitBill != null ? splitBill!.subDiscount : ref.watch(appliedDiscountProvider);
     final taxRate = ref.watch(activeTaxRateProvider);
     final serviceChargeRate = ref.watch(activeServiceChargeRateProvider);
     final taxIncluded = ref.watch(taxIncludedInPriceProvider);
@@ -73,9 +79,9 @@ class CheckoutCartPane extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Ringkasan Pesanan',
-                  style: TextStyle(
+                Text(
+                  splitBill != null ? 'Ringkasan Split Bill' : 'Ringkasan Pesanan',
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: SolluColors.textDark,

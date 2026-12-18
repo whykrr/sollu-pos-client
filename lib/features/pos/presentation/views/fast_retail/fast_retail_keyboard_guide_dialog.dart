@@ -132,14 +132,16 @@ class FastRetailKeyboardGuideDialog extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: _buildCategoryCard(
-                              title: '3. Checkout & Tender (Alur 2-Enter)',
+                              title: '3. Pembayaran Cepat (Alur 2-Enter)',
                               icon: Icons.payments_outlined,
                               items: [
-                                _OpKeyItem('End', 'Buka checkout dari fokus mana saja'),
-                                _OpKeyItem('Enter', 'Buka checkout (saat omni-bar kosong)'),
-                                _OpKeyItem('Enter ke-2', 'Tender Tunai Uang Pas instan di layar checkout'),
+                                _OpKeyItem('End', 'Buka layar pembayaran dari fokus mana saja'),
+                                _OpKeyItem('Enter', 'Buka layar pembayaran (saat kolom pencarian kosong)'),
+                                _OpKeyItem('Enter ke-2', 'Bayar Tunai Uang Pas instan di layar pembayaran'),
                                 _OpKeyItem('Tab / ← →', 'Pindah tab metode pembayaran (Tunai/QRIS/EDC)'),
                                 _OpKeyItem('Alt+1..4', 'Pilih instan metode pembayaran 1..4'),
+                                _OpKeyItem('Alt+S', 'Aktifkan / matikan mode Bayar Split'),
+                                _OpKeyItem('Alt+Backspace', 'Hapus baris pembayaran split terakhir'),
                                 _OpKeyItem('Numpad 0-9', 'Ketik langsung nominal uang diterima tanpa mouse'),
                                 _OpKeyItem('Esc', 'Kembali ke kasir tanpa membatalkan transaksi'),
                               ],

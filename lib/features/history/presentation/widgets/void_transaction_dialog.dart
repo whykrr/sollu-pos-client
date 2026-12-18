@@ -70,20 +70,27 @@ class _VoidTransactionDialogState extends ConsumerState<VoidTransactionDialog> {
     }
 
     final activeEmployee = ref.read(activeEmployeeProvider);
+    final actorUserId = activeEmployee?['id']?.toString();
     final isSupervisor = activeEmployee?.isSupervisor() ?? false;
     final hasDirectVoidPerm = activeEmployee?.hasPermission('transaction.void') ?? false;
 
     String? supervisorId;
     String? supervisorName;
     String? supervisorPin;
+    String? supervisorAuthorizedAt;
+    String? supervisorAuthProof;
 
     final enableSupervisorPin = ref.read(enableSupervisorPinProvider);
     if (enableSupervisorPin && !isSupervisor && !hasDirectVoidPerm) {
-      // Perlu otorisasi supervisor jika kasir tidak memiliki izin void
+      // Perlu otorisasi supervisor jika kasir tidak memiliki izin void (zero-plaintext HMAC proof)
       final authResult = await SupervisorChallengeDialog.authorize(
         context,
         actionTitle: 'Otorisasi Void Transaksi',
         requiredPermission: 'transaction.void',
+        excludeEmployeeId: widget.transaction.cashierId,
+        allowOwnerBypass: false,
+        proofAction: 'transaction.void',
+        proofEntityId: widget.transaction.id,
       );
 
       if (!authResult.authorized) {
@@ -101,8 +108,10 @@ class _VoidTransactionDialogState extends ConsumerState<VoidTransactionDialog> {
       supervisorId = authResult.supervisorId;
       supervisorName = authResult.supervisorName;
       supervisorPin = authResult.pin;
+      supervisorAuthorizedAt = authResult.authorizedAt;
+      supervisorAuthProof = authResult.authProof;
     } else {
-      supervisorId = activeEmployee?['id']?.toString();
+      supervisorId = actorUserId;
       supervisorName = activeEmployee?['name']?.toString();
     }
 
@@ -118,6 +127,9 @@ class _VoidTransactionDialogState extends ConsumerState<VoidTransactionDialog> {
             : (supervisorName != null ? 'Disetujui oleh: $supervisorName' : null),
         supervisorId: supervisorId,
         supervisorPin: supervisorPin,
+        supervisorAuthorizedAt: supervisorAuthorizedAt,
+        supervisorAuthProof: supervisorAuthProof,
+        actorUserId: actorUserId,
       );
 
       if (mounted) {

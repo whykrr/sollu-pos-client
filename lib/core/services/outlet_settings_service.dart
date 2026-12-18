@@ -426,6 +426,13 @@ class OutletSettingsService {
         ? Map<String, dynamic>.from(rawInventoryTransfer)
         : null;
 
+    final dynamic rawSplitPayment = structuredSettings['split_payment'] ??
+        existingSettings?['splitPayment'] ??
+        existingSettings?['split_payment'];
+    final Map<String, dynamic>? parsedSplitPayment = rawSplitPayment is Map
+        ? Map<String, dynamic>.from(rawSplitPayment)
+        : null;
+
     final rawActiveFeatures =
         structuredSettings['active_features'] ?? data['active_features'];
     final List<String> parsedActiveFeatures = (rawActiveFeatures is List)
@@ -475,6 +482,45 @@ class OutletSettingsService {
     if (!['both', 'percentage', 'fixed'].contains(posDiscountMode)) {
       posDiscountMode = 'both';
     }
+
+    String shiftMode = (structuredSettings['shift_mode'] ??
+            existingSettings?['shiftMode'] ??
+            existingSettings?['shift_mode'] ??
+            'shared_drawer')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (!['shared_drawer', 'dedicated'].contains(shiftMode)) {
+      shiftMode = 'shared_drawer';
+    }
+
+    String idleLockPolicy = (structuredSettings['idle_lock_policy'] ??
+            existingSettings?['idleLockPolicy'] ??
+            existingSettings?['idle_lock_policy'] ??
+            'off')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (!['off', 'after_idle', 'after_transaction'].contains(idleLockPolicy)) {
+      idleLockPolicy = 'off';
+    }
+
+    int idleLockTimeoutMinutes =
+        int.tryParse(
+          structuredSettings['idle_lock_timeout_minutes']?.toString() ?? '',
+        ) ??
+        (existingSettings?['idleLockTimeoutMinutes'] as num?)?.toInt() ??
+        5;
+    idleLockTimeoutMinutes = idleLockTimeoutMinutes.clamp(1, 120);
+
+    final dynamic rawRequireExplicitPay =
+        structuredSettings['require_explicit_payment_method'];
+    final bool requireExplicitPaymentMethod = rawRequireExplicitPay != null
+        ? (rawRequireExplicitPay == true ||
+            rawRequireExplicitPay == 1 ||
+            rawRequireExplicitPay == '1' ||
+            rawRequireExplicitPay == 'true')
+        : (existingSettings?['requireExplicitPaymentMethod'] == true);
 
     String? resolveReceiptText(
       String snakeKey,
@@ -666,11 +712,16 @@ class OutletSettingsService {
       'inventorySod': ?parsedInventorySod,
       'inventoryConversion': ?parsedInventoryConversion,
       'inventoryTransfer': ?parsedInventoryTransfer,
+      'splitPayment': ?parsedSplitPayment,
       'posOrderTypes': posOrderTypes,
       'retainedCashPolicy': retainedCashPolicy,
       'defaultRetainedCashAmount': defaultRetainedCashAmount,
       'blindCloseShift': blindCloseShift,
       'posDiscountMode': posDiscountMode,
+      'shiftMode': shiftMode,
+      'idleLockPolicy': idleLockPolicy,
+      'idleLockTimeoutMinutes': idleLockTimeoutMinutes,
+      'requireExplicitPaymentMethod': requireExplicitPaymentMethod,
       'paperSize': paperSize,
       'autoPrint': autoPrint,
       'showLogo': showLogo,

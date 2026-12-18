@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/core/utils/currency_input_formatter.dart';
+import 'package:sollu_pos_client/core/utils/supervisor_auth_proof_helper.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/supervisor_challenge_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
@@ -75,7 +77,9 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
       return;
     }
 
+    final logId = const Uuid().v4();
     String? supervisorName;
+    SupervisorAuthProof? supervisorProof;
 
     // Supervisor Authorization Guard untuk Kas Keluar (Paid Out) berdasarkan pengaturan Cloud
     final featureGating = ref.read(featureGatingProvider);
@@ -85,6 +89,8 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
         context,
         actionTitle: 'Otorisasi Kas Keluar (Paid Out)',
         requiredPermission: 'shift.cash_movement',
+        proofAction: 'shift.cash_log',
+        proofEntityId: logId,
       );
 
       if (!mounted) return;
@@ -98,21 +104,35 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
         return;
       }
       supervisorName = auth.supervisorName;
+      if (auth.supervisorId != null &&
+          auth.authorizedAt != null &&
+          auth.authProof != null) {
+        supervisorProof = SupervisorAuthProof(
+          supervisorId: auth.supervisorId!,
+          supervisorName: auth.supervisorName,
+          authorizedAtIso: auth.authorizedAt!,
+          authProof: auth.authProof!,
+        );
+      }
     }
 
     setState(() => _isLoading = true);
 
     try {
+      final activeEmployee = ref.read(activeEmployeeProvider);
       final noteText = _noteController.text.trim();
       final fullNote = supervisorName != null
           ? (noteText.isNotEmpty ? '$noteText (Spv: $supervisorName)' : 'Otorisasi: $supervisorName')
           : (noteText.isNotEmpty ? noteText : null);
 
       await ref.read(shiftRepositoryProvider).addCashLog(
+            id: logId,
             shiftId: activeShift.id,
             type: _type,
             amount: amount,
             note: fullNote,
+            actorUserId: activeEmployee?['id']?.toString(),
+            supervisorProof: supervisorProof,
           );
       ref.invalidate(shiftSummaryProvider(activeShift.id));
 
@@ -122,7 +142,6 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
       }
 
       // Cetak slip bukti kas termal
-      final activeEmployee = ref.read(activeEmployeeProvider);
       final cashierName = activeEmployee?['name']?.toString() ?? 'Kasir';
 
       printCashMovementSlipAction(

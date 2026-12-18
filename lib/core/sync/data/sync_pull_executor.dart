@@ -785,6 +785,7 @@ class SyncPullExecutor {
             ShiftCashLogsCompanion(
               id: Value(logId),
               shiftId: Value(shiftId),
+              userId: Value(logMap['user_id']?.toString()),
               type: Value(logMap['type']?.toString() ?? 'cash_in'),
               amount: Value(_toDouble(logMap['amount'])),
               note: Value(
@@ -852,6 +853,10 @@ class SyncPullExecutor {
               ),
               shiftId: Value(shiftId),
               customerId: Value(txMap['customer_id']?.toString()),
+              cashierId: Value(
+                (txMap['cashier_id'] ?? txMap['created_by'])?.toString(),
+              ),
+              cashierName: Value(txMap['cashier_name']?.toString()),
               channel: Value(txMap['channel']?.toString() ?? 'pos'),
               type: Value(txMap['type']?.toString() ?? 'walk_in'),
               transactionNumber: Value(

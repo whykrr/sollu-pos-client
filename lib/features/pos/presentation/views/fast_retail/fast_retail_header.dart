@@ -8,6 +8,7 @@ import 'package:sollu_pos_client/core/providers/connectivity_provider.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
+import 'package:sollu_pos_client/features/auth/presentation/widgets/pos_cashier_badge.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_dialogs.dart';
 import 'package:sollu_pos_client/features/pos/data/pos_repository.dart';
@@ -713,6 +714,10 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
           ),
         ),
 
+        const SizedBox(width: 8),
+
+        // Cashier badge & lock screen shortcut
+        const Center(child: PosCashierBadge(compact: false)),
         const SizedBox(width: 8),
 
         // Sync button

@@ -6750,6 +6750,15 @@ class $ShiftCashLogsTable extends ShiftCashLogs
       'REFERENCES shifts (id)',
     ),
   );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _typeMeta = const VerificationMeta('type');
   @override
   late final GeneratedColumn<String> type = GeneratedColumn<String>(
@@ -6808,6 +6817,7 @@ class $ShiftCashLogsTable extends ShiftCashLogs
   List<GeneratedColumn> get $columns => [
     id,
     shiftId,
+    userId,
     type,
     amount,
     note,
@@ -6838,6 +6848,12 @@ class $ShiftCashLogsTable extends ShiftCashLogs
       );
     } else if (isInserting) {
       context.missing(_shiftIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
     }
     if (data.containsKey('type')) {
       context.handle(
@@ -6890,6 +6906,10 @@ class $ShiftCashLogsTable extends ShiftCashLogs
         DriftSqlType.string,
         data['${effectivePrefix}shift_id'],
       )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      ),
       type: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}type'],
@@ -6922,6 +6942,7 @@ class $ShiftCashLogsTable extends ShiftCashLogs
 class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
   final String id;
   final String shiftId;
+  final String? userId;
   final String type;
   final double amount;
   final String? note;
@@ -6930,6 +6951,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
   const ShiftCashLog({
     required this.id,
     required this.shiftId,
+    this.userId,
     required this.type,
     required this.amount,
     this.note,
@@ -6941,6 +6963,9 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['shift_id'] = Variable<String>(shiftId);
+    if (!nullToAbsent || userId != null) {
+      map['user_id'] = Variable<String>(userId);
+    }
     map['type'] = Variable<String>(type);
     map['amount'] = Variable<double>(amount);
     if (!nullToAbsent || note != null) {
@@ -6955,6 +6980,9 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
     return ShiftCashLogsCompanion(
       id: Value(id),
       shiftId: Value(shiftId),
+      userId: userId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userId),
       type: Value(type),
       amount: Value(amount),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
@@ -6971,6 +6999,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
     return ShiftCashLog(
       id: serializer.fromJson<String>(json['id']),
       shiftId: serializer.fromJson<String>(json['shiftId']),
+      userId: serializer.fromJson<String?>(json['userId']),
       type: serializer.fromJson<String>(json['type']),
       amount: serializer.fromJson<double>(json['amount']),
       note: serializer.fromJson<String?>(json['note']),
@@ -6984,6 +7013,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'shiftId': serializer.toJson<String>(shiftId),
+      'userId': serializer.toJson<String?>(userId),
       'type': serializer.toJson<String>(type),
       'amount': serializer.toJson<double>(amount),
       'note': serializer.toJson<String?>(note),
@@ -6995,6 +7025,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
   ShiftCashLog copyWith({
     String? id,
     String? shiftId,
+    Value<String?> userId = const Value.absent(),
     String? type,
     double? amount,
     Value<String?> note = const Value.absent(),
@@ -7003,6 +7034,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
   }) => ShiftCashLog(
     id: id ?? this.id,
     shiftId: shiftId ?? this.shiftId,
+    userId: userId.present ? userId.value : this.userId,
     type: type ?? this.type,
     amount: amount ?? this.amount,
     note: note.present ? note.value : this.note,
@@ -7013,6 +7045,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
     return ShiftCashLog(
       id: data.id.present ? data.id.value : this.id,
       shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
+      userId: data.userId.present ? data.userId.value : this.userId,
       type: data.type.present ? data.type.value : this.type,
       amount: data.amount.present ? data.amount.value : this.amount,
       note: data.note.present ? data.note.value : this.note,
@@ -7026,6 +7059,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
     return (StringBuffer('ShiftCashLog(')
           ..write('id: $id, ')
           ..write('shiftId: $shiftId, ')
+          ..write('userId: $userId, ')
           ..write('type: $type, ')
           ..write('amount: $amount, ')
           ..write('note: $note, ')
@@ -7036,14 +7070,23 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, shiftId, type, amount, note, createdAt, isOffline);
+  int get hashCode => Object.hash(
+    id,
+    shiftId,
+    userId,
+    type,
+    amount,
+    note,
+    createdAt,
+    isOffline,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is ShiftCashLog &&
           other.id == this.id &&
           other.shiftId == this.shiftId &&
+          other.userId == this.userId &&
           other.type == this.type &&
           other.amount == this.amount &&
           other.note == this.note &&
@@ -7054,6 +7097,7 @@ class ShiftCashLog extends DataClass implements Insertable<ShiftCashLog> {
 class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
   final Value<String> id;
   final Value<String> shiftId;
+  final Value<String?> userId;
   final Value<String> type;
   final Value<double> amount;
   final Value<String?> note;
@@ -7063,6 +7107,7 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
   const ShiftCashLogsCompanion({
     this.id = const Value.absent(),
     this.shiftId = const Value.absent(),
+    this.userId = const Value.absent(),
     this.type = const Value.absent(),
     this.amount = const Value.absent(),
     this.note = const Value.absent(),
@@ -7073,6 +7118,7 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
   ShiftCashLogsCompanion.insert({
     required String id,
     required String shiftId,
+    this.userId = const Value.absent(),
     required String type,
     required double amount,
     this.note = const Value.absent(),
@@ -7086,6 +7132,7 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
   static Insertable<ShiftCashLog> custom({
     Expression<String>? id,
     Expression<String>? shiftId,
+    Expression<String>? userId,
     Expression<String>? type,
     Expression<double>? amount,
     Expression<String>? note,
@@ -7096,6 +7143,7 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (shiftId != null) 'shift_id': shiftId,
+      if (userId != null) 'user_id': userId,
       if (type != null) 'type': type,
       if (amount != null) 'amount': amount,
       if (note != null) 'note': note,
@@ -7108,6 +7156,7 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
   ShiftCashLogsCompanion copyWith({
     Value<String>? id,
     Value<String>? shiftId,
+    Value<String?>? userId,
     Value<String>? type,
     Value<double>? amount,
     Value<String?>? note,
@@ -7118,6 +7167,7 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
     return ShiftCashLogsCompanion(
       id: id ?? this.id,
       shiftId: shiftId ?? this.shiftId,
+      userId: userId ?? this.userId,
       type: type ?? this.type,
       amount: amount ?? this.amount,
       note: note ?? this.note,
@@ -7135,6 +7185,9 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
     }
     if (shiftId.present) {
       map['shift_id'] = Variable<String>(shiftId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
     }
     if (type.present) {
       map['type'] = Variable<String>(type.value);
@@ -7162,6 +7215,7 @@ class ShiftCashLogsCompanion extends UpdateCompanion<ShiftCashLog> {
     return (StringBuffer('ShiftCashLogsCompanion(')
           ..write('id: $id, ')
           ..write('shiftId: $shiftId, ')
+          ..write('userId: $userId, ')
           ..write('type: $type, ')
           ..write('amount: $amount, ')
           ..write('note: $note, ')
@@ -7219,6 +7273,28 @@ class $TransactionsTable extends Transactions
   @override
   late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
     'customer_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cashierIdMeta = const VerificationMeta(
+    'cashierId',
+  );
+  @override
+  late final GeneratedColumn<String> cashierId = GeneratedColumn<String>(
+    'cashier_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cashierNameMeta = const VerificationMeta(
+    'cashierName',
+  );
+  @override
+  late final GeneratedColumn<String> cashierName = GeneratedColumn<String>(
+    'cashier_name',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -7501,6 +7577,8 @@ class $TransactionsTable extends Transactions
     outletId,
     shiftId,
     customerId,
+    cashierId,
+    cashierName,
     channel,
     type,
     transactionNumber,
@@ -7561,6 +7639,21 @@ class $TransactionsTable extends Transactions
       context.handle(
         _customerIdMeta,
         customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    }
+    if (data.containsKey('cashier_id')) {
+      context.handle(
+        _cashierIdMeta,
+        cashierId.isAcceptableOrUnknown(data['cashier_id']!, _cashierIdMeta),
+      );
+    }
+    if (data.containsKey('cashier_name')) {
+      context.handle(
+        _cashierNameMeta,
+        cashierName.isAcceptableOrUnknown(
+          data['cashier_name']!,
+          _cashierNameMeta,
+        ),
       );
     }
     if (data.containsKey('channel')) {
@@ -7772,6 +7865,14 @@ class $TransactionsTable extends Transactions
         DriftSqlType.string,
         data['${effectivePrefix}customer_id'],
       ),
+      cashierId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cashier_id'],
+      ),
+      cashierName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cashier_name'],
+      ),
       channel: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}channel'],
@@ -7882,6 +7983,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final String outletId;
   final String? shiftId;
   final String? customerId;
+  final String? cashierId;
+  final String? cashierName;
   final String channel;
   final String type;
   final String transactionNumber;
@@ -7911,6 +8014,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.outletId,
     this.shiftId,
     this.customerId,
+    this.cashierId,
+    this.cashierName,
     required this.channel,
     required this.type,
     required this.transactionNumber,
@@ -7946,6 +8051,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     }
     if (!nullToAbsent || customerId != null) {
       map['customer_id'] = Variable<String>(customerId);
+    }
+    if (!nullToAbsent || cashierId != null) {
+      map['cashier_id'] = Variable<String>(cashierId);
+    }
+    if (!nullToAbsent || cashierName != null) {
+      map['cashier_name'] = Variable<String>(cashierName);
     }
     map['channel'] = Variable<String>(channel);
     map['type'] = Variable<String>(type);
@@ -8002,6 +8113,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       customerId: customerId == null && nullToAbsent
           ? const Value.absent()
           : Value(customerId),
+      cashierId: cashierId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cashierId),
+      cashierName: cashierName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cashierName),
       channel: Value(channel),
       type: Value(type),
       transactionNumber: Value(transactionNumber),
@@ -8057,6 +8174,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       outletId: serializer.fromJson<String>(json['outletId']),
       shiftId: serializer.fromJson<String?>(json['shiftId']),
       customerId: serializer.fromJson<String?>(json['customerId']),
+      cashierId: serializer.fromJson<String?>(json['cashierId']),
+      cashierName: serializer.fromJson<String?>(json['cashierName']),
       channel: serializer.fromJson<String>(json['channel']),
       type: serializer.fromJson<String>(json['type']),
       transactionNumber: serializer.fromJson<String>(json['transactionNumber']),
@@ -8095,6 +8214,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'outletId': serializer.toJson<String>(outletId),
       'shiftId': serializer.toJson<String?>(shiftId),
       'customerId': serializer.toJson<String?>(customerId),
+      'cashierId': serializer.toJson<String?>(cashierId),
+      'cashierName': serializer.toJson<String?>(cashierName),
       'channel': serializer.toJson<String>(channel),
       'type': serializer.toJson<String>(type),
       'transactionNumber': serializer.toJson<String>(transactionNumber),
@@ -8127,6 +8248,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     String? outletId,
     Value<String?> shiftId = const Value.absent(),
     Value<String?> customerId = const Value.absent(),
+    Value<String?> cashierId = const Value.absent(),
+    Value<String?> cashierName = const Value.absent(),
     String? channel,
     String? type,
     String? transactionNumber,
@@ -8156,6 +8279,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     outletId: outletId ?? this.outletId,
     shiftId: shiftId.present ? shiftId.value : this.shiftId,
     customerId: customerId.present ? customerId.value : this.customerId,
+    cashierId: cashierId.present ? cashierId.value : this.cashierId,
+    cashierName: cashierName.present ? cashierName.value : this.cashierName,
     channel: channel ?? this.channel,
     type: type ?? this.type,
     transactionNumber: transactionNumber ?? this.transactionNumber,
@@ -8195,6 +8320,10 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       customerId: data.customerId.present
           ? data.customerId.value
           : this.customerId,
+      cashierId: data.cashierId.present ? data.cashierId.value : this.cashierId,
+      cashierName: data.cashierName.present
+          ? data.cashierName.value
+          : this.cashierName,
       channel: data.channel.present ? data.channel.value : this.channel,
       type: data.type.present ? data.type.value : this.type,
       transactionNumber: data.transactionNumber.present
@@ -8251,6 +8380,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('outletId: $outletId, ')
           ..write('shiftId: $shiftId, ')
           ..write('customerId: $customerId, ')
+          ..write('cashierId: $cashierId, ')
+          ..write('cashierName: $cashierName, ')
           ..write('channel: $channel, ')
           ..write('type: $type, ')
           ..write('transactionNumber: $transactionNumber, ')
@@ -8285,6 +8416,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     outletId,
     shiftId,
     customerId,
+    cashierId,
+    cashierName,
     channel,
     type,
     transactionNumber,
@@ -8318,6 +8451,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.outletId == this.outletId &&
           other.shiftId == this.shiftId &&
           other.customerId == this.customerId &&
+          other.cashierId == this.cashierId &&
+          other.cashierName == this.cashierName &&
           other.channel == this.channel &&
           other.type == this.type &&
           other.transactionNumber == this.transactionNumber &&
@@ -8349,6 +8484,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<String> outletId;
   final Value<String?> shiftId;
   final Value<String?> customerId;
+  final Value<String?> cashierId;
+  final Value<String?> cashierName;
   final Value<String> channel;
   final Value<String> type;
   final Value<String> transactionNumber;
@@ -8379,6 +8516,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.outletId = const Value.absent(),
     this.shiftId = const Value.absent(),
     this.customerId = const Value.absent(),
+    this.cashierId = const Value.absent(),
+    this.cashierName = const Value.absent(),
     this.channel = const Value.absent(),
     this.type = const Value.absent(),
     this.transactionNumber = const Value.absent(),
@@ -8410,6 +8549,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required String outletId,
     this.shiftId = const Value.absent(),
     this.customerId = const Value.absent(),
+    this.cashierId = const Value.absent(),
+    this.cashierName = const Value.absent(),
     this.channel = const Value.absent(),
     this.type = const Value.absent(),
     required String transactionNumber,
@@ -8447,6 +8588,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<String>? outletId,
     Expression<String>? shiftId,
     Expression<String>? customerId,
+    Expression<String>? cashierId,
+    Expression<String>? cashierName,
     Expression<String>? channel,
     Expression<String>? type,
     Expression<String>? transactionNumber,
@@ -8478,6 +8621,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (outletId != null) 'outlet_id': outletId,
       if (shiftId != null) 'shift_id': shiftId,
       if (customerId != null) 'customer_id': customerId,
+      if (cashierId != null) 'cashier_id': cashierId,
+      if (cashierName != null) 'cashier_name': cashierName,
       if (channel != null) 'channel': channel,
       if (type != null) 'type': type,
       if (transactionNumber != null) 'transaction_number': transactionNumber,
@@ -8512,6 +8657,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<String>? outletId,
     Value<String?>? shiftId,
     Value<String?>? customerId,
+    Value<String?>? cashierId,
+    Value<String?>? cashierName,
     Value<String>? channel,
     Value<String>? type,
     Value<String>? transactionNumber,
@@ -8543,6 +8690,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       outletId: outletId ?? this.outletId,
       shiftId: shiftId ?? this.shiftId,
       customerId: customerId ?? this.customerId,
+      cashierId: cashierId ?? this.cashierId,
+      cashierName: cashierName ?? this.cashierName,
       channel: channel ?? this.channel,
       type: type ?? this.type,
       transactionNumber: transactionNumber ?? this.transactionNumber,
@@ -8585,6 +8734,12 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     }
     if (customerId.present) {
       map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (cashierId.present) {
+      map['cashier_id'] = Variable<String>(cashierId.value);
+    }
+    if (cashierName.present) {
+      map['cashier_name'] = Variable<String>(cashierName.value);
     }
     if (channel.present) {
       map['channel'] = Variable<String>(channel.value);
@@ -8673,6 +8828,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('outletId: $outletId, ')
           ..write('shiftId: $shiftId, ')
           ..write('customerId: $customerId, ')
+          ..write('cashierId: $cashierId, ')
+          ..write('cashierName: $cashierName, ')
           ..write('channel: $channel, ')
           ..write('type: $type, ')
           ..write('transactionNumber: $transactionNumber, ')
@@ -34610,6 +34767,7 @@ typedef $$ShiftCashLogsTableCreateCompanionBuilder =
     ShiftCashLogsCompanion Function({
       required String id,
       required String shiftId,
+      Value<String?> userId,
       required String type,
       required double amount,
       Value<String?> note,
@@ -34621,6 +34779,7 @@ typedef $$ShiftCashLogsTableUpdateCompanionBuilder =
     ShiftCashLogsCompanion Function({
       Value<String> id,
       Value<String> shiftId,
+      Value<String?> userId,
       Value<String> type,
       Value<double> amount,
       Value<String?> note,
@@ -34666,6 +34825,11 @@ class $$ShiftCashLogsTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -34732,6 +34896,11 @@ class $$ShiftCashLogsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get type => $composableBuilder(
     column: $table.type,
     builder: (column) => ColumnOrderings(column),
@@ -34792,6 +34961,9 @@ class $$ShiftCashLogsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
 
   GeneratedColumn<String> get type =>
       $composableBuilder(column: $table.type, builder: (column) => column);
@@ -34862,6 +35034,7 @@ class $$ShiftCashLogsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> shiftId = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
                 Value<String> type = const Value.absent(),
                 Value<double> amount = const Value.absent(),
                 Value<String?> note = const Value.absent(),
@@ -34871,6 +35044,7 @@ class $$ShiftCashLogsTableTableManager
               }) => ShiftCashLogsCompanion(
                 id: id,
                 shiftId: shiftId,
+                userId: userId,
                 type: type,
                 amount: amount,
                 note: note,
@@ -34882,6 +35056,7 @@ class $$ShiftCashLogsTableTableManager
               ({
                 required String id,
                 required String shiftId,
+                Value<String?> userId = const Value.absent(),
                 required String type,
                 required double amount,
                 Value<String?> note = const Value.absent(),
@@ -34891,6 +35066,7 @@ class $$ShiftCashLogsTableTableManager
               }) => ShiftCashLogsCompanion.insert(
                 id: id,
                 shiftId: shiftId,
+                userId: userId,
                 type: type,
                 amount: amount,
                 note: note,
@@ -34971,6 +35147,8 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required String outletId,
       Value<String?> shiftId,
       Value<String?> customerId,
+      Value<String?> cashierId,
+      Value<String?> cashierName,
       Value<String> channel,
       Value<String> type,
       required String transactionNumber,
@@ -35003,6 +35181,8 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> outletId,
       Value<String?> shiftId,
       Value<String?> customerId,
+      Value<String?> cashierId,
+      Value<String?> cashierName,
       Value<String> channel,
       Value<String> type,
       Value<String> transactionNumber,
@@ -35138,6 +35318,16 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get customerId => $composableBuilder(
     column: $table.customerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cashierId => $composableBuilder(
+    column: $table.cashierId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cashierName => $composableBuilder(
+    column: $table.cashierName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -35384,6 +35574,16 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cashierId => $composableBuilder(
+    column: $table.cashierId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cashierName => $composableBuilder(
+    column: $table.cashierName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get channel => $composableBuilder(
     column: $table.channel,
     builder: (column) => ColumnOrderings(column),
@@ -35545,6 +35745,14 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<String> get customerId => $composableBuilder(
     column: $table.customerId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cashierId =>
+      $composableBuilder(column: $table.cashierId, builder: (column) => column);
+
+  GeneratedColumn<String> get cashierName => $composableBuilder(
+    column: $table.cashierName,
     builder: (column) => column,
   );
 
@@ -35780,6 +35988,8 @@ class $$TransactionsTableTableManager
                 Value<String> outletId = const Value.absent(),
                 Value<String?> shiftId = const Value.absent(),
                 Value<String?> customerId = const Value.absent(),
+                Value<String?> cashierId = const Value.absent(),
+                Value<String?> cashierName = const Value.absent(),
                 Value<String> channel = const Value.absent(),
                 Value<String> type = const Value.absent(),
                 Value<String> transactionNumber = const Value.absent(),
@@ -35810,6 +36020,8 @@ class $$TransactionsTableTableManager
                 outletId: outletId,
                 shiftId: shiftId,
                 customerId: customerId,
+                cashierId: cashierId,
+                cashierName: cashierName,
                 channel: channel,
                 type: type,
                 transactionNumber: transactionNumber,
@@ -35842,6 +36054,8 @@ class $$TransactionsTableTableManager
                 required String outletId,
                 Value<String?> shiftId = const Value.absent(),
                 Value<String?> customerId = const Value.absent(),
+                Value<String?> cashierId = const Value.absent(),
+                Value<String?> cashierName = const Value.absent(),
                 Value<String> channel = const Value.absent(),
                 Value<String> type = const Value.absent(),
                 required String transactionNumber,
@@ -35872,6 +36086,8 @@ class $$TransactionsTableTableManager
                 outletId: outletId,
                 shiftId: shiftId,
                 customerId: customerId,
+                cashierId: cashierId,
+                cashierName: cashierName,
                 channel: channel,
                 type: type,
                 transactionNumber: transactionNumber,

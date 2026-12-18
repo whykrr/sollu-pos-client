@@ -11,6 +11,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/services/outlet_settings_service.dart';
 import '../../../core/sync/data/sync_outbox_dao.dart';
 import '../../../core/sync/models/sync_models.dart';
+import '../../../core/utils/supervisor_auth_proof_helper.dart';
 import '../../shift/data/shift_repository.dart';
 import '../presentation/providers/cart_provider.dart';
 
@@ -179,6 +180,7 @@ class TransactionRepository {
   createTransaction({
     String? shiftId,
     String? cashierId,
+    String? cashierName,
     String? customerId,
     required List<CartItem> items,
     required double subtotal,
@@ -193,6 +195,7 @@ class TransactionRepository {
     PaymentMethod? paymentMethod,
     double? cashReceived,
     double? changeAmount,
+    String? paymentReference,
     List<({
       String? paymentMethodId,
       double amount,
@@ -217,6 +220,19 @@ class TransactionRepository {
     final txId = _uuid.v4();
     final txNumber = await generateTransactionNumber();
     final now = DateTime.now();
+    String? resolvedCashierName = cashierName?.trim().isNotEmpty == true
+        ? cashierName!.trim()
+        : null;
+    if (resolvedCashierName == null &&
+        cashierId != null &&
+        cashierId.isNotEmpty) {
+      final emp = await (_database.select(_database.employees)
+            ..where((e) => e.id.equals(cashierId))
+            ..limit(1))
+          .getSingleOrNull();
+      resolvedCashierName = emp?.name;
+    }
+
     final result = await _database.transaction(() async {
       // 1. Simpan Transaksi Utama
       await _database
@@ -227,6 +243,8 @@ class TransactionRepository {
               outletId: outletId,
               shiftId: Value(resolvedShiftId),
               customerId: Value(customerId),
+              cashierId: Value(cashierId),
+              cashierName: Value(resolvedCashierName),
               channel: const Value('pos'),
               type: Value(type),
               transactionNumber: txNumber,
@@ -535,6 +553,11 @@ class TransactionRepository {
             : total;
         final resolvedChange = changeAmount ?? 0.0;
 
+        final trimmedRef = paymentReference?.trim();
+        final resolvedRef = (trimmedRef != null && trimmedRef.isNotEmpty)
+            ? trimmedRef
+            : null;
+
         await _database.into(_database.transactionPayments).insert(
               TransactionPaymentsCompanion.insert(
                 id: paymentId,
@@ -542,6 +565,7 @@ class TransactionRepository {
                 paymentMethodId: Value(paymentMethod.id),
                 amount: paymentAmount,
                 changeAmount: Value(resolvedChange),
+                paymentReference: Value(resolvedRef),
                 paidAt: Value(now),
               ),
             );
@@ -553,6 +577,7 @@ class TransactionRepository {
             paymentMethodId: paymentMethod.id,
             amount: paymentAmount,
             changeAmount: resolvedChange,
+            paymentReference: resolvedRef,
             paidAt: now,
           ),
         );
@@ -636,7 +661,7 @@ class TransactionRepository {
         occurredAt: now,
         payload: {
           'offline_id': txId,
-          'shift_id': shiftId,
+          'shift_id': resolvedShiftId,
           'customer_id': customerId,
           'cashier_id': cashierId,
           'channel': createdTx.channel,
@@ -681,13 +706,28 @@ class TransactionRepository {
         stockReservations: stockReservations,
       );
 
+      final resolvedPaymentMethods = <PaymentMethod>[];
+      final uniqueMethodIds = createdPayments
+          .map((p) => p.paymentMethodId)
+          .whereType<String>()
+          .toSet();
+      if (uniqueMethodIds.isNotEmpty) {
+        final methods = await (_database.select(_database.paymentMethods)
+              ..where((m) => m.id.isIn(uniqueMethodIds.toList())))
+            .get();
+        resolvedPaymentMethods.addAll(methods);
+      } else if (paymentMethod != null) {
+        resolvedPaymentMethods.add(paymentMethod);
+      }
+
       final detailData = TransactionDetailData(
         transaction: createdTx,
         items: createdItems,
         modifiersByItemId: createdModifiersByItemId,
         payments: createdPayments,
         promo: createdPromo,
-        paymentMethod: paymentMethod,
+        paymentMethod: paymentMethod ?? resolvedPaymentMethods.firstOrNull,
+        paymentMethods: resolvedPaymentMethods,
         customer: resolvedCustomer,
       );
 
@@ -1125,6 +1165,10 @@ class TransactionRepository {
                 outletId: Value(txMap['outlet_id']?.toString() ?? ''),
                 shiftId: Value(txMap['shift_id']?.toString()),
                 customerId: Value(txMap['customer_id']?.toString()),
+                cashierId: Value(
+                  (txMap['cashier_id'] ?? txMap['created_by'])?.toString(),
+                ),
+                cashierName: Value(txMap['cashier_name']?.toString()),
                 channel: Value(txMap['channel']?.toString() ?? 'pos'),
                 type: Value(txMap['type']?.toString() ?? 'walk_in'),
                 transactionNumber: Value(
@@ -1469,13 +1513,17 @@ class TransactionRepository {
         .getSingleOrNull();
   }
 
-  /// Membatalkan (Void) transaksi kasir baik secara lokal maupun ke backend
+  /// Membatalkan (Void) transaksi kasir baik secara lokal maupun ke backend.
+  /// Memprioritaskan bukti HMAC device-bound (tanpa plaintext PIN di `sync_outbox`).
   Future<({bool success, String message})> voidTransaction({
     required String transactionId,
     required String reason,
     String? notes,
     String? supervisorId,
     String? supervisorPin,
+    String? supervisorAuthorizedAt,
+    String? supervisorAuthProof,
+    String? actorUserId,
   }) async {
     try {
       final now = DateTime.now();
@@ -1490,6 +1538,12 @@ class TransactionRepository {
       final fullNotes = notes != null && notes.isNotEmpty
           ? '[VOID] Alasan: $reason | Catatan: $notes'
           : '[VOID] Alasan: $reason';
+
+      final hasHmacProof =
+          supervisorAuthProof != null &&
+          supervisorAuthProof.isNotEmpty &&
+          supervisorAuthorizedAt != null &&
+          supervisorAuthorizedAt.isNotEmpty;
 
       // 1. Atomic local void + positive stock reservation + outbox enqueue
       await _database.transaction(() async {
@@ -1534,10 +1588,16 @@ class TransactionRepository {
           occurredAt: now,
           payload: {
             'transaction_id': transactionId,
+            if (actorUserId != null && actorUserId.isNotEmpty)
+              'user_id': actorUserId,
             'reason': reason,
             if (notes != null && notes.isNotEmpty) 'notes': notes,
             'supervisor_id': ?supervisorId,
-            'supervisor_pin': ?supervisorPin,
+            if (hasHmacProof) ...{
+              'supervisor_authorized_at': supervisorAuthorizedAt,
+              'supervisor_auth_proof': supervisorAuthProof,
+            } else if (supervisorPin != null && supervisorPin.isNotEmpty)
+              'supervisor_pin': supervisorPin,
           },
           stockReservations: voidReservations,
         );
@@ -1549,6 +1609,189 @@ class TransactionRepository {
     } catch (e) {
       debugPrint('Error voiding transaction: $e');
       return (success: false, message: 'Gagal membatalkan transaksi: $e');
+    }
+  }
+
+  /// Koreksi metode pembayaran transaksi pada Shift Aktif secara offline-first.
+  /// Mengganti `transaction_payments` secara atomik dan men-enqueue `transaction.payment_update`
+  /// tanpa pernah menyimpan plaintext PIN supervisor di `sync_outbox`.
+  Future<({bool success, String message})> updateTransactionPayments({
+    required String transactionId,
+    required List<({
+      String paymentMethodId,
+      double amount,
+      double changeAmount,
+      String? paymentReference,
+    })> payments,
+    required String reason,
+    String? actorUserId,
+    SupervisorAuthProof? supervisorProof,
+  }) async {
+    try {
+      final trimmedReason = reason.trim();
+      if (trimmedReason.isEmpty) {
+        return (success: false, message: 'Alasan koreksi metode pembayaran wajib diisi.');
+      }
+      if (payments.isEmpty) {
+        return (success: false, message: 'Minimal satu metode pembayaran wajib dipilih.');
+      }
+
+      final tx = await (_database.select(_database.transactions)
+            ..where((t) => t.id.equals(transactionId))
+            ..limit(1))
+          .getSingleOrNull();
+      if (tx == null) {
+        return (success: false, message: 'Transaksi tidak ditemukan.');
+      }
+      if (tx.status != TransactionStatus.completed.value && tx.status != 'paid') {
+        return (
+          success: false,
+          message: 'Hanya transaksi selesai yang dapat diubah metode pembayarannya.',
+        );
+      }
+      if (tx.shiftId == null || tx.shiftId!.isEmpty) {
+        return (
+          success: false,
+          message: 'Transaksi tidak memiliki shift aktif terkait.',
+        );
+      }
+      final shift = await (_database.select(_database.shifts)
+            ..where((s) => s.id.equals(tx.shiftId!))
+            ..limit(1))
+          .getSingleOrNull();
+      if (shift == null || shift.status != 'open') {
+        return (
+          success: false,
+          message: 'Shift sudah ditutup. Koreksi metode pembayaran dari POS hanya diizinkan pada shift aktif.',
+        );
+      }
+
+      // Validasi nominal bersih & referensi wajib
+      final methodIds = payments.map((p) => p.paymentMethodId).toSet().toList();
+      final methods = await (_database.select(_database.paymentMethods)
+            ..where((m) => m.id.isIn(methodIds)))
+          .get();
+      final methodMap = {for (final m in methods) m.id: m};
+
+      double netSum = 0.0;
+      for (final p in payments) {
+        final pm = methodMap[p.paymentMethodId];
+        if (pm == null) {
+          return (success: false, message: 'Metode pembayaran tidak valid.');
+        }
+        if (p.amount <= 0) {
+          return (success: false, message: 'Nominal pembayaran harus lebih dari 0.');
+        }
+        final isCash = pm.type.toLowerCase() == 'cash' ||
+            pm.name.toLowerCase().contains('tunai');
+        if (!isCash && p.changeAmount > 0.0001) {
+          return (
+            success: false,
+            message: 'Metode ${pm.name} tidak mendukung uang kembalian.',
+          );
+        }
+        if (pm.referencePolicy.toLowerCase() == 'mandatory' &&
+            (p.paymentReference == null || p.paymentReference!.trim().isEmpty)) {
+          return (
+            success: false,
+            message: 'Nomor referensi wajib diisi untuk ${pm.name}.',
+          );
+        }
+        netSum += (p.amount - p.changeAmount).clamp(0.0, p.amount);
+      }
+
+      if ((netSum - tx.total).abs() > 0.01) {
+        return (
+          success: false,
+          message: 'Total pembayaran bersih harus sama dengan total transaksi.',
+        );
+      }
+
+      final now = DateTime.now();
+      final outboxKey =
+          'tx-pay-upd-$transactionId-${now.microsecondsSinceEpoch}';
+
+      await _database.transaction(() async {
+        final existingPayments = await (_database.select(
+          _database.transactionPayments,
+        )..where((p) => p.transactionId.equals(transactionId))).get();
+        final earliestPaidAt = existingPayments.isNotEmpty
+            ? existingPayments
+                .map((e) => e.paidAt)
+                .reduce((a, b) => a.isBefore(b) ? a : b)
+            : tx.createdAt;
+
+        await (_database.delete(_database.transactionPayments)
+              ..where((p) => p.transactionId.equals(transactionId)))
+            .go();
+
+        final paymentsPayload = <Map<String, dynamic>>[];
+        for (final p in payments) {
+          final pm = methodMap[p.paymentMethodId]!;
+          final isHiddenRef = pm.referencePolicy.toLowerCase() == 'hidden';
+          final cleanRef = (!isHiddenRef &&
+                  p.paymentReference != null &&
+                  p.paymentReference!.trim().isNotEmpty)
+              ? p.paymentReference!.trim()
+              : null;
+          final payId = _uuid.v4();
+
+          await _database.into(_database.transactionPayments).insert(
+                TransactionPaymentsCompanion.insert(
+                  id: payId,
+                  transactionId: transactionId,
+                  paymentMethodId: Value(p.paymentMethodId),
+                  amount: p.amount,
+                  changeAmount: Value(p.changeAmount),
+                  paymentReference: Value(cleanRef),
+                  paidAt: Value(earliestPaidAt),
+                ),
+              );
+
+          paymentsPayload.add({
+            'payment_method_id': p.paymentMethodId,
+            'amount': p.amount,
+            'change_amount': p.changeAmount,
+            'payment_reference': cleanRef,
+            'paid_at': earliestPaidAt.toUtc().toIso8601String(),
+          });
+        }
+
+        await (_database.update(_database.transactions)
+              ..where((t) => t.id.equals(transactionId)))
+            .write(
+              TransactionsCompanion(
+                isOffline: const Value(true),
+                syncStatus: const Value('pending'),
+                updatedAt: Value(now),
+              ),
+            );
+
+        await _outboxDao.enqueueOperation(
+          idempotencyKey: outboxKey,
+          operationType: 'transaction.payment_update',
+          entityId: transactionId,
+          occurredAt: now,
+          payload: {
+            'transaction_id': transactionId,
+            if (actorUserId != null && actorUserId.isNotEmpty)
+              'cashier_id': actorUserId,
+            'reason': trimmedReason,
+            'payments': paymentsPayload,
+            if (supervisorProof != null) ...supervisorProof.toPayloadFields(),
+          },
+        );
+      });
+
+      _onOutboxEnqueued?.call(SyncTrigger.checkout);
+
+      return (
+        success: true,
+        message: 'Metode pembayaran berhasil diperbarui.',
+      );
+    } catch (e) {
+      debugPrint('Error updating transaction payments: $e');
+      return (success: false, message: 'Gagal memperbarui metode pembayaran: $e');
     }
   }
 }

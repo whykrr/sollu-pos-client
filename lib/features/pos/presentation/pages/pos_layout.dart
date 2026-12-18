@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sollu_pos_client/core/enums/pos_shift_mode.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/pos_idle_lock_provider.dart';
+import 'package:sollu_pos_client/features/auth/presentation/widgets/pos_lock_screen_overlay.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/bootstrap_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
+import 'package:sollu_pos_client/features/shift/presentation/widgets/dedicated_shift_lock_overlay.dart';
 import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_dialogs.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 import '../views/fast_retail/fast_retail_view.dart';
@@ -214,12 +221,54 @@ class _PosLayoutState extends ConsumerState<PosLayout> {
       );
     }
 
+    final activeShift = activeShiftAsync.asData?.value;
+    final shiftMode = ref.watch(shiftModeProvider);
+    final activeEmployee = ref.watch(activeEmployeeProvider);
+    final lockState = ref.watch(posLockProvider);
+
+    // Strict Lock Gate untuk mode Dedicated Shift (1 Shift = 1 Kasir):
+    // Jika shift aktif milik Kasir A dan yang sedang masuk adalah Kasir B, kunci layar POS.
+    if (featureGating.canUseShiftCashier() &&
+        shiftMode == PosShiftMode.dedicated &&
+        activeShift != null &&
+        activeEmployee != null &&
+        activeShift.userId != activeEmployee['id']?.toString()) {
+      return DedicatedShiftLockOverlay(
+        activeShift: activeShift,
+        activeEmployeeName: activeEmployee['name']?.toString(),
+      );
+    }
+
     final posMode = ref.watch(posModeProvider);
 
-    return Scaffold(
-      body: posMode == PosMode.fastRetail
-          ? const FastRetailView()
-          : const VisualTouchView(),
+    return Listener(
+      onPointerDown: (_) => ref.read(posLockProvider.notifier).registerActivity(),
+      onPointerSignal: (_) => ref.read(posLockProvider.notifier).registerActivity(),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
+              ref.read(posLockProvider.notifier).lock(),
+          const SingleActivator(LogicalKeyboardKey.keyL, meta: true): () =>
+              ref.read(posLockProvider.notifier).lock(),
+        },
+        child: Focus(
+          autofocus: false,
+          onKeyEvent: (_, _) {
+            ref.read(posLockProvider.notifier).registerActivity();
+            return KeyEventResult.ignored;
+          },
+          child: Stack(
+            children: [
+              Scaffold(
+                body: posMode == PosMode.fastRetail
+                    ? const FastRetailView()
+                    : const VisualTouchView(),
+              ),
+              if (lockState.isLocked) const PosLockScreenOverlay(),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

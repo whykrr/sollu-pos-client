@@ -688,25 +688,43 @@ class PrinterService {
     );
 
     if (detail.payments.isNotEmpty) {
+      final methodMap = {
+        for (final m in detail.paymentMethods) m.id: m,
+      };
+      double totalChange = 0.0;
+
       for (final payment in detail.payments) {
-        final methodName = detail.paymentMethod?.name ?? 'Tunai';
+        final matchedMethod = payment.paymentMethodId != null
+            ? methodMap[payment.paymentMethodId!]
+            : null;
+        final methodName =
+            matchedMethod?.name ?? detail.paymentMethod?.name ?? 'Tunai';
         builder.columns(
           methodName,
           CurrencyFormatter.format(payment.amount.toInt()),
         );
-
-        if (payment.changeAmount > 0) {
-          builder.columns(
-            'Kembalian',
-            CurrencyFormatter.format(payment.changeAmount.toInt()),
-          );
+        final refCode = payment.paymentReference?.trim();
+        if (refCode != null && refCode.isNotEmpty) {
+          builder.text('  Ref: $refCode');
         }
+        totalChange += payment.changeAmount;
+      }
+
+      if (totalChange > 0) {
+        builder.columns(
+          'Kembalian',
+          CurrencyFormatter.format(totalChange.toInt()),
+        );
       }
     }
 
+    final bool shouldTriggerDrawer = detail.paymentMethods.isNotEmpty
+        ? detail.paymentMethods.any((m) => m.openCashDrawer)
+        : (detail.paymentMethod?.openCashDrawer ?? true);
+
     // 6. Footer & Penutup
     _appendTransactionFooter(builder, ctx, tx.transactionNumber);
-    _appendReceiptEnding(builder, config, triggerDrawer: true);
+    _appendReceiptEnding(builder, config, triggerDrawer: shouldTriggerDrawer);
     return builder.build();
   }
 
@@ -764,6 +782,20 @@ class PrinterService {
         CurrencyFormatter.format(entry.value.toInt()),
       );
     }
+
+    builder.columns(
+      'Total Tunai',
+      CurrencyFormatter.format(summary.cashSales.toInt()),
+    );
+    builder.columns(
+      'Total Non-Tunai',
+      CurrencyFormatter.format(summary.nonCashSales.toInt()),
+    );
+    builder.columns(
+      'Total Penjualan',
+      CurrencyFormatter.format(summary.totalSales.toInt()),
+      bold: true,
+    );
 
     builder.feed(1);
     builder.columns(

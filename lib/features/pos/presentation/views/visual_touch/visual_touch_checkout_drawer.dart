@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/pos/domain/split_payment_models.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/checkout_cart_pane.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/checkout_payment_pane.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
@@ -11,15 +12,18 @@ import 'package:sollu_pos_client/features/shift/presentation/providers/shift_pro
 /// Menampilkan animasi geser mulus dari kanan ke kiri tanpa perpindahan rute GoRouter
 class VisualTouchCheckoutDrawer extends ConsumerWidget {
   final String? initialMethodType;
+  final SplitBillSelection? splitBill;
 
   const VisualTouchCheckoutDrawer({
     super.key,
     this.initialMethodType,
+    this.splitBill,
   });
 
   static Future<bool?> show(
     BuildContext context, {
     String? initialMethodType,
+    SplitBillSelection? splitBill,
   }) {
     return showGeneralDialog<bool>(
       context: context,
@@ -30,6 +34,7 @@ class VisualTouchCheckoutDrawer extends ConsumerWidget {
       pageBuilder: (ctx, anim1, anim2) {
         return VisualTouchCheckoutDrawer(
           initialMethodType: initialMethodType,
+          splitBill: splitBill,
         );
       },
       transitionBuilder: (ctx, anim1, anim2, child) {
@@ -76,9 +81,11 @@ class VisualTouchCheckoutDrawer extends ConsumerWidget {
           ),
           title: Row(
             children: [
-              const Text(
-                'Checkout Pembayaran',
-                style: TextStyle(
+              Text(
+                splitBill != null
+                    ? 'Checkout Split Bill (${splitBill!.totalSelectedQty}/${splitBill!.totalCartQty} Qty)'
+                    : 'Checkout Pembayaran',
+                style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   color: SolluColors.textDark,
@@ -160,15 +167,16 @@ class VisualTouchCheckoutDrawer extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Left Pane: Ringkasan Keranjang (~42%)
-                  const Expanded(
+                  Expanded(
                     flex: 42,
-                    child: CheckoutCartPane(),
+                    child: CheckoutCartPane(splitBill: splitBill),
                   ),
                   // Right Pane: Pembayaran & Numpad (~58%)
                   Expanded(
                     flex: 58,
                     child: CheckoutPaymentPane(
                       initialMethodType: initialMethodType,
+                      splitBill: splitBill,
                       onCompleted: () => Navigator.of(context).pop(true),
                     ),
                   ),
@@ -179,14 +187,15 @@ class VisualTouchCheckoutDrawer extends ConsumerWidget {
             // Small Screen / Mobile Layout (Stacked)
             return Column(
               children: [
-                const Expanded(
+                Expanded(
                   flex: 4,
-                  child: CheckoutCartPane(),
+                  child: CheckoutCartPane(splitBill: splitBill),
                 ),
                 Expanded(
                   flex: 6,
                   child: CheckoutPaymentPane(
                     initialMethodType: initialMethodType,
+                    splitBill: splitBill,
                     onCompleted: () => Navigator.of(context).pop(true),
                   ),
                 ),

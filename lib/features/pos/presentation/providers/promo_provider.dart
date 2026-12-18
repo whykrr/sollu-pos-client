@@ -68,6 +68,10 @@ class AppliedDiscountNotifier extends Notifier<AppliedDiscount?> {
     );
   }
 
+  void setDiscount(AppliedDiscount? discount) {
+    state = discount;
+  }
+
   void clearDiscount() {
     state = null;
   }

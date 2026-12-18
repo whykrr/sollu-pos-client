@@ -144,6 +144,25 @@ class CartNotifier extends Notifier<List<CartItem>> {
     state = items;
     ref.read(lastScannedCartItemProvider.notifier).setItem(items.lastOrNull);
   }
+
+  /// Mengurangi kuantitas / menghapus item yang baru saja dibayar melalui Split Bill by Item.
+  void deductPaidItems(Map<String, int> paidQtyByCartItemId) {
+    if (paidQtyByCartItemId.isEmpty) return;
+    final remaining = <CartItem>[];
+    for (final item in state) {
+      final paidQty = paidQtyByCartItemId[item.id] ?? 0;
+      if (paidQty <= 0) {
+        remaining.add(item);
+      } else {
+        final leftQty = item.qty - paidQty;
+        if (leftQty > 0) {
+          remaining.add(item.copyWith(qty: leftQty));
+        }
+      }
+    }
+    state = remaining;
+    ref.read(lastScannedCartItemProvider.notifier).setItem(remaining.lastOrNull);
+  }
 }
 
 final cartProvider = NotifierProvider<CartNotifier, List<CartItem>>(

@@ -107,7 +107,22 @@ class PosPrintService {
     }
 
     final db = _ref.read(databaseProvider);
-    String? resolvedCashierName = cashierName;
+    String? resolvedCashierName = cashierName?.trim().isNotEmpty == true
+        ? cashierName!.trim()
+        : null;
+    // Prioritaskan kasir yang melayani transaksi (bukan pembuka shift!)
+    if (resolvedCashierName == null &&
+        detail.transaction.cashierName != null &&
+        detail.transaction.cashierName!.trim().isNotEmpty) {
+      resolvedCashierName = detail.transaction.cashierName!.trim();
+    }
+    if (resolvedCashierName == null &&
+        detail.transaction.cashierId != null &&
+        detail.transaction.cashierId!.isNotEmpty) {
+      resolvedCashierName = await _ref.read(
+        cashierNameProvider(detail.transaction.cashierId!).future,
+      );
+    }
     if (resolvedCashierName == null && detail.transaction.shiftId != null) {
       final shift =
           await (db.select(db.shifts)

@@ -9,13 +9,17 @@ import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/core/utils/currency_input_formatter.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/pos_idle_lock_provider.dart';
+import 'package:sollu_pos_client/features/history/presentation/widgets/edit_payment_method_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
+import 'package:sollu_pos_client/features/pos/domain/split_payment_models.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/cart_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/promo_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
+import 'package:sollu_pos_client/features/pos/presentation/utils/payment_method_ux_helper.dart';
 
 /// Modal dialog checkout khusus mode Kasir Cepat (Fast Retail)
 /// Desain standar industri ritel modern:
@@ -79,10 +83,16 @@ class _FastRetailCheckoutDialogState
   int _selectedQrisIndex = 0;
   int _selectedQuickCashIndex = -1;
   double _lastCalculatedGrandTotal = 0.0;
+  double _lastTargetAmount = 0.0;
   PaymentMethod? _selectedMethod;
   double _cashReceived = 0.0;
   bool _isProcessing = false;
   bool _autoPrintReceipt = true;
+  bool _awaitingNonCashConfirm = false;
+
+  // State Split Tender (100% Keyboard-First)
+  bool _isSplitMode = false;
+  final List<SplitTenderLine> _splitTenders = [];
 
   @override
   void initState() {
@@ -225,8 +235,14 @@ class _FastRetailCheckoutDialogState
       _selectedCategoryIndex = index;
       _selectedQrisIndex = 0;
       _selectedMethod = cat.methods.first;
+      _awaitingNonCashConfirm = false;
 
-      if (cat.typeKey == 'cash') {
+      if (_isSplitMode) {
+        _cashReceived = 0.0;
+        _cashReceivedController.clear();
+        _referenceController.clear();
+        _cashReceivedFocusNode.requestFocus();
+      } else if (cat.typeKey == 'cash') {
         _cashReceivedFocusNode.requestFocus();
       } else {
         _cashReceivedFocusNode.unfocus();
@@ -275,17 +291,19 @@ class _FastRetailCheckoutDialogState
     final isCtrl = HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
 
-    // Space: Uang Pas
+    // Space: Uang Pas / Sisa Pas
     if (key == LogicalKeyboardKey.space) {
-      if (_lastCalculatedGrandTotal > 0) {
-        _selectExactCash(_lastCalculatedGrandTotal);
+      final target = _isSplitMode ? _lastTargetAmount : _lastCalculatedGrandTotal;
+      if (target > 0) {
+        _selectExactCash(target);
         return KeyEventResult.handled;
       }
     }
 
     // Ctrl + 1..4: Shortcut Template Nominal Cepat
     if (isCtrl) {
-      final quickOptions = _getQuickCashOptions(_lastCalculatedGrandTotal);
+      final target = _isSplitMode ? _lastTargetAmount : _lastCalculatedGrandTotal;
+      final quickOptions = _getQuickCashOptions(target);
       for (int i = 0; i < quickOptions.length && i < 4; i++) {
         final digitKey = LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i);
         final numpadKey = LogicalKeyboardKey(LogicalKeyboardKey.numpad1.keyId + i);
@@ -303,7 +321,8 @@ class _FastRetailCheckoutDialogState
       LogicalKeyboardKey.f3,
       LogicalKeyboardKey.f4,
     ];
-    final quickOptions = _getQuickCashOptions(_lastCalculatedGrandTotal);
+    final target = _isSplitMode ? _lastTargetAmount : _lastCalculatedGrandTotal;
+    final quickOptions = _getQuickCashOptions(target);
     for (int i = 0; i < quickOptions.length && i < fKeys.length; i++) {
       if (key == fKeys[i]) {
         _selectQuickCash(quickOptions[i], i);
@@ -356,40 +375,169 @@ class _FastRetailCheckoutDialogState
     return list.take(4).toList();
   }
 
-  Future<void> _handlePaymentSubmit(double grandTotal) async {
-    final cart = ref.read(cartProvider);
-    if (cart.isEmpty || _selectedMethod == null) return;
-
-    final isCash = _selectedMethod!.type == 'cash' ||
-        _selectedMethod!.name.toLowerCase().contains('tunai');
-
-    if (isCash && _cashReceived < grandTotal) {
+  void _toggleSplitMode(double grandTotal) {
+    if (_isSplitMode && _splitTenders.isNotEmpty) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Uang yang diterima kurang dari total tagihan!'),
-          backgroundColor: SolluColors.danger,
-          duration: Duration(milliseconds: 1500),
+          content: Text(
+            'Hapus daftar pembayaran terlebih dahulu (Alt+Backspace) untuk keluar dari mode Bayar Split.',
+          ),
+          backgroundColor: SolluColors.warning,
+          duration: Duration(milliseconds: 1800),
         ),
       );
-      _cashReceivedFocusNode.requestFocus();
       return;
     }
 
-    final policy = _selectedMethod!.referencePolicy;
-    if (policy == 'mandatory' && _referenceController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Nomor referensi / approval code wajib diisi untuk ${_selectedMethod!.name}!',
-          ),
-          backgroundColor: SolluColors.danger,
-          duration: const Duration(milliseconds: 1500),
-        ),
+    setState(() {
+      _isSplitMode = !_isSplitMode;
+      _splitTenders.clear();
+      _selectedQuickCashIndex = -1;
+      _cashReceived = 0.0;
+      _cashReceivedController.clear();
+      _referenceController.clear();
+    });
+    _cashReceivedFocusNode.requestFocus();
+  }
+
+  void _removeLastSplitTender() {
+    if (_splitTenders.isEmpty) return;
+    setState(() {
+      _splitTenders.removeLast();
+      _cashReceived = 0.0;
+      _cashReceivedController.clear();
+    });
+    _cashReceivedFocusNode.requestFocus();
+  }
+
+  void _removeSplitTenderById(String id) {
+    setState(() {
+      _splitTenders.removeWhere((l) => l.id == id);
+      _cashReceived = 0.0;
+      _cashReceivedController.clear();
+    });
+    _cashReceivedFocusNode.requestFocus();
+  }
+
+  Future<void> _handlePaymentSubmit(double grandTotal) async {
+    final cart = ref.read(cartProvider);
+    if (cart.isEmpty) return;
+
+    final splitSettings = ref.read(splitPaymentSettingsProvider);
+    List<SplitTenderLine>? resolvedTenders;
+
+    if (_isSplitMode) {
+      final workingTenders = List<SplitTenderLine>.from(_splitTenders);
+      final remaining = SplitTenderCalculator.remainingBalance(
+        grandTotal,
+        workingTenders,
       );
-      _referenceFocusNode.requestFocus();
-      return;
+
+      if (remaining > 0.01) {
+        if (_selectedMethod == null) return;
+        final bool isSelectedCash =
+            SplitTenderCalculator.isCashMethod(_selectedMethod!);
+        // Di mode split, jika non-tunai dan kolom nominal kosong -> otomatis isi Sisa Tagihan
+        final double effectiveAmount =
+            (!isSelectedCash && _cashReceived <= 0) ? remaining : _cashReceived;
+
+        final validation = SplitTenderCalculator.validateAddTender(
+          method: _selectedMethod!,
+          amount: effectiveAmount,
+          reference: _referenceController.text,
+          grandTotal: grandTotal,
+          existingLines: workingTenders,
+          maxPayments: splitSettings.maxPayments,
+        );
+
+        if (!validation.isValid) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(validation.errorMessage!),
+              backgroundColor: SolluColors.danger,
+              duration: const Duration(milliseconds: 1800),
+            ),
+          );
+          if (validation.requiresReferenceFocus) {
+            _referenceFocusNode.requestFocus();
+          } else {
+            _cashReceivedFocusNode.requestFocus();
+          }
+          return;
+        }
+
+        workingTenders.add(validation.line!);
+      }
+
+      if (!SplitTenderCalculator.isFullyPaid(grandTotal, workingTenders)) {
+        // Masih ada sisa tagihan -> masukkan tender ke daftar dan siapkan untuk metode berikutnya
+        setState(() {
+          _splitTenders
+            ..clear()
+            ..addAll(workingTenders);
+          _selectedQuickCashIndex = -1;
+          _cashReceived = 0.0;
+          _cashReceivedController.clear();
+          _referenceController.clear();
+        });
+        _cashReceivedFocusNode.requestFocus();
+        return;
+      }
+
+      resolvedTenders = workingTenders;
+    } else {
+      if (_selectedMethod == null) return;
+
+      final isCash = SplitTenderCalculator.isCashMethod(_selectedMethod!);
+
+      if (isCash && _cashReceived < grandTotal) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Uang yang diterima kurang dari total tagihan!'),
+            backgroundColor: SolluColors.danger,
+            duration: Duration(milliseconds: 1500),
+          ),
+        );
+        _cashReceivedFocusNode.requestFocus();
+        return;
+      }
+
+      final policy = _selectedMethod!.referencePolicy;
+      if (policy == 'mandatory' && _referenceController.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Nomor referensi / approval code wajib diisi untuk ${_selectedMethod!.name}!',
+            ),
+            backgroundColor: SolluColors.danger,
+            duration: const Duration(milliseconds: 1500),
+          ),
+        );
+        _referenceFocusNode.requestFocus();
+        return;
+      }
+
+      // Layered UX Guard: Konfirmasi eksplisit kedua khusus Non-Tunai
+      if (!isCash && !_awaitingNonCashConfirm) {
+        setState(() => _awaitingNonCashConfirm = true);
+        _dialogFocusNode.requestFocus();
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Pastikan dana ${CurrencyFormatter.format(grandTotal.toInt())} sudah diterima di ${_selectedMethod!.name}. Tekan Enter / klik sekali lagi untuk menyelesaikan.',
+            ),
+            backgroundColor: SolluColors.warning,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+        return;
+      }
+      _awaitingNonCashConfirm = false;
     }
 
     setState(() => _isProcessing = true);
@@ -420,14 +568,21 @@ class _FastRetailCheckoutDialogState
           ? (taxableAmount * (serviceChargeRate / 100.0))
           : 0.0;
 
-      final double changeAmount =
-          isCash ? (_cashReceived - grandTotal) : 0.0;
+      final bool isSingleCash = resolvedTenders == null &&
+          SplitTenderCalculator.isCashMethod(_selectedMethod!);
+      final double changeAmount = resolvedTenders != null
+          ? SplitTenderCalculator.totalChange(resolvedTenders)
+          : (isSingleCash ? (_cashReceived - grandTotal) : 0.0);
+      final String? singleRef = _referenceController.text.trim().isNotEmpty
+          ? _referenceController.text.trim()
+          : null;
 
       final repository = ref.read(transactionRepositoryProvider);
       final customer = ref.read(selectedCustomerProvider);
       final txResult = await repository.createTransaction(
         shiftId: activeShift?.id,
         cashierId: activeEmployee?['id']?.toString(),
+        cashierName: activeEmployee?['name']?.toString(),
         customerId: customer?.id,
         items: cart,
         subtotal: subtotal,
@@ -439,18 +594,28 @@ class _FastRetailCheckoutDialogState
         taxAmount: tax,
         serviceChargeAmount: serviceCharge,
         total: grandTotal,
-        paymentMethod: _selectedMethod!,
-        cashReceived: isCash ? _cashReceived : grandTotal,
-        changeAmount: changeAmount,
+        paymentMethod: resolvedTenders != null
+            ? resolvedTenders.first.method
+            : _selectedMethod!,
+        cashReceived: resolvedTenders != null
+            ? null
+            : (isSingleCash ? _cashReceived : grandTotal),
+        changeAmount: resolvedTenders != null ? null : changeAmount,
+        paymentReference: resolvedTenders != null ? null : singleRef,
+        multiPayments: resolvedTenders != null
+            ? SplitTenderCalculator.toRepositoryMultiPayments(resolvedTenders)
+            : null,
         notes: _notesController.text.isNotEmpty ? _notesController.text : null,
         type: 'walk_in',
       );
 
       if (mounted) {
         final printerConfig = ref.read(selectedPrinterProvider);
+        final bool anyTenderOpensDrawer = resolvedTenders != null
+            ? SplitTenderCalculator.shouldOpenCashDrawer(resolvedTenders)
+            : (_selectedMethod?.openCashDrawer ?? false);
         final bool shouldOpenDrawer =
-            (_selectedMethod?.openCashDrawer ?? false) &&
-                (printerConfig?.openCashDrawer ?? false);
+            anyTenderOpensDrawer && (printerConfig?.openCashDrawer ?? false);
 
         if (shouldOpenDrawer && !_autoPrintReceipt) {
           openCashDrawerAction(ref: ref);
@@ -465,7 +630,7 @@ class _FastRetailCheckoutDialogState
 
         _showSuccessDialog(
           txResult.transaction,
-          _selectedMethod!,
+          resolvedTenders != null ? resolvedTenders.first.method : _selectedMethod!,
           changeAmount,
         );
       }
@@ -503,6 +668,7 @@ class _FastRetailCheckoutDialogState
           ref.read(selectedCustomerProvider.notifier).clearCustomer();
           ref.read(posSelectedCategoryProvider.notifier).setCategory(null);
           ref.read(posSearchQueryProvider.notifier).setQuery('');
+          ref.read(posLockProvider.notifier).lockAfterTransactionIfNeeded();
         }
 
         void reprintReceipt() {
@@ -657,6 +823,23 @@ class _FastRetailCheckoutDialogState
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                TextButton.icon(
+                  onPressed: () {
+                    EditPaymentMethodDialog.show(
+                      dialogCtx,
+                      transactionId: tx.id,
+                    );
+                  },
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                  label: const Text(
+                    'Salah Metode Bayar?',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: SolluColors.warning,
+                  ),
+                ),
               ],
             ),
           ),
@@ -683,7 +866,23 @@ class _FastRetailCheckoutDialogState
       return KeyEventResult.handled;
     }
 
-    // 2. Alt + 1..N: Akses cepat metode pembayaran tanpa bertabrakan dengan pengetikan angka
+    // 2a. Alt+S: Toggle Mode Pembayaran Split (jika diizinkan oleh feature gating & outlet)
+    if (isAlt && key == LogicalKeyboardKey.keyS) {
+      if (ref.read(canUseSplitTenderProvider)) {
+        _toggleSplitMode(grandTotal);
+        return KeyEventResult.handled;
+      }
+    }
+
+    // 2b. Alt+Backspace: Hapus baris tender split terakhir tanpa mouse
+    if (isAlt && key == LogicalKeyboardKey.backspace) {
+      if (_isSplitMode && _splitTenders.isNotEmpty) {
+        _removeLastSplitTender();
+        return KeyEventResult.handled;
+      }
+    }
+
+    // 2c. Alt + 1..N: Akses cepat metode pembayaran tanpa bertabrakan dengan pengetikan angka
     if (isAlt) {
       for (int i = 0; i < categories.length && i < 9; i++) {
         final digitKey = LogicalKeyboardKey(
@@ -723,59 +922,62 @@ class _FastRetailCheckoutDialogState
       }
     }
 
-    // 4. Space: Uang Pas instan (hanya pada kategori Tunai)
+    // 4. Space: Uang Pas / Sisa Pas instan
     if (categories.isNotEmpty &&
-        categories[_selectedCategoryIndex].typeKey == 'cash') {
+        (_isSplitMode || categories[_selectedCategoryIndex].typeKey == 'cash')) {
+      final targetAmount = _isSplitMode ? _lastTargetAmount : grandTotal;
       if (key == LogicalKeyboardKey.space) {
-        _selectExactCash(grandTotal);
+        _selectExactCash(targetAmount);
         return KeyEventResult.handled;
       }
 
-      // 4b. Ctrl+1..4 & F1..F4: Shortcut Template Nominal Cepat
-      final isCtrl = HardwareKeyboard.instance.isControlPressed ||
-          HardwareKeyboard.instance.isMetaPressed;
-      final quickOptions = _getQuickCashOptions(grandTotal);
+      if (categories[_selectedCategoryIndex].typeKey == 'cash') {
+        // 4b. Ctrl+1..4 & F1..F4: Shortcut Template Nominal Cepat
+        final isCtrl = HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed;
+        final quickOptions = _getQuickCashOptions(targetAmount);
 
-      if (isCtrl) {
-        for (int i = 0; i < quickOptions.length && i < 4; i++) {
-          final digitKey = LogicalKeyboardKey(
-            LogicalKeyboardKey.digit1.keyId + i,
-          );
-          final numpadKey = LogicalKeyboardKey(
-            LogicalKeyboardKey.numpad1.keyId + i,
-          );
-          if (key == digitKey || key == numpadKey) {
+        if (isCtrl) {
+          for (int i = 0; i < quickOptions.length && i < 4; i++) {
+            final digitKey = LogicalKeyboardKey(
+              LogicalKeyboardKey.digit1.keyId + i,
+            );
+            final numpadKey = LogicalKeyboardKey(
+              LogicalKeyboardKey.numpad1.keyId + i,
+            );
+            if (key == digitKey || key == numpadKey) {
+              _selectQuickCash(quickOptions[i], i);
+              return KeyEventResult.handled;
+            }
+          }
+        }
+
+        final fKeys = [
+          LogicalKeyboardKey.f1,
+          LogicalKeyboardKey.f2,
+          LogicalKeyboardKey.f3,
+          LogicalKeyboardKey.f4,
+        ];
+        for (int i = 0; i < quickOptions.length && i < fKeys.length; i++) {
+          if (key == fKeys[i]) {
             _selectQuickCash(quickOptions[i], i);
             return KeyEventResult.handled;
           }
         }
-      }
 
-      final fKeys = [
-        LogicalKeyboardKey.f1,
-        LogicalKeyboardKey.f2,
-        LogicalKeyboardKey.f3,
-        LogicalKeyboardKey.f4,
-      ];
-      for (int i = 0; i < quickOptions.length && i < fKeys.length; i++) {
-        if (key == fKeys[i]) {
-          _selectQuickCash(quickOptions[i], i);
-          return KeyEventResult.handled;
-        }
-      }
-
-      // 4c. Arrow Down / Up: Navigasi Template Nominal
-      if (key == LogicalKeyboardKey.arrowDown) {
-        if (quickOptions.isNotEmpty) {
-          final nextIdx = (_selectedQuickCashIndex + 1) % quickOptions.length;
-          _selectQuickCash(quickOptions[nextIdx], nextIdx);
-          return KeyEventResult.handled;
-        }
-      } else if (key == LogicalKeyboardKey.arrowUp) {
-        if (quickOptions.isNotEmpty) {
-          final prevIdx = (_selectedQuickCashIndex - 1 + quickOptions.length) % quickOptions.length;
-          _selectQuickCash(quickOptions[prevIdx], prevIdx);
-          return KeyEventResult.handled;
+        // 4c. Arrow Down / Up: Navigasi Template Nominal
+        if (key == LogicalKeyboardKey.arrowDown) {
+          if (quickOptions.isNotEmpty) {
+            final nextIdx = (_selectedQuickCashIndex + 1) % quickOptions.length;
+            _selectQuickCash(quickOptions[nextIdx], nextIdx);
+            return KeyEventResult.handled;
+          }
+        } else if (key == LogicalKeyboardKey.arrowUp) {
+          if (quickOptions.isNotEmpty) {
+            final prevIdx = (_selectedQuickCashIndex - 1 + quickOptions.length) % quickOptions.length;
+            _selectQuickCash(quickOptions[prevIdx], prevIdx);
+            return KeyEventResult.handled;
+          }
         }
       }
     }
@@ -801,10 +1003,10 @@ class _FastRetailCheckoutDialogState
       }
     }
 
-    // 6. Enter / NumpadEnter: Tender / Bayar
+    // 6. Enter / NumpadEnter: Tender / Tambah Split / Bayar
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      if (!_isProcessing && !isUnderpaid && _selectedMethod != null) {
+      if (!_isProcessing && (_isSplitMode || !isUnderpaid) && _selectedMethod != null) {
         _handlePaymentSubmit(grandTotal);
         return KeyEventResult.handled;
       }
@@ -825,6 +1027,12 @@ class _FastRetailCheckoutDialogState
     final taxIncluded = ref.watch(taxIncludedInPriceProvider);
     final roundingEnabled = ref.watch(roundingEnabledProvider);
     final roundingMode = ref.watch(roundingModeProvider);
+    final splitSettings = ref.watch(splitPaymentSettingsProvider);
+    final canSplitTender = splitSettings.canUseSplitTender;
+    if (!canSplitTender && _isSplitMode) {
+      _isSplitMode = false;
+      _splitTenders.clear();
+    }
 
     final double subtotal = cart.fold(
       0.0,
@@ -866,7 +1074,8 @@ class _FastRetailCheckoutDialogState
           );
         }
 
-        // Inisialisasi selected method
+        // Inisialisasi selected method (patuhi toggle require_explicit_payment_method)
+        final requireExplicit = ref.watch(requireExplicitPaymentMethodProvider);
         if (_selectedMethod == null) {
           if (widget.initialMethodType != null) {
             final matchIdx = categories.indexWhere(
@@ -875,15 +1084,19 @@ class _FastRetailCheckoutDialogState
             if (matchIdx != -1) {
               _selectedCategoryIndex = matchIdx;
             }
+            _selectedCategoryIndex =
+                _selectedCategoryIndex.clamp(0, categories.length - 1);
+            _selectedMethod = categories[_selectedCategoryIndex].methods.first;
+          } else if (!requireExplicit) {
+            _selectedCategoryIndex =
+                _selectedCategoryIndex.clamp(0, categories.length - 1);
+            _selectedMethod = categories[_selectedCategoryIndex].methods.first;
           }
-          _selectedCategoryIndex = _selectedCategoryIndex.clamp(0, categories.length - 1);
-          final curCat = categories[_selectedCategoryIndex];
-          _selectedMethod = curCat.methods.first;
         }
 
         final isCash = _selectedMethod?.type == 'cash' ||
             (_selectedMethod?.name.toLowerCase().contains('tunai') ?? false);
-        final double grandTotal = isCash && roundingEnabled
+        final double grandTotal = !_isSplitMode && isCash && roundingEnabled
             ? applyCashRounding(
                 amount: baseGrandTotal,
                 roundingEnabled: true,
@@ -891,9 +1104,17 @@ class _FastRetailCheckoutDialogState
               )
             : baseGrandTotal;
 
-        final double change = isCash ? (_cashReceived - grandTotal) : 0.0;
-        final bool isUnderpaid = isCash && _cashReceived < grandTotal;
+        final double splitRemaining = _isSplitMode
+            ? SplitTenderCalculator.remainingBalance(grandTotal, _splitTenders)
+            : grandTotal;
+        final double splitPaid = _isSplitMode
+            ? SplitTenderCalculator.totalPaidNet(_splitTenders)
+            : 0.0;
+        final double activeTargetAmount = _isSplitMode ? splitRemaining : grandTotal;
+        final double change = isCash ? (_cashReceived - activeTargetAmount) : 0.0;
+        final bool isUnderpaid = !_isSplitMode && isCash && _cashReceived < grandTotal;
         _lastCalculatedGrandTotal = grandTotal;
+        _lastTargetAmount = activeTargetAmount;
 
         return Focus(
           focusNode: _dialogFocusNode,
@@ -907,6 +1128,9 @@ class _FastRetailCheckoutDialogState
           child: Dialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
+              side: _isSplitMode
+                  ? const BorderSide(color: SolluColors.primary, width: 2.0)
+                  : const BorderSide(color: SolluColors.neutral, width: 1.0),
             ),
             backgroundColor: Colors.white,
             insetPadding: const EdgeInsets.symmetric(
@@ -915,9 +1139,9 @@ class _FastRetailCheckoutDialogState
             ),
             clipBehavior: Clip.antiAlias,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 680,
-                maxHeight: 620,
+              constraints: BoxConstraints(
+                maxWidth: 720,
+                maxHeight: _isSplitMode ? 720 : 620,
               ),
               child: Scaffold(
                 backgroundColor: SolluColors.background,
@@ -941,35 +1165,46 @@ class _FastRetailCheckoutDialogState
                         ),
                       ),
                       const SizedBox(width: 10),
-                      const Text(
-                        'Checkout Pembayaran (Kasir Cepat)',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: SolluColors.textDark,
+                      const Expanded(
+                        child: Text(
+                          'Pembayaran',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: SolluColors.textDark,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 12),
                       if (activeEmployee != null) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: SolluColors.background,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: SolluColors.neutral,
-                              width: 1.0,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 140),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
                             ),
-                          ),
-                          child: Text(
-                            activeEmployee['name'] ?? 'Kasir',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: SolluColors.textDark,
+                            decoration: BoxDecoration(
+                              color: SolluColors.background,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: SolluColors.neutral,
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Text(
+                              activeEmployee['name']?.toString().trim().isNotEmpty == true
+                                  ? activeEmployee['name'].toString().trim()
+                                  : 'Kasir',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: SolluColors.textDark,
+                              ),
                             ),
                           ),
                         ),
@@ -1016,11 +1251,53 @@ class _FastRetailCheckoutDialogState
                 ),
                 body: Column(
                   children: [
+                    // Strip Indikator Mode Bayar Split (Sangat Jelas saat Alt+S Ditekan)
+                    if (_isSplitMode)
+                      Container(
+                        key: const Key('fast_retail_split_active_banner'),
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 8,
+                        ),
+                        color: SolluColors.primary,
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.call_split_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              splitSettings.maxPayments != null
+                                  ? 'MODE BAYAR SPLIT AKTIF • ${_splitTenders.length}/${splitSettings.maxPayments} metode'
+                                  : 'MODE BAYAR SPLIT AKTIF',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.3,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const Spacer(),
+                            const Text(
+                              'Ketik nominal sebagian lalu Enter • Alt+S batal',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white70,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
                     // Total Tagihan Banner (High Contrast)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
-                        vertical: 14,
+                        vertical: 12,
                       ),
                       decoration: const BoxDecoration(
                         color: Colors.white,
@@ -1031,41 +1308,118 @@ class _FastRetailCheckoutDialogState
                           ),
                         ),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'TOTAL TAGIHAN',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
-                                  color: SolluColors.textMuted,
+                      child: _isSplitMode
+                          ? _buildFastRetailSplitBanner(
+                              grandTotal: grandTotal,
+                              paidAmount: splitPaid,
+                              remainingAmount: splitRemaining,
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'TOTAL TAGIHAN',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.5,
+                                        color: SolluColors.textMuted,
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'Termasuk Pajak & Diskon',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: SolluColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Termasuk Pajak & Diskon',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: SolluColors.textMuted,
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (canSplitTender) ...[
+                                      InkWell(
+                                        key: const Key('fast_retail_split_toggle'),
+                                        onTap: () => _toggleSplitMode(grandTotal),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: SolluColors.primary
+                                                .withValues(alpha: 0.08),
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: SolluColors.primary
+                                                  .withValues(alpha: 0.35),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.call_split_rounded,
+                                                size: 14,
+                                                color: SolluColors.primary,
+                                              ),
+                                              const SizedBox(width: 5),
+                                              const Text(
+                                                'Bayar Split',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: SolluColors.primary,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 5,
+                                                  vertical: 1.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                  border: Border.all(
+                                                    color: SolluColors.primary
+                                                        .withValues(alpha: 0.25),
+                                                  ),
+                                                ),
+                                                child: const Text(
+                                                  'Alt+S',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: SolluColors.primary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                    ],
+                                    Text(
+                                      CurrencyFormatter.format(grandTotal.toInt()),
+                                      style: const TextStyle(
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w900,
+                                        color: SolluColors.primary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            CurrencyFormatter.format(grandTotal.toInt()),
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w900,
-                              color: SolluColors.primary,
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
 
                     // Dynamic Payment Method Tabs (No Hardcoding, Alt+1..N)
@@ -1171,7 +1525,7 @@ class _FastRetailCheckoutDialogState
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: _buildCategoryContent(
                           category: categories[_selectedCategoryIndex],
-                          grandTotal: grandTotal,
+                          grandTotal: activeTargetAmount,
                           change: change,
                           isUnderpaid: isUnderpaid,
                         ),
@@ -1200,11 +1554,20 @@ class _FastRetailCheckoutDialogState
                               spacing: 10,
                               runSpacing: 4,
                               children: [
-                                const _KeyHint('Space', 'Uang Pas'),
+                                _KeyHint(
+                                  'Space',
+                                  _isSplitMode ? 'Sisa Pas' : 'Uang Pas',
+                                ),
                                 const _KeyHint('Ctrl+1..4', 'Nominal'),
-                                const _KeyHint('↓/↑', 'Pilih'),
                                 _KeyHint('Alt+1..${categories.length}', 'Metode'),
-                                const _KeyHint('Enter', 'Tender'),
+                                if (canSplitTender)
+                                  const _KeyHint('Alt+S', 'Split'),
+                                if (_isSplitMode && _splitTenders.isNotEmpty)
+                                  const _KeyHint('Alt+⌫', 'Hapus'),
+                                _KeyHint(
+                                  'Enter',
+                                  _isSplitMode ? 'Tambah/Bayar' : 'Bayar',
+                                ),
                                 const _KeyHint('Esc', 'Batal'),
                               ],
                             ),
@@ -1225,17 +1588,23 @@ class _FastRetailCheckoutDialogState
                           const SizedBox(width: 12),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(140, 44),
-                              backgroundColor: isUnderpaid
+                              minimumSize: const Size(160, 44),
+                              backgroundColor: (_isProcessing ||
+                                      _selectedMethod == null ||
+                                      isUnderpaid)
                                   ? SolluColors.neutralDark
-                                  : SolluColors.primary,
+                                  : PaymentMethodUxHelper.colorForMethod(
+                                      _selectedMethod,
+                                    ),
                               foregroundColor: Colors.white,
                               elevation: 0,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            onPressed: (_isProcessing || isUnderpaid)
+                            onPressed: (_isProcessing ||
+                                    _selectedMethod == null ||
+                                    isUnderpaid)
                                 ? null
                                 : () => _handlePaymentSubmit(grandTotal),
                             icon: _isProcessing
@@ -1247,10 +1616,27 @@ class _FastRetailCheckoutDialogState
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Icon(Icons.check, size: 18),
-                            label: const Text(
-                              'Bayar (Enter)',
-                              style: TextStyle(fontWeight: FontWeight.bold),
+                                : Icon(
+                                    _awaitingNonCashConfirm
+                                        ? Icons.verified_user_outlined
+                                        : Icons.check,
+                                    size: 18,
+                                  ),
+                            label: Text(
+                              _isSplitMode
+                                  ? ((splitRemaining <= 0.01 ||
+                                          (!isCash && _cashReceived <= 0) ||
+                                          _cashReceived >= splitRemaining)
+                                      ? 'Lunasi & Bayar (Enter)'
+                                      : 'Tambah Pembayaran (Enter)')
+                                  : PaymentMethodUxHelper.ctaLabel(
+                                      method: _selectedMethod,
+                                      amount: grandTotal,
+                                      awaitingNonCashConfirm:
+                                          _awaitingNonCashConfirm,
+                                      suffix: ' (Enter)',
+                                    ),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                         ],
@@ -1266,6 +1652,213 @@ class _FastRetailCheckoutDialogState
     );
   }
 
+  Widget _buildFastRetailSplitBanner({
+    required double grandTotal,
+    required double paidAmount,
+    required double remainingAmount,
+  }) {
+    final isSettled = remainingAmount <= 0.01;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'TOTAL TAGIHAN',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: SolluColors.textMuted,
+                    ),
+                  ),
+                  Text(
+                    CurrencyFormatter.format(grandTotal.toInt()),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: SolluColors.textDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const Text(
+                    'SUDAH DIBAYAR',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: SolluColors.textMuted,
+                    ),
+                  ),
+                  Text(
+                    CurrencyFormatter.format(paidAmount.toInt()),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: SolluColors.success,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  const Text(
+                    'SISA TAGIHAN',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: SolluColors.textMuted,
+                    ),
+                  ),
+                  Text(
+                    CurrencyFormatter.format(remainingAmount.toInt()),
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: isSettled
+                          ? SolluColors.success
+                          : SolluColors.warning,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (_splitTenders.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: _splitTenders.mapIndexed((idx, line) {
+              final refTxt =
+                  line.reference != null ? ' • ${line.reference}' : '';
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: SolluColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: SolluColors.primary.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${idx + 1}. ${line.method.name}: ${CurrencyFormatter.format(line.amount.toInt())}$refTxt',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: () => _removeSplitTenderById(line.id),
+                      child: const Icon(
+                        Icons.close,
+                        size: 14,
+                        color: SolluColors.danger,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildNonCashSplitAmountInput(double remainingAmount) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Nominal Split Non-Tunai',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: SolluColors.textDark,
+                ),
+              ),
+              Text(
+                'Kosong / Space = Sisa Pas (${CurrencyFormatter.format(remainingAmount.toInt())})',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: SolluColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _cashReceivedController,
+            focusNode: _cashReceivedFocusNode,
+            keyboardType: TextInputType.number,
+            inputFormatters: [CurrencyInputFormatter()],
+            onChanged: (val) {
+              final clean = val.replaceAll(RegExp(r'[^0-9]'), '');
+              setState(() {
+                _cashReceived = double.tryParse(clean) ?? 0.0;
+              });
+            },
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: SolluColors.primary,
+            ),
+            decoration: InputDecoration(
+              prefixText: 'Rp ',
+              prefixStyle: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: SolluColors.textDark,
+              ),
+              hintText: CurrencyInputFormatter.format(remainingAmount.toInt()),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: SolluColors.neutral),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(
+                  color: SolluColors.primary,
+                  width: 2.0,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCategoryContent({
     required _PaymentCategory category,
     required double grandTotal,
@@ -1274,11 +1867,23 @@ class _FastRetailCheckoutDialogState
   }) {
     if (category.typeKey == 'cash') {
       return _buildCashContent(grandTotal, change, isUnderpaid);
-    } else if (category.typeKey == 'qris') {
-      return _buildQrisContent(category.methods);
-    } else {
-      return _buildReferenceContent(category);
     }
+
+    final nonCashWidget = category.typeKey == 'qris'
+        ? _buildQrisContent(category.methods)
+        : _buildReferenceContent(category);
+
+    if (!_isSplitMode) {
+      return nonCashWidget;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildNonCashSplitAmountInput(grandTotal),
+        Expanded(child: nonCashWidget),
+      ],
+    );
   }
 
   Widget _buildCashContent(
@@ -1444,48 +2049,63 @@ class _FastRetailCheckoutDialogState
 
         const SizedBox(height: 14),
 
-        // Live Kembalian Card (Large Display)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: isUnderpaid
+        // Live Status Card: Kurang Bayar / Sisa Split / Kembalian Pelanggan (tidak pernah minus)
+        Builder(
+          builder: (context) {
+            final bool isSplitPartial =
+                _isSplitMode && _cashReceived < grandTotal;
+            final Color bgColor = isUnderpaid
                 ? const Color(0xFFFEF2F2)
-                : const Color(0xFFECFDF5),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isUnderpaid
-                  ? SolluColors.danger.withValues(alpha: 0.3)
-                  : SolluColors.success.withValues(alpha: 0.3),
-              width: 1.5,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                isUnderpaid ? 'Kurang Pembayaran' : 'Kembalian Pelanggan',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: isUnderpaid
-                      ? SolluColors.danger
-                      : SolluColors.success,
-                ),
+                : (isSplitPartial
+                    ? const Color(0xFFFFFBEB)
+                    : const Color(0xFFECFDF5));
+            final Color borderColor = isUnderpaid
+                ? SolluColors.danger.withValues(alpha: 0.3)
+                : (isSplitPartial
+                    ? SolluColors.warning.withValues(alpha: 0.4)
+                    : SolluColors.success.withValues(alpha: 0.3));
+            final Color textColor = isUnderpaid
+                ? SolluColors.danger
+                : (isSplitPartial ? SolluColors.warning : SolluColors.success);
+            final String statusLabel = isUnderpaid
+                ? 'Kurang Pembayaran'
+                : (isSplitPartial
+                    ? 'Sisa Tagihan Setelah Ini'
+                    : 'Kembalian Pelanggan');
+            final double displayAmount = (isUnderpaid || isSplitPartial)
+                ? (grandTotal - _cashReceived).clamp(0.0, grandTotal)
+                : change.clamp(0.0, double.infinity);
+
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderColor, width: 1.5),
               ),
-              Text(
-                isUnderpaid
-                    ? CurrencyFormatter.format((grandTotal - _cashReceived).toInt())
-                    : CurrencyFormatter.format(change.toInt()),
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  color: isUnderpaid
-                      ? SolluColors.danger
-                      : SolluColors.success,
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    statusLabel,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: textColor,
+                    ),
+                  ),
+                  Text(
+                    CurrencyFormatter.format(displayAmount.toInt()),
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                      color: textColor,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
         const SizedBox(height: 12),
       ],

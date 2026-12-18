@@ -5,11 +5,13 @@ import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
+import 'package:sollu_pos_client/features/history/presentation/widgets/edit_payment_method_dialog.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/history_data_table.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/void_transaction_dialog.dart';
 import 'package:sollu_pos_client/features/pos/data/transaction_repository.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
+import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 
 /// Read-only Transaction Detail Modal aligned with `ProductDetailDialog`
 /// (`BorderRadius.circular(16)`, `SolluColors.border`, Zero Shadow).
@@ -273,6 +275,15 @@ class TransactionDetailDialog extends ConsumerWidget {
                                   : SolluColors.warning),
                       ),
                     ),
+                    if (tx.cashierName != null && tx.cashierName!.trim().isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _InfoCell(
+                          label: 'Kasir',
+                          value: tx.cashierName!.trim(),
+                        ),
+                      ),
+                    ],
                     if (detail.customer != null) ...[
                       const SizedBox(width: 12),
                       Expanded(
@@ -457,39 +468,68 @@ class TransactionDetailDialog extends ConsumerWidget {
                     const SizedBox(height: 6),
                     for (final pay in detail.payments)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              detail.paymentMethods
-                                      .where((m) => m.id == pay.paymentMethodId)
-                                      .map((m) => m.name)
-                                      .firstOrNull ??
-                                  'Tunai',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: SolluColors.textMuted,
-                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  detail.paymentMethods
+                                          .where((m) => m.id == pay.paymentMethodId)
+                                          .map((m) => m.name)
+                                          .firstOrNull ??
+                                      'Tunai',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: SolluColors.textMuted,
+                                  ),
+                                ),
+                                Text(
+                                  CurrencyFormatter.format(
+                                    (pay.amount - pay.changeAmount).toInt(),
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: SolluColors.textDark,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              CurrencyFormatter.format(
-                                (pay.amount - pay.changeAmount).toInt(),
+                            if (pay.paymentReference != null &&
+                                pay.paymentReference!.trim().isNotEmpty)
+                              Text(
+                                'Ref: ${pay.paymentReference!.trim()}',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: SolluColors.textMuted,
+                                ),
                               ),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: SolluColors.textDark,
-                              ),
-                            ),
                           ],
                         ),
                       ),
-                  ],
-                  if (detail.payments.first.changeAmount > 0) ...[
+                  ] else if (detail.payments.isNotEmpty &&
+                      detail.payments.first.paymentReference != null &&
+                      detail.payments.first.paymentReference!.trim().isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Kembalian: ${CurrencyFormatter.format(detail.payments.first.changeAmount.toInt())}',
+                      'Ref: ${detail.payments.first.paymentReference!.trim()}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: SolluColors.textMuted,
+                      ),
+                    ),
+                  ],
+                  if (detail.payments.fold<double>(
+                        0.0,
+                        (sum, p) => sum + p.changeAmount,
+                      ) >
+                      0) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Kembalian: ${CurrencyFormatter.format(detail.payments.fold<double>(0.0, (sum, p) => sum + p.changeAmount).toInt())}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: SolluColors.success,
@@ -707,6 +747,50 @@ class TransactionDetailDialog extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
+            ),
+          if (tx != null &&
+              (tx.status == 'completed' || tx.status == 'paid') &&
+              tx.shiftId != null)
+            Consumer(
+              builder: (ctx, ref, _) {
+                final activeShift = ref.watch(activeShiftProvider).asData?.value;
+                final isOpenShiftTx =
+                    activeShift != null &&
+                    activeShift.status == 'open' &&
+                    activeShift.id == tx.shiftId;
+                if (!isOpenShiftTx) return const SizedBox.shrink();
+                return OutlinedButton.icon(
+                  onPressed: () async {
+                    final updated = await EditPaymentMethodDialog.show(
+                      context,
+                      transactionId: tx.id,
+                    );
+                    if (updated == true) {
+                      ref.invalidate(transactionDetailProvider(transactionId));
+                    }
+                  },
+                  icon: const Icon(
+                    Icons.swap_horiz_rounded,
+                    size: 16,
+                    color: SolluColors.primary,
+                  ),
+                  label: const Text(
+                    'Ubah Metode Bayar',
+                    style: TextStyle(
+                      color: SolluColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: SolluColors.primary.withValues(alpha: 0.45),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                );
+              },
             ),
           if (tx != null && tx.status != 'void')
             OutlinedButton.icon(

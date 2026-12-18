@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/pin_security_helper.dart';
+import 'package:sollu_pos_client/core/utils/supervisor_auth_proof_helper.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/employee_provider.dart';
 
 class SupervisorChallengeDialog extends ConsumerStatefulWidget {
@@ -14,6 +16,8 @@ class SupervisorChallengeDialog extends ConsumerStatefulWidget {
   final bool strictPermission;
   final String? excludeEmployeeId;
   final bool allowOwnerBypass;
+  final String? proofAction;
+  final String? proofEntityId;
 
   const SupervisorChallengeDialog({
     super.key,
@@ -22,18 +26,30 @@ class SupervisorChallengeDialog extends ConsumerStatefulWidget {
     this.strictPermission = false,
     this.excludeEmployeeId,
     this.allowOwnerBypass = true,
+    this.proofAction,
+    this.proofEntityId,
   });
 
   /// Helper statis untuk memanggil dialog otorisasi supervisi.
-  /// Mengembalikan Map berisi status otorisasi dan identitas supervisor.
-  static Future<({bool authorized, String? supervisorId, String? supervisorName, String? pin})>
-      authorize(
+  /// Saat [proofAction] & [proofEntityId] diberikan, mengembalikan bukti HMAC-SHA256
+  /// device-bound (tanpa plaintext PIN) agar aman disimpan di antrean outbox offline.
+  static Future<
+      ({
+        bool authorized,
+        String? supervisorId,
+        String? supervisorName,
+        String? pin,
+        String? authorizedAt,
+        String? authProof,
+      })> authorize(
     BuildContext context, {
     required String actionTitle,
     required String requiredPermission,
     bool strictPermission = false,
     String? excludeEmployeeId,
     bool allowOwnerBypass = true,
+    String? proofAction,
+    String? proofEntityId,
   }) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -44,6 +60,8 @@ class SupervisorChallengeDialog extends ConsumerStatefulWidget {
         strictPermission: strictPermission,
         excludeEmployeeId: excludeEmployeeId,
         allowOwnerBypass: allowOwnerBypass,
+        proofAction: proofAction,
+        proofEntityId: proofEntityId,
       ),
     );
 
@@ -53,10 +71,19 @@ class SupervisorChallengeDialog extends ConsumerStatefulWidget {
         supervisorId: result['supervisorId'] as String?,
         supervisorName: result['supervisorName'] as String?,
         pin: result['pin'] as String?,
+        authorizedAt: result['authorizedAt'] as String?,
+        authProof: result['authProof'] as String?,
       );
     }
 
-    return (authorized: false, supervisorId: null, supervisorName: null, pin: null);
+    return (
+      authorized: false,
+      supervisorId: null,
+      supervisorName: null,
+      pin: null,
+      authorizedAt: null,
+      authProof: null,
+    );
   }
 
   @override
@@ -180,11 +207,44 @@ class _SupervisorChallengeDialogState
       final isMatch = PinSecurityHelper.verifyPin(_inputPin, storedPin);
 
       if (isMatch && mounted) {
+        String? authorizedAt;
+        String? authProof;
+        final hasProofTarget =
+            widget.proofAction != null &&
+            widget.proofAction!.isNotEmpty &&
+            widget.proofEntityId != null &&
+            widget.proofEntityId!.isNotEmpty;
+
+        if (hasProofTarget) {
+          final secureStorage = SecureStorageService();
+          final sig = await secureStorage.getHardwareSignature();
+          final outletDeviceId = await secureStorage.getOutletDeviceId();
+          if (sig != null &&
+              sig.isNotEmpty &&
+              outletDeviceId != null &&
+              outletDeviceId.isNotEmpty) {
+            final proofObj = SupervisorAuthProofHelper.create(
+              hardwareSignature: sig,
+              outletDeviceId: outletDeviceId,
+              action: widget.proofAction!,
+              entityId: widget.proofEntityId!,
+              supervisorId: _selectedSupervisor!.id,
+              supervisorName: _selectedSupervisor!.name,
+            );
+            authorizedAt = proofObj.authorizedAtIso;
+            authProof = proofObj.authProof;
+          }
+        }
+
+        if (!mounted) return;
         Navigator.of(context).pop({
           'authorized': true,
           'supervisorId': _selectedSupervisor!.id,
           'supervisorName': _selectedSupervisor!.name,
-          'pin': _inputPin,
+          // Never return plaintext PIN when a device-bound HMAC proof is generated.
+          'pin': hasProofTarget && authProof != null ? null : _inputPin,
+          'authorizedAt': authorizedAt,
+          'authProof': authProof,
         });
       } else if (mounted) {
         _failedAttempts++;

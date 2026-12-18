@@ -5,6 +5,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/services/outlet_settings_service.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../../../core/sync/data/sync_outbox_dao.dart';
+import '../../../core/utils/supervisor_auth_proof_helper.dart';
 
 class ShiftSummary {
   final double openingCash;
@@ -188,44 +189,58 @@ class ShiftRepository {
     )..where((t) => t.id.equals(shiftId))).getSingleOrNull();
     final openingCash = shift?.openingCash ?? 0.0;
 
-    // Ambil transaksi pada shift ini yang completed
+    // Ambil transaksi pada shift ini yang completed / paid (abaikan void, hold, cancel)
     final transactions =
         await (_database.select(_database.transactions)..where(
-              (t) => t.shiftId.equals(shiftId) & t.status.equals('completed'),
+              (t) =>
+                  t.shiftId.equals(shiftId) &
+                  t.status.isIn(const ['completed', 'paid']),
             ))
             .get();
+
+    // Preload seluruh PaymentMethods dalam 1 query (O(1) lookup, tanpa N+1)
+    final allMethods = await _database.select(_database.paymentMethods).get();
+    final methodById = <String, PaymentMethod>{
+      for (final m in allMethods) m.id: m,
+    };
+
+    // Preload seluruh TransactionPayments untuk shift ini dalam 1 query (hindari N+1)
+    final txIds = transactions.map((t) => t.id).toList();
+    final paymentsByTxId = <String, List<TransactionPayment>>{};
+    if (txIds.isNotEmpty) {
+      final allPayments = await (_database.select(
+        _database.transactionPayments,
+      )..where((p) => p.transactionId.isIn(txIds))).get();
+      for (final p in allPayments) {
+        paymentsByTxId.putIfAbsent(p.transactionId, () => []).add(p);
+      }
+    }
 
     double totalSales = 0.0;
     double cashSales = 0.0;
     double nonCashSales = 0.0;
-    Map<String, double> salesByPaymentMethod = {};
+    final Map<String, double> rawSalesByMethod = {};
+    final Map<String, PaymentMethod?> metaByMethodName = {};
 
     for (final tx in transactions) {
       totalSales += tx.total;
 
-      // Cek pembayaran transaksi
-      final payments = await (_database.select(
-        _database.transactionPayments,
-      )..where((p) => p.transactionId.equals(tx.id))).get();
+      final payments = paymentsByTxId[tx.id] ?? const <TransactionPayment>[];
 
       if (payments.isEmpty) {
-        // Default jika tanpa payment detail
         cashSales += tx.total;
-        salesByPaymentMethod['Tunai'] =
-            (salesByPaymentMethod['Tunai'] ?? 0) + tx.total;
+        rawSalesByMethod['Tunai'] = (rawSalesByMethod['Tunai'] ?? 0) + tx.total;
       } else {
         for (final p in payments) {
           final netAmount = (p.amount - p.changeAmount).clamp(0.0, p.amount);
-          // Ambil tipe payment method
           if (p.paymentMethodId != null) {
-            final pm = await (_database.select(
-              _database.paymentMethods,
-            )..where((m) => m.id.equals(p.paymentMethodId!))).getSingleOrNull();
+            final pm = methodById[p.paymentMethodId!];
             final methodName = pm?.name ?? 'Lainnya';
-            salesByPaymentMethod[methodName] =
-                (salesByPaymentMethod[methodName] ?? 0) + netAmount;
+            rawSalesByMethod[methodName] =
+                (rawSalesByMethod[methodName] ?? 0) + netAmount;
+            metaByMethodName[methodName] = pm;
 
-            if (pm?.type == 'cash' ||
+            if (pm?.type.toLowerCase() == 'cash' ||
                 pm?.name.toLowerCase().contains('tunai') == true) {
               cashSales += netAmount;
             } else {
@@ -233,12 +248,52 @@ class ShiftRepository {
             }
           } else {
             cashSales += netAmount;
-            salesByPaymentMethod['Tunai'] =
-                (salesByPaymentMethod['Tunai'] ?? 0) + netAmount;
+            rawSalesByMethod['Tunai'] =
+                (rawSalesByMethod['Tunai'] ?? 0) + netAmount;
           }
         }
       }
     }
+
+    // Urutkan deterministik standar industri: CASH -> QRIS -> EDC -> EWALLET -> BANK_TRANSFER -> CUSTOM
+    int priorityFor(String name, PaymentMethod? pm) {
+      final type = pm?.type.toLowerCase() ??
+          (name.toLowerCase().contains('tunai') ? 'cash' : 'custom');
+      switch (type) {
+        case 'cash':
+          return 1;
+        case 'qris':
+          return 2;
+        case 'edc':
+        case 'debit':
+        case 'credit':
+          return 3;
+        case 'ewallet':
+          return 4;
+        case 'bank_transfer':
+        case 'transfer':
+          return 5;
+        default:
+          return 6;
+      }
+    }
+
+    final sortedEntries = rawSalesByMethod.entries.toList()
+      ..sort((a, b) {
+        final pmA = metaByMethodName[a.key];
+        final pmB = metaByMethodName[b.key];
+        final prioA = priorityFor(a.key, pmA);
+        final prioB = priorityFor(b.key, pmB);
+        if (prioA != prioB) return prioA.compareTo(prioB);
+        final sysA = (pmA?.isSystem ?? false) ? 0 : 1;
+        final sysB = (pmB?.isSystem ?? false) ? 0 : 1;
+        if (sysA != sysB) return sysA.compareTo(sysB);
+        return a.key.toLowerCase().compareTo(b.key.toLowerCase());
+      });
+
+    final Map<String, double> salesByPaymentMethod = {
+      for (final e in sortedEntries) e.key: e.value,
+    };
 
     // Ambil kas masuk / keluar secara kronologis
     final cashLogs = await (_database.select(_database.shiftCashLogs)
@@ -283,6 +338,9 @@ class ShiftRepository {
     double? depositedCash,
     String? closingNote,
     String? closedByUserId,
+    bool isForceClosed = false,
+    String? forceClosedReason,
+    SupervisorAuthProof? supervisorProof,
   }) async {
     final now = DateTime.now();
     final double clampedRetained = retainedCash.clamp(0.0, closingCash);
@@ -346,6 +404,10 @@ class ShiftRepository {
           'expected_cash': expectedCash,
           'total_sales': totalSales,
           'closing_note': ?normalizedNote,
+          if (isForceClosed) 'is_force_closed': true,
+          if (forceClosedReason != null && forceClosedReason.trim().isNotEmpty)
+            'force_closed_reason': forceClosedReason.trim(),
+          if (supervisorProof != null) ...supervisorProof.toPayloadFields(),
           'closed_at': now.toIso8601String(),
         },
       );
@@ -355,12 +417,15 @@ class ShiftRepository {
 
   /// Menambahkan log kas masuk/keluar ke database lokal + enqueue outbox atomik
   Future<void> addCashLog({
+    String? id,
     required String shiftId,
     required String type,
     required double amount,
     String? note,
+    String? actorUserId,
+    SupervisorAuthProof? supervisorProof,
   }) async {
-    final logId = _uuid.v4();
+    final logId = (id != null && id.isNotEmpty) ? id : _uuid.v4();
     final now = DateTime.now();
 
     await _database.transaction(() async {
@@ -370,6 +435,7 @@ class ShiftRepository {
             ShiftCashLogsCompanion.insert(
               id: logId,
               shiftId: shiftId,
+              userId: Value(actorUserId),
               type: type,
               amount: amount,
               note: Value(note),
@@ -386,9 +452,12 @@ class ShiftRepository {
         payload: {
           'id': logId,
           'shift_id': shiftId,
+          if (actorUserId != null && actorUserId.isNotEmpty)
+            'user_id': actorUserId,
           'type': type,
           'amount': amount,
           'note': note,
+          if (supervisorProof != null) ...supervisorProof.toPayloadFields(),
           'created_at': now.toIso8601String(),
         },
       );
@@ -404,6 +473,8 @@ class ShiftRepository {
     required String type,
     required double amount,
     String? note,
+    String? actorUserId,
+    SupervisorAuthProof? supervisorProof,
   }) async {
     final now = DateTime.now();
 
@@ -428,9 +499,12 @@ class ShiftRepository {
         payload: {
           'id': logId,
           'shift_id': shiftId,
+          if (actorUserId != null && actorUserId.isNotEmpty)
+            'user_id': actorUserId,
           'type': type,
           'amount': amount,
           'note': note,
+          if (supervisorProof != null) ...supervisorProof.toPayloadFields(),
         },
       );
     });
@@ -442,6 +516,8 @@ class ShiftRepository {
   Future<void> deleteCashLog({
     required String logId,
     required String shiftId,
+    String? actorUserId,
+    SupervisorAuthProof? supervisorProof,
   }) async {
     final now = DateTime.now();
 
@@ -458,6 +534,9 @@ class ShiftRepository {
         payload: {
           'id': logId,
           'shift_id': shiftId,
+          if (actorUserId != null && actorUserId.isNotEmpty)
+            'user_id': actorUserId,
+          if (supervisorProof != null) ...supervisorProof.toPayloadFields(),
         },
       );
     });

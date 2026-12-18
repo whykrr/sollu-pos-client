@@ -37,6 +37,7 @@ class Shifts extends Table {
 class ShiftCashLogs extends Table {
   TextColumn get id => text()(); // UUID
   TextColumn get shiftId => text().references(Shifts, #id)();
+  TextColumn get userId => text().nullable()();
   TextColumn get type => text()(); // 'cash_in', 'cash_out'
   RealColumn get amount => real()();
   TextColumn get note => text().nullable()();
@@ -55,6 +56,8 @@ class Transactions extends Table {
   TextColumn get outletId => text()();
   TextColumn get shiftId => text().nullable().references(Shifts, #id)();
   TextColumn get customerId => text().nullable()();
+  TextColumn get cashierId => text().nullable()();
+  TextColumn get cashierName => text().nullable()();
   TextColumn get channel =>
       text().withDefault(const Constant('pos'))(); // 'pos', 'wholesale'
   TextColumn get type =>

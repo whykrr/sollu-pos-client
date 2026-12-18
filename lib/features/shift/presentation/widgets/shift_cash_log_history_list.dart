@@ -6,6 +6,8 @@ import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/core/utils/currency_input_formatter.dart';
+import 'package:sollu_pos_client/core/utils/supervisor_auth_proof_helper.dart';
+import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/supervisor_challenge_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
@@ -20,20 +22,24 @@ class ShiftCashLogHistoryList extends ConsumerWidget {
     required this.shiftId,
   });
 
-  Future<bool> _authorizeIfNeeded(
+  Future<({bool authorized, SupervisorAuthProof? proof})> _authorizeIfNeeded(
     BuildContext context,
     WidgetRef ref, {
     required String actionTitle,
+    required String proofAction,
+    required String logId,
   }) async {
     final enableSupervisorPin = ref.read(enableSupervisorPinProvider);
-    if (!enableSupervisorPin) return true;
+    if (!enableSupervisorPin) return (authorized: true, proof: null);
 
     final auth = await SupervisorChallengeDialog.authorize(
       context,
       actionTitle: actionTitle,
       requiredPermission: 'shift.cash_movement',
+      proofAction: proofAction,
+      proofEntityId: logId,
     );
-    if (!context.mounted) return false;
+    if (!context.mounted) return (authorized: false, proof: null);
     if (!auth.authorized) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -41,9 +47,20 @@ class ShiftCashLogHistoryList extends ConsumerWidget {
           backgroundColor: SolluColors.warning,
         ),
       );
-      return false;
+      return (authorized: false, proof: null);
     }
-    return true;
+    SupervisorAuthProof? proof;
+    if (auth.supervisorId != null &&
+        auth.authorizedAt != null &&
+        auth.authProof != null) {
+      proof = SupervisorAuthProof(
+        supervisorId: auth.supervisorId!,
+        supervisorName: auth.supervisorName,
+        authorizedAtIso: auth.authorizedAt!,
+        authProof: auth.authProof!,
+      );
+    }
+    return (authorized: true, proof: proof);
   }
 
   Future<void> _handleEdit(
@@ -51,12 +68,14 @@ class ShiftCashLogHistoryList extends ConsumerWidget {
     WidgetRef ref,
     ShiftCashLog log,
   ) async {
-    final authorized = await _authorizeIfNeeded(
+    final authResult = await _authorizeIfNeeded(
       context,
       ref,
       actionTitle: 'Otorisasi Edit Mutasi Kas',
+      proofAction: 'shift.cash_log.update',
+      logId: log.id,
     );
-    if (!authorized || !context.mounted) return;
+    if (!authResult.authorized || !context.mounted) return;
 
     final updated = await showDialog<({String type, double amount, String? note})>(
       context: context,
@@ -65,12 +84,15 @@ class ShiftCashLogHistoryList extends ConsumerWidget {
     if (updated == null || !context.mounted) return;
 
     try {
+      final activeEmployee = ref.read(activeEmployeeProvider);
       await ref.read(shiftRepositoryProvider).updateCashLog(
             logId: log.id,
             shiftId: shiftId,
             type: updated.type,
             amount: updated.amount,
             note: updated.note,
+            actorUserId: activeEmployee?['id']?.toString(),
+            supervisorProof: authResult.proof,
           );
       ref.invalidate(shiftSummaryProvider(shiftId));
       if (context.mounted) {
@@ -124,17 +146,22 @@ class ShiftCashLogHistoryList extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
-    final authorized = await _authorizeIfNeeded(
+    final authResult = await _authorizeIfNeeded(
       context,
       ref,
       actionTitle: 'Otorisasi Hapus Mutasi Kas',
+      proofAction: 'shift.cash_log.delete',
+      logId: log.id,
     );
-    if (!authorized || !context.mounted) return;
+    if (!authResult.authorized || !context.mounted) return;
 
     try {
+      final activeEmployee = ref.read(activeEmployeeProvider);
       await ref.read(shiftRepositoryProvider).deleteCashLog(
             logId: log.id,
             shiftId: shiftId,
+            actorUserId: activeEmployee?['id']?.toString(),
+            supervisorProof: authResult.proof,
           );
       ref.invalidate(shiftSummaryProvider(shiftId));
       if (context.mounted) {

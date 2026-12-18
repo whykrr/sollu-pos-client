@@ -13,8 +13,8 @@ import 'package:sollu_pos_client/features/pos/presentation/providers/hold_cart_p
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/views/visual_touch/visual_touch_checkout_drawer.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/pos_stock_supervisor_dialog.dart';
+import 'package:sollu_pos_client/features/pos/presentation/widgets/split_bill_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
-import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
 
 class CartPanel extends ConsumerStatefulWidget {
   final FocusNode? focusNode;
@@ -705,13 +705,52 @@ class _CartPanelState extends ConsumerState<CartPanel> {
                       size: isCompact ? 56 : 64,
                       onTap: () => DiscountDialog.show(context),
                     ),
-                    if (ref.watch(featureGatingProvider).canUseSplitPayment()) ...[
+                    if (ref.watch(canUseSplitBillProvider)) ...[
                       const SizedBox(width: 8),
                       _buildActionButton(
                         Icons.receipt_long_outlined,
                         'Split Bill',
-                        isDisabled: true,
+                        isDisabled: cart.isEmpty,
                         size: isCompact ? 56 : 64,
+                        onTap: () async {
+                          if (cart.isEmpty) {
+                            EmptyCartDialog.show(context);
+                            return;
+                          }
+                          final totalQty = cart.fold<int>(
+                            0,
+                            (sum, item) => sum + item.qty,
+                          );
+                          if (totalQty < 2) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Split Bill membutuhkan minimal 2 item/kuantitas. Gunakan Split Bayar di layar Checkout untuk membagi metode pembayaran.',
+                                ),
+                                backgroundColor: SolluColors.warning,
+                              ),
+                            );
+                            return;
+                          }
+
+                          final selection = await SplitBillDialog.show(context);
+                          if (selection == null || !context.mounted) return;
+
+                          final stockPassed =
+                              await PosStockSupervisorDialog.checkAndAuthorizeIfNeeded(
+                            context,
+                            ref: ref,
+                            cart: selection.selectedItems,
+                          );
+                          if (!stockPassed || !context.mounted) return;
+
+                          await VisualTouchCheckoutDrawer.show(
+                            context,
+                            splitBill: selection.hasRemainingItems
+                                ? selection
+                                : null,
+                          );
+                        },
                       ),
                     ],
                     const SizedBox(width: 12),

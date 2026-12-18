@@ -14,6 +14,7 @@ import 'package:sollu_pos_client/features/pos/presentation/providers/transaction
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/shift/data/shift_repository.dart';
+import '../../../../core/utils/supervisor_auth_proof_helper.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_cash_log_history_list.dart';
 
@@ -475,12 +476,30 @@ class _OpenShiftDialogState extends ConsumerState<OpenShiftDialog> {
 }
 
 class CloseShiftDialog extends ConsumerStatefulWidget {
-  const CloseShiftDialog({super.key});
+  final bool isForceClose;
+  final String? forceClosedReason;
+  final SupervisorAuthProof? supervisorProof;
 
-  static Future<void> show(BuildContext context) {
+  const CloseShiftDialog({
+    super.key,
+    this.isForceClose = false,
+    this.forceClosedReason,
+    this.supervisorProof,
+  });
+
+  static Future<void> show(
+    BuildContext context, {
+    bool isForceClose = false,
+    String? forceClosedReason,
+    SupervisorAuthProof? supervisorProof,
+  }) {
     return showDialog(
       context: context,
-      builder: (context) => const CloseShiftDialog(),
+      builder: (context) => CloseShiftDialog(
+        isForceClose: isForceClose,
+        forceClosedReason: forceClosedReason,
+        supervisorProof: supervisorProof,
+      ),
     );
   }
 
@@ -705,7 +724,11 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
         retainedCash: clampedRetained,
         depositedCash: resolvedDeposited,
         closingNote: closingNote.isNotEmpty ? closingNote : null,
-        closedByUserId: activeEmployee?['id']?.toString(),
+        closedByUserId: widget.supervisorProof?.supervisorId ??
+            activeEmployee?['id']?.toString(),
+        isForceClosed: widget.isForceClose,
+        forceClosedReason: widget.forceClosedReason,
+        supervisorProof: widget.supervisorProof,
       );
 
       // --- Cetak otomatis laporan shift (Z-Report lengkap dengan data aktual terpusat) ---
