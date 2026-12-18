@@ -11,10 +11,12 @@ import 'package:sollu_pos_client/features/settings/presentation/providers/outlet
 /// Menyediakan aksi 1-klik "Ganti Kasir" & "Kunci Layar (Ctrl+L)" tanpa menutup shift/cart.
 class PosCashierBadge extends ConsumerWidget {
   final bool compact;
+  final bool showLockButton;
 
   const PosCashierBadge({
     super.key,
     this.compact = false,
+    this.showLockButton = true,
   });
 
   @override
@@ -148,30 +150,32 @@ class PosCashierBadge extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(width: 6),
-        Tooltip(
-          message: 'Kunci Layar Kasir (Ctrl+L)',
-          child: InkWell(
-            onTap: () => ref.read(posLockProvider.notifier).lock(),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              height: 36,
-              width: 36,
-              decoration: BoxDecoration(
-                color: SolluColors.warning.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: SolluColors.warning.withValues(alpha: 0.35),
+        if (showLockButton) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: 'Kunci Layar Kasir (Ctrl+L)',
+            child: InkWell(
+              onTap: () => ref.read(posLockProvider.notifier).lock(),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                height: 36,
+                width: 36,
+                decoration: BoxDecoration(
+                  color: SolluColors.warning.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: SolluColors.warning.withValues(alpha: 0.35),
+                  ),
                 ),
-              ),
-              child: const Icon(
-                Icons.lock_outline_rounded,
-                size: 18,
-                color: SolluColors.warning,
+                child: const Icon(
+                  Icons.lock_outline_rounded,
+                  size: 18,
+                  color: SolluColors.warning,
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }

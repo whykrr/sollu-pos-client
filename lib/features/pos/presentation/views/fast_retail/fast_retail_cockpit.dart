@@ -1,15 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+import 'package:sollu_pos_client/core/enums/pos_shift_mode.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
+import 'package:sollu_pos_client/features/shift/presentation/widgets/cash_movement_dialog.dart';
+import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_dialogs.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/cart_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/hold_cart_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/promo_provider.dart';
+import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
+import 'package:sollu_pos_client/features/pos/presentation/widgets/transaction_history_dialog.dart';
 import 'fast_retail_keyboard_guide_dialog.dart';
 
 /// Fast Retail Cockpit Standar Industri (Panel Kanan Kasir Cepat)
@@ -19,6 +25,9 @@ class FastRetailCockpit extends ConsumerWidget {
   final VoidCallback? onHold;
   final VoidCallback? onRecall;
   final VoidCallback? onDiscount;
+  final VoidCallback? onHistory;
+  final VoidCallback? onCashMovement;
+  final VoidCallback? onReprint;
   final VoidCallback? onDeleteRow;
   final VoidCallback? onCancelCart;
   final VoidCallback? onOpenGuide;
@@ -30,11 +39,28 @@ class FastRetailCockpit extends ConsumerWidget {
     this.onHold,
     this.onRecall,
     this.onDiscount,
+    this.onHistory,
+    this.onCashMovement,
+    this.onReprint,
     this.onDeleteRow,
     this.onCancelCart,
     this.onOpenGuide,
     this.onChangeCustomer,
   });
+
+  void _handleFallbackReprint(BuildContext context, WidgetRef ref) {
+    final repo = ref.read(transactionRepositoryProvider);
+    repo.getLastTransactionId().then((txId) {
+      if (!context.mounted) return;
+      if (txId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Belum ada transaksi untuk dicetak.')),
+        );
+        return;
+      }
+      printTransactionReceiptAction(ref: ref, transactionId: txId);
+    });
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,12 +69,15 @@ class FastRetailCockpit extends ConsumerWidget {
     final appliedDiscount = ref.watch(appliedDiscountProvider);
     final activeEmployee = ref.watch(activeEmployeeProvider);
     final activeShift = ref.watch(activeShiftProvider).asData?.value;
+    final shiftMode = ref.watch(shiftModeProvider);
     final featureGating = ref.watch(featureGatingProvider);
+    final canUseShift = featureGating.canUseShiftCashier();
     final taxRate = ref.watch(activeTaxRateProvider);
     final serviceChargeRate = ref.watch(activeServiceChargeRateProvider);
     final taxIncluded = ref.watch(taxIncludedInPriceProvider);
     final heldBillsAsync = ref.watch(heldTransactionsStreamProvider);
     final heldCount = heldBillsAsync.asData?.value.length ?? 0;
+    final shiftTxCount = ref.watch(currentShiftTransactionsProvider).value?.length ?? 0;
 
     // Financial calculations
     final double subtotal = cart.fold(0.0, (sum, it) => sum + it.calculatedSubtotal);
@@ -72,7 +101,12 @@ class FastRetailCockpit extends ConsumerWidget {
     final int totalPcs = cart.fold(0, (sum, it) => sum + it.qty);
 
     final String cashierName = activeEmployee?['name']?.toString() ?? 'Kasir';
-    final String timeNow = DateFormat('HH:mm:ss').format(DateTime.now());
+    final bool isDesktop = defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux;
+    final bool isMac = defaultTargetPlatform == TargetPlatform.macOS;
+    final String modKey = isMac ? '⌘' : '^';
+    final String modTooltip = isMac ? '⌘' : 'Ctrl+';
 
     return Container(
       decoration: const BoxDecoration(
@@ -92,11 +126,11 @@ class FastRetailCockpit extends ConsumerWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Session & Cashier Header
+              // 1. Shift & Session Header (Single Source of Truth untuk status & aksi Shift)
               Container(
                 padding: EdgeInsets.symmetric(
                   horizontal: hPad,
-                  vertical: isVeryCompact ? 8 : (isCompact ? 10 : 14),
+                  vertical: isVeryCompact ? 8 : (isCompact ? 10 : 12),
                 ),
                 decoration: const BoxDecoration(
                   color: Color(0xFFF8FAFC),
@@ -104,60 +138,55 @@ class FastRetailCockpit extends ConsumerWidget {
                     bottom: BorderSide(color: SolluColors.neutral, width: 1.0),
                   ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: canUseShift
+                    ? _buildShiftHeader(
+                        context,
+                        activeShift: activeShift,
+                        shiftMode: shiftMode,
+                      )
+                    : Row(
                         children: [
-                          Text(
-                            activeShift != null
-                                ? 'Shift #${activeShift.shiftNumber} • $cashierName'
-                                : cashierName,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: SolluColors.textDark,
+                          Container(
+                            width: 30,
+                            height: 30,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: SolluColors.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.person_outline_rounded,
+                              size: 16,
+                              color: SolluColors.primary,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Pukul $timeNow WIB',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: SolluColors.textMuted,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Kasir Aktif',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: SolluColors.textMuted,
+                                  ),
+                                ),
+                                Text(
+                                  cashierName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: SolluColors.textDark,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: SolluColors.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: SolluColors.primary.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: const Text(
-                        'KASIR AKTIF',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: SolluColors.primary,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
 
               // 2. Flexible Middle Detail Section (scrolls only on extremely short screens)
@@ -308,13 +337,13 @@ class FastRetailCockpit extends ConsumerWidget {
                 ),
               ),
 
-              // 4. Operational Action Deck (Pinned Bottom)
+              // 4. Operational Action Deck (Pinned Bottom — 3x3 Vertical Tile Grid)
               Container(
                 padding: EdgeInsets.fromLTRB(
-                  isCompact ? 14 : 16,
-                  isVeryCompact ? 8 : (isCompact ? 10 : 12),
-                  isCompact ? 14 : 16,
-                  isVeryCompact ? 10 : (isCompact ? 12 : 16),
+                  isVeryCompact ? 12 : (isCompact ? 14 : 16),
+                  isVeryCompact ? 8 : 10,
+                  isVeryCompact ? 12 : (isCompact ? 14 : 16),
+                  isVeryCompact ? 8 : (isCompact ? 12 : 14),
                 ),
                 decoration: const BoxDecoration(
                   color: Colors.white,
@@ -325,81 +354,122 @@ class FastRetailCockpit extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildSecondaryButton(
-                            label: '[Hold] Tahan',
-                            icon: Icons.pause_circle_outline,
-                            onTap: onHold,
-                            height: isVeryCompact ? 38 : 44,
-                          ),
+                    _buildDeckRow(
+                      gap: isVeryCompact ? 6 : 8,
+                      tiles: [
+                        _buildDeckTile(
+                          key: const Key('deck_tile_hold'),
+                          label: 'Tahan',
+                          tooltip: 'Tahan Pesanan (${modTooltip}S)',
+                          icon: Icons.pause_circle_outline_rounded,
+                          shortcut: isDesktop ? '${modKey}S' : null,
+                          isDisabled: cart.isEmpty,
+                          onTap: onHold,
+                          height: isVeryCompact ? 46 : 52,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildSecondaryButton(
-                            label: heldCount > 0
-                                ? '[Recall] ($heldCount)'
-                                : '[Recall] Tagihan',
-                            icon: Icons.receipt_long_outlined,
-                            badgeCount: heldCount,
-                            onTap: onRecall,
-                            height: isVeryCompact ? 38 : 44,
-                          ),
+                        _buildDeckTile(
+                          key: const Key('deck_tile_recall'),
+                          label: 'Recall',
+                          tooltip: 'Panggil Pesanan Ditahan (${modTooltip}R)',
+                          icon: Icons.restore_rounded,
+                          shortcut: isDesktop ? '${modKey}R' : null,
+                          badgeCount: heldCount,
+                          badgeColor: SolluColors.warning,
+                          accentColor: heldCount > 0 ? SolluColors.warning : null,
+                          onTap: onRecall,
+                          height: isVeryCompact ? 46 : 52,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildSecondaryButton(
-                            label: appliedDiscount != null
-                                ? 'Promo Aktif'
-                                : '[Diskon] Nota',
-                            icon: Icons.discount_outlined,
-                            isActive: appliedDiscount != null,
-                            onTap: onDiscount,
-                            height: isVeryCompact ? 38 : 44,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: isVeryCompact ? 6 : 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildSecondaryButton(
-                            label: '[Del] Hapus Baris',
-                            icon: Icons.delete_outline,
-                            textColor: SolluColors.danger,
-                            onTap: onDeleteRow,
-                            height: isVeryCompact ? 38 : 44,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildSecondaryButton(
-                            label: '[Esc] Batal',
-                            icon: Icons.cancel_outlined,
-                            onTap: onCancelCart,
-                            height: isVeryCompact ? 38 : 44,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildSecondaryButton(
-                            label: '[?] Panduan',
-                            icon: Icons.help_outline,
-                            onTap: onOpenGuide ??
-                                () => FastRetailKeyboardGuideDialog.show(context),
-                            height: isVeryCompact ? 38 : 44,
-                          ),
+                        _buildDeckTile(
+                          key: const Key('deck_tile_discount'),
+                          label: appliedDiscount != null ? 'Promo' : 'Diskon',
+                          tooltip: 'Diskon & Promo Nota',
+                          icon: Icons.discount_outlined,
+                          isActive: appliedDiscount != null,
+                          onTap: onDiscount,
+                          height: isVeryCompact ? 46 : 52,
                         ),
                       ],
                     ),
-                    SizedBox(height: isVeryCompact ? 8 : 12),
+                    SizedBox(height: isVeryCompact ? 5 : 6),
+                    _buildDeckRow(
+                      gap: isVeryCompact ? 6 : 8,
+                      tiles: [
+                        _buildDeckTile(
+                          key: const Key('deck_tile_history'),
+                          label: 'Riwayat',
+                          tooltip: 'Riwayat Transaksi Shift (${modTooltip}H)',
+                          icon: Icons.receipt_long_outlined,
+                          shortcut: isDesktop ? '${modKey}H' : null,
+                          badgeCount: shiftTxCount,
+                          badgeColor: SolluColors.primary,
+                          isActive: shiftTxCount > 0,
+                          onTap: onHistory ?? () => TransactionHistoryDialog.show(context),
+                          height: isVeryCompact ? 46 : 52,
+                        ),
+                        if (canUseShift)
+                          _buildDeckTile(
+                            key: const Key('deck_tile_cash'),
+                            label: 'Kas',
+                            tooltip: 'Kas Masuk / Keluar (${modTooltip}M)',
+                            icon: Icons.account_balance_wallet_outlined,
+                            shortcut: isDesktop ? '${modKey}M' : null,
+                            onTap: onCashMovement ?? () => CashMovementDialog.show(context),
+                            height: isVeryCompact ? 46 : 52,
+                          ),
+                        _buildDeckTile(
+                          key: const Key('deck_tile_reprint'),
+                          label: 'Cetak',
+                          tooltip: 'Cetak Ulang Struk Terakhir (${modTooltip}P)',
+                          icon: Icons.print_outlined,
+                          shortcut: isDesktop ? '${modKey}P' : null,
+                          onTap: onReprint ?? () => _handleFallbackReprint(context, ref),
+                          height: isVeryCompact ? 46 : 52,
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: isVeryCompact ? 5 : 6),
+                    _buildDeckRow(
+                      gap: isVeryCompact ? 6 : 8,
+                      tiles: [
+                        _buildDeckTile(
+                          key: const Key('deck_tile_delete'),
+                          label: 'Hapus',
+                          tooltip: 'Hapus Baris Item Terpilih (Delete)',
+                          icon: Icons.delete_outline_rounded,
+                          shortcut: isDesktop ? 'Del' : null,
+                          textColor: SolluColors.danger,
+                          isDisabled: cart.isEmpty,
+                          onTap: onDeleteRow,
+                          height: isVeryCompact ? 46 : 52,
+                        ),
+                        _buildDeckTile(
+                          key: const Key('deck_tile_cancel'),
+                          label: 'Batal',
+                          tooltip: 'Batalkan Keranjang (Esc)',
+                          icon: Icons.cancel_outlined,
+                          shortcut: isDesktop ? 'Esc' : null,
+                          isDisabled: cart.isEmpty,
+                          onTap: onCancelCart,
+                          height: isVeryCompact ? 46 : 52,
+                        ),
+                        _buildDeckTile(
+                          key: const Key('deck_tile_guide'),
+                          label: 'Panduan',
+                          tooltip: 'Panduan Shortcut Keyboard (?)',
+                          icon: Icons.keyboard_alt_outlined,
+                          shortcut: isDesktop ? '?' : null,
+                          onTap: onOpenGuide ??
+                              () => FastRetailKeyboardGuideDialog.show(context),
+                          height: isVeryCompact ? 46 : 52,
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: isVeryCompact ? 8 : 10),
                     // GIANT PRIMARY CTA: [Enter] BAYAR (Rp ...)
                     SizedBox(
                       key: const Key('fast_retail_pay_button'),
                       width: double.infinity,
-                      height: isVeryCompact ? 48 : 56,
+                      height: isVeryCompact ? 46 : 54,
                       child: ElevatedButton(
                         onPressed: cart.isEmpty ? null : onPay,
                         style: ElevatedButton.styleFrom(
@@ -701,50 +771,276 @@ class FastRetailCockpit extends ConsumerWidget {
     );
   }
 
-  Widget _buildSecondaryButton({
-    required String label,
-    required IconData icon,
-    VoidCallback? onTap,
-    int? badgeCount,
-    bool isActive = false,
-    Color? textColor,
-    double height = 44,
+  Widget _buildShiftHeader(
+    BuildContext context, {
+    required dynamic activeShift,
+    required PosShiftMode shiftMode,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          color: isActive ? SolluColors.primary.withValues(alpha: 0.1) : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isActive ? SolluColors.primary : SolluColors.neutral,
-            width: isActive ? 1.5 : 1.0,
+    final bool isShiftOpen = activeShift != null;
+    final Color statusColor = isShiftOpen ? SolluColors.primary : SolluColors.warning;
+
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            isShiftOpen ? Icons.storefront_rounded : Icons.warning_amber_rounded,
+            size: 16,
+            color: statusColor,
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: textColor ?? (isActive ? SolluColors.primary : SolluColors.textDark),
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: textColor ?? (isActive ? SolluColors.primary : SolluColors.textDark),
-                ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                isShiftOpen ? 'Shift #${activeShift.shiftNumber}' : 'Shift Belum Dibuka',
                 overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: SolluColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                shiftMode.label,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: SolluColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          descendantsAreFocusable: false,
+          child: Material(
+            color: isShiftOpen
+                ? Colors.white
+                : SolluColors.warning.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              key: const Key('fast_retail_shift_action_button'),
+              onTap: () {
+                if (isShiftOpen) {
+                  CloseShiftDialog.show(context);
+                } else {
+                  OpenShiftDialog.show(context);
+                }
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isShiftOpen
+                        ? SolluColors.borderHover
+                        : SolluColors.warning,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isShiftOpen
+                          ? Icons.lock_clock_outlined
+                          : Icons.play_arrow_rounded,
+                      size: 14,
+                      color: isShiftOpen
+                          ? SolluColors.textDark
+                          : SolluColors.warning,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isShiftOpen ? 'Tutup Shift' : 'Buka Shift',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: SolluColors.textDark,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDeckRow({
+    required double gap,
+    required List<Widget> tiles,
+  }) {
+    final children = <Widget>[];
+    for (int i = 0; i < tiles.length; i++) {
+      if (i > 0) children.add(SizedBox(width: gap));
+      children.add(Expanded(child: tiles[i]));
+    }
+    return Row(children: children);
+  }
+
+  Widget _buildDeckTile({
+    Key? key,
+    required String label,
+    required String tooltip,
+    required IconData icon,
+    String? shortcut,
+    VoidCallback? onTap,
+    int badgeCount = 0,
+    Color? badgeColor,
+    Color? accentColor,
+    bool isActive = false,
+    bool isDisabled = false,
+    Color? textColor,
+    double height = 52,
+  }) {
+    final Color effectiveAccent = accentColor ?? SolluColors.primary;
+    final Color fg = isDisabled
+        ? SolluColors.textMuted.withValues(alpha: 0.45)
+        : (textColor ??
+            (isActive || accentColor != null
+                ? effectiveAccent
+                : SolluColors.textDark));
+    final Color bg = isDisabled
+        ? SolluColors.background.withValues(alpha: 0.65)
+        : (isActive || accentColor != null
+            ? effectiveAccent.withValues(alpha: 0.08)
+            : const Color(0xFFF8FAFC));
+    final Color borderColor = isDisabled
+        ? SolluColors.border.withValues(alpha: 0.7)
+        : (isActive || accentColor != null
+            ? effectiveAccent.withValues(alpha: 0.45)
+            : SolluColors.neutral);
+
+    final String badgeText = badgeCount > 99 ? '99+' : '$badgeCount';
+
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 350),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        descendantsAreFocusable: false,
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            key: key,
+            onTap: isDisabled ? null : onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              height: height,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: borderColor,
+                  width: (isActive || accentColor != null) && !isDisabled
+                      ? 1.25
+                      : 1.0,
+                ),
+              ),
+              child: Stack(
+                children: [
+                  if (shortcut != null && shortcut.isNotEmpty)
+                    Positioned(
+                      top: 3,
+                      left: 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3.5,
+                          vertical: 0.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(
+                            alpha: isDisabled ? 0.5 : 0.9,
+                          ),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: SolluColors.border.withValues(
+                              alpha: isDisabled ? 0.5 : 0.9,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          shortcut,
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                            color: isDisabled
+                                ? SolluColors.textMuted.withValues(alpha: 0.4)
+                                : SolluColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (badgeCount > 0)
+                    Positioned(
+                      top: 3,
+                      right: 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4.5,
+                          vertical: 0.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeColor ?? SolluColors.primary,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          badgeText,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: height <= 46 ? 16 : 18, color: fg),
+                          SizedBox(height: height <= 46 ? 1 : 2),
+                          Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: height <= 46 ? 10 : 10.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.1,
+                              color: fg,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

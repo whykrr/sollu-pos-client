@@ -4,19 +4,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sollu_pos_client/core/providers/connectivity_provider.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/features/auth/presentation/widgets/pos_cashier_badge.dart';
-import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
-import 'package:sollu_pos_client/features/shift/presentation/widgets/shift_dialogs.dart';
 import 'package:sollu_pos_client/features/pos/data/pos_repository.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/widgets/transaction_history_dialog.dart';
 import 'package:sollu_pos_client/features/shift/presentation/widgets/cash_movement_dialog.dart';
+import 'fast_retail_keyboard_guide_dialog.dart';
 import 'fast_retail_search_dropdown.dart';
+
+enum _FastRetailHeaderAction { history, cash, reprint, drawer, guide }
 
 /// Header Kasir Cepat dengan Omni-Bar, Multiplier [3x], Live Search Dropdown & Mode Switcher
 class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWidget {
@@ -29,6 +30,9 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
   final VoidCallback onEmptyEnterCheckout;
   final VoidCallback onClearCartRequested;
   final VoidCallback onBackToDashboard;
+  final VoidCallback? onReprintLastReceipt;
+  final VoidCallback? onOpenCashDrawer;
+  final VoidCallback? onOpenGuide;
   final DateTime? lastBarcodeProcessedAt;
   final ValueListenable<int>? dismissDropdownListenable;
   final ValueListenable<int>? revealDropdownListenable;
@@ -44,6 +48,9 @@ class FastRetailHeader extends ConsumerStatefulWidget implements PreferredSizeWi
     required this.onEmptyEnterCheckout,
     required this.onClearCartRequested,
     required this.onBackToDashboard,
+    this.onReprintLastReceipt,
+    this.onOpenCashDrawer,
+    this.onOpenGuide,
     this.lastBarcodeProcessedAt,
     this.dismissDropdownListenable,
     this.revealDropdownListenable,
@@ -420,16 +427,104 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
     return KeyEventResult.ignored;
   }
 
+  void _handleFallbackReprint(BuildContext context) {
+    final repo = ref.read(transactionRepositoryProvider);
+    repo.getLastTransactionId().then((txId) {
+      if (!context.mounted) return;
+      if (txId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Belum ada transaksi untuk dicetak.')),
+        );
+        return;
+      }
+      printTransactionReceiptAction(ref: ref, transactionId: txId);
+    });
+  }
+
+  PopupMenuItem<_FastRetailHeaderAction> _buildMenuItem({
+    required _FastRetailHeaderAction value,
+    required IconData icon,
+    required String label,
+    required String shortcut,
+    int? badgeCount,
+  }) {
+    return PopupMenuItem<_FastRetailHeaderAction>(
+      value: value,
+      height: 44,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: SolluColors.textDark),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: SolluColors.textDark,
+              ),
+            ),
+          ),
+          if (badgeCount != null && badgeCount > 0) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              margin: const EdgeInsets.only(right: 8),
+              decoration: BoxDecoration(
+                color: SolluColors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$badgeCount',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: SolluColors.primary,
+                ),
+              ),
+            ),
+          ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: SolluColors.background,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: SolluColors.border),
+            ),
+            child: Text(
+              shortcut,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: SolluColors.textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final activeShiftAsync = ref.watch(activeShiftProvider);
-    final isOnline = ref.watch(connectivityProvider);
+    final featureGating = ref.watch(featureGatingProvider);
+    final canUseShift = featureGating.canUseShiftCashier();
+    final canUseDrawer = featureGating.canUseCashDrawer();
+    final shiftTxCount = ref.watch(currentShiftTransactionsProvider).value?.length ?? 0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final useWideLogo = screenWidth >= 1280;
+    final compactCashierBadge = screenWidth < 1120;
+    final modLabel = defaultTargetPlatform == TargetPlatform.macOS ? '⌘' : 'Ctrl+';
 
     return AppBar(
       backgroundColor: Colors.white,
-      elevation: 1,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
       automaticallyImplyLeading: false,
-      titleSpacing: 16,
+      titleSpacing: 14,
+      bottom: const PreferredSize(
+        preferredSize: Size.fromHeight(1),
+        child: Divider(height: 1, thickness: 1, color: SolluColors.border),
+      ),
       title: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -440,23 +535,36 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
               onTap: widget.onBackToDashboard,
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                width: 40,
-                height: 40,
+                width: 38,
+                height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: SolluColors.background,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: SolluColors.neutral),
                 ),
-                child: const Icon(Icons.arrow_back, color: SolluColors.textDark, size: 20),
+                child: const Icon(Icons.arrow_back, color: SolluColors.textDark, size: 19),
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
-          // Logo
-          Image.asset('img/logo-colored.png', height: 30),
-          const SizedBox(width: 14),
+          // Adaptive Logo: wordmark di layar lebar (≥ 1280px), ikon ringkas di layar lebih kecil
+          if (useWideLogo)
+            Image.asset(
+              'img/logo-colored.png',
+              key: const Key('fast_retail_logo_wide'),
+              height: 28,
+            )
+          else
+            Image.asset(
+              'img/icon-colored.png',
+              key: const Key('fast_retail_logo_compact'),
+              width: 28,
+              height: 28,
+              fit: BoxFit.contain,
+            ),
+          const SizedBox(width: 12),
 
           // OMNI-BAR TEXTFIELD WITH COMPOSITED TRANSFORM TARGET
           Expanded(
@@ -466,14 +574,14 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
               child: Focus(
                 onKeyEvent: _handleOmniKeyEvent,
                 child: SizedBox(
-                  height: 42,
+                  height: 40,
                   child: TextField(
                     controller: widget.searchController,
                     focusNode: widget.searchFocusNode,
                     textInputAction: TextInputAction.none,
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                     decoration: InputDecoration(
-                      hintText: 'Pindai barcode hardware atau ketik SKU/Nama produk (contoh: 3*899123)...',
+                      hintText: 'Pindai barcode atau ketik SKU/nama produk (contoh: 3*899123)...',
                       hintStyle: const TextStyle(fontSize: 12.5, color: SolluColors.textMuted),
                       prefixIcon: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -537,198 +645,117 @@ class _FastRetailHeaderState extends ConsumerState<FastRetailHeader> {
         ],
       ),
       actions: [
-        // Online / Offline Status
-        Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: isOnline ? SolluColors.success.withValues(alpha: 0.1) : SolluColors.danger.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isOnline ? SolluColors.success : SolluColors.danger,
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  isOnline ? Icons.wifi : Icons.wifi_off,
-                  size: 14,
-                  color: isOnline ? SolluColors.success : SolluColors.danger,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isOnline ? 'Online' : 'Offline',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: isOnline ? SolluColors.success : SolluColors.danger,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // Shift indicator (if feature enabled)
-        if (ref.watch(featureGatingProvider).canUseShiftCashier()) ...[
-          const SizedBox(width: 8),
-          Center(
-            child: activeShiftAsync.when(
-              data: (shift) {
-                final isShiftOpen = shift != null;
-                final shiftText = isShiftOpen ? 'Shift #${shift.shiftNumber}' : 'Buka Shift';
-
-                return InkWell(
-                  onTap: () {
-                    if (isShiftOpen) {
-                      CloseShiftDialog.show(context);
-                    } else {
-                      OpenShiftDialog.show(context);
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isShiftOpen
-                          ? SolluColors.primary.withValues(alpha: 0.08)
-                          : SolluColors.warning.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isShiftOpen ? SolluColors.primary.withValues(alpha: 0.3) : SolluColors.warning,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isShiftOpen ? Icons.storefront : Icons.warning_amber_rounded,
-                          size: 14,
-                          color: isShiftOpen ? SolluColors.primary : SolluColors.warning,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          shiftText,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                            color: isShiftOpen ? SolluColors.primary : SolluColors.textDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
-            ),
-          ),
-        ],
-
+        // 1. Sync & Online/Offline Status
+        const Center(child: SyncStatusButton(compact: true)),
         const SizedBox(width: 8),
 
-        // Kas Masuk / Kas Keluar (Ctrl+M)
+        // 2. Cashier Switch & Lock Screen Dropdown (lock icon terpisah dihilangkan)
         Center(
-          child: Tooltip(
-            message: 'Kas Masuk / Keluar (Ctrl+M)',
-            child: InkWell(
-              onTap: () => CashMovementDialog.show(context),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 38),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: SolluColors.background,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: SolluColors.neutral),
+          child: PosCashierBadge(
+            compact: compactCashierBadge,
+            showLockButton: false,
+          ),
+        ),
+        const SizedBox(width: 8),
+
+        // 3. Overflow Menu ⋮ (Operasional Kasir Cepat & Utilitas)
+        Center(
+          child: PopupMenuButton<_FastRetailHeaderAction>(
+            key: const Key('fast_retail_header_menu_button'),
+            tooltip: 'Menu Operasional Kasir',
+            offset: const Offset(0, 42),
+            constraints: const BoxConstraints(minWidth: 250),
+            color: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: SolluColors.border),
+            ),
+            onSelected: (action) {
+              switch (action) {
+                case _FastRetailHeaderAction.history:
+                  TransactionHistoryDialog.show(context);
+                  break;
+                case _FastRetailHeaderAction.cash:
+                  CashMovementDialog.show(context);
+                  break;
+                case _FastRetailHeaderAction.reprint:
+                  if (widget.onReprintLastReceipt != null) {
+                    widget.onReprintLastReceipt!();
+                  } else {
+                    _handleFallbackReprint(context);
+                  }
+                  break;
+                case _FastRetailHeaderAction.drawer:
+                  if (widget.onOpenCashDrawer != null) {
+                    widget.onOpenCashDrawer!();
+                  } else {
+                    openCashDrawerAction(ref: ref);
+                  }
+                  break;
+                case _FastRetailHeaderAction.guide:
+                  if (widget.onOpenGuide != null) {
+                    widget.onOpenGuide!();
+                  } else {
+                    FastRetailKeyboardGuideDialog.show(context);
+                  }
+                  break;
+              }
+            },
+            itemBuilder: (_) => [
+              _buildMenuItem(
+                value: _FastRetailHeaderAction.history,
+                icon: Icons.receipt_long_outlined,
+                label: 'Riwayat Transaksi',
+                shortcut: '${modLabel}H',
+                badgeCount: shiftTxCount,
+              ),
+              if (canUseShift)
+                _buildMenuItem(
+                  value: _FastRetailHeaderAction.cash,
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'Mutasi Kas',
+                  shortcut: '${modLabel}M',
                 ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.account_balance_wallet_outlined, size: 16, color: SolluColors.textDark),
-                    SizedBox(width: 6),
-                    Text(
-                      'Kas',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: SolluColors.textDark,
-                      ),
-                    ),
-                  ],
+              _buildMenuItem(
+                value: _FastRetailHeaderAction.reprint,
+                icon: Icons.print_outlined,
+                label: 'Cetak Ulang Struk',
+                shortcut: '${modLabel}P',
+              ),
+              if (canUseDrawer)
+                _buildMenuItem(
+                  value: _FastRetailHeaderAction.drawer,
+                  icon: Icons.point_of_sale_outlined,
+                  label: 'Buka Laci Kasir',
+                  shortcut: 'Space',
                 ),
+              const PopupMenuDivider(height: 8),
+              _buildMenuItem(
+                value: _FastRetailHeaderAction.guide,
+                icon: Icons.keyboard_alt_outlined,
+                label: 'Panduan Keyboard',
+                shortcut: '?',
+              ),
+            ],
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: SolluColors.background,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: SolluColors.neutral),
+              ),
+              child: const Icon(
+                Icons.more_vert_rounded,
+                size: 19,
+                color: SolluColors.textDark,
               ),
             ),
           ),
         ),
-
-        const SizedBox(width: 8),
-
-        // Riwayat Transaksi Shift (Ctrl+H) with realtime badge
-        Center(
-          child: Consumer(
-            builder: (context, ref, child) {
-              final shiftTxAsync = ref.watch(currentShiftTransactionsProvider);
-              final count = shiftTxAsync.value?.length ?? 0;
-              return Tooltip(
-                message: 'Riwayat Transaksi Shift (Ctrl+H)',
-                child: InkWell(
-                  onTap: () => TransactionHistoryDialog.show(context),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: count > 0 ? SolluColors.primary.withValues(alpha: 0.08) : SolluColors.background,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: count > 0 ? SolluColors.primary.withValues(alpha: 0.3) : SolluColors.neutral,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          size: 16,
-                          color: count > 0 ? SolluColors.primary : SolluColors.textMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Riwayat ($count)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: count > 0 ? SolluColors.primary : SolluColors.textDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-
-        const SizedBox(width: 8),
-
-        // Cashier badge & lock screen shortcut
-        const Center(child: PosCashierBadge(compact: false)),
-        const SizedBox(width: 8),
-
-        // Sync button
-        Center(
-          child: Consumer(
-            builder: (context, ref, child) {
-              return const SyncStatusButton(compact: true);
-            },
-          ),
-        ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
       ],
     );
   }
