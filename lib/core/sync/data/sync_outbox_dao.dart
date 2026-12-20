@@ -256,9 +256,16 @@ class SyncOutboxDao {
     required SyncOutboxEntry entry,
     required String errorCode,
     required String errorMessage,
+    String? serverDeadLetterId,
+    String? traceId,
+    bool retryable = false,
   }) async {
     final nextAttempts = entry.attempts + 1;
-    final isPermanent = errorCode == 'VALIDATION_ERROR' || nextAttempts >= 5;
+    final isPermanent = retryable
+        ? nextAttempts >= 8
+        : (errorCode == 'VALIDATION_ERROR' ||
+            errorCode == 'AUTHORIZATION_ERROR' ||
+            nextAttempts >= 5);
     final status = isPermanent ? 'failed' : 'pending';
     final backoffSeconds = 15 * (1 << (nextAttempts.clamp(1, 5) - 1));
 
@@ -273,6 +280,11 @@ class SyncOutboxDao {
             : Value(DateTime.now().add(Duration(seconds: backoffSeconds))),
         lastErrorCode: Value(errorCode),
         lastErrorMessage: Value(errorMessage),
+        serverDeadLetterId: serverDeadLetterId != null
+            ? Value(serverDeadLetterId)
+            : const Value.absent(),
+        lastTraceId:
+            traceId != null ? Value(traceId) : const Value.absent(),
       ),
     );
 
@@ -395,6 +407,215 @@ class SyncOutboxDao {
         lastErrorMessage: Value(null),
       ),
     );
+  }
+
+  /// Watches outbox entries for Developer Mode Inspector (supports optional status filter).
+  Stream<List<SyncOutboxEntry>> watchAllManageableOutbox({
+    String? statusFilter,
+  }) {
+    final query = _db.select(_db.syncOutbox);
+    if (statusFilter != null && statusFilter.isNotEmpty) {
+      query.where((t) => t.status.equals(statusFilter));
+    } else {
+      query.where(
+        (t) => t.status.isIn(const ['pending', 'syncing', 'failed', 'quarantined']),
+      );
+    }
+    query.orderBy([(t) => OrderingTerm.desc(t.sequence)]);
+    return query.watch();
+  }
+
+  /// Watches quarantined outbox row count for Developer Mode badges.
+  Stream<int> watchQuarantinedCount() {
+    return (_db.select(_db.syncOutbox)
+          ..where((t) => t.status.equals('quarantined')))
+        .watch()
+        .map((rows) => rows.length);
+  }
+
+  Future<int> getQuarantinedCount() async {
+    final row = await _db
+        .customSelect(
+          "SELECT COUNT(*) AS cnt FROM sync_outbox WHERE status = 'quarantined'",
+        )
+        .getSingle();
+    return row.read<int>('cnt');
+  }
+
+  /// Fetches local stock reservations owned by a specific outbox idempotency key.
+  Future<List<LocalStockReservation>> getReservationsForOutboxKey(
+    String idempotencyKey,
+  ) {
+    return (_db.select(_db.localStockReservations)
+          ..where((t) => t.outboxKey.equals(idempotencyKey)))
+        .get();
+  }
+
+  /// Atomically quarantines a failing/hanging outbox item:
+  /// - marks `sync_outbox.status = 'quarantined'` with timestamp & note (preserves payload for audit/recovery)
+  /// - releases its `local_stock_reservations` so cashier Effective Local Stock never drifts
+  /// - updates linked domain row `syncStatus = 'quarantined'` so cashier error badges clear immediately
+  Future<void> quarantineItem(
+    String idempotencyKey, {
+    required String note,
+  }) async {
+    await _db.transaction(() async {
+      final entry = await (_db.select(_db.syncOutbox)
+            ..where((t) => t.idempotencyKey.equals(idempotencyKey))
+            ..limit(1))
+          .getSingleOrNull();
+      if (entry == null) return;
+
+      final now = DateTime.now();
+      await (_db.update(_db.syncOutbox)
+            ..where((t) => t.idempotencyKey.equals(idempotencyKey)))
+          .write(
+            SyncOutboxCompanion(
+              status: const Value('quarantined'),
+              nextRetryAt: const Value(null),
+              quarantinedAt: Value(now),
+              quarantineNote: Value(note.trim().isEmpty ? null : note.trim()),
+            ),
+          );
+
+      await (_db.delete(_db.localStockReservations)
+            ..where((t) => t.outboxKey.equals(idempotencyKey)))
+          .go();
+
+      if (entry.operationType == 'transaction.create' ||
+          entry.operationType == 'transaction.void' ||
+          entry.operationType == 'transaction.payment_update') {
+        await (_db.update(_db.transactions)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(
+              const TransactionsCompanion(syncStatus: Value('quarantined')),
+            );
+      } else if (entry.operationType.startsWith('stock_adjustment.')) {
+        await (_db.update(_db.stockAdjustments)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(
+              const StockAdjustmentsCompanion(syncStatus: Value('quarantined')),
+            );
+      } else if (entry.operationType.startsWith('stock_conversion.')) {
+        await (_db.update(_db.stockConversions)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(
+              const StockConversionsCompanion(syncStatus: Value('quarantined')),
+            );
+      } else if (entry.operationType.startsWith('document_draft.')) {
+        await (_db.update(_db.documentDrafts)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(
+              const DocumentDraftsCompanion(syncStatus: Value('quarantined')),
+            );
+      }
+    });
+  }
+
+  /// Restores a quarantined outbox item back to `pending` for immediate retry.
+  Future<void> restoreFromQuarantine(String idempotencyKey) async {
+    await _db.transaction(() async {
+      final entry = await (_db.select(_db.syncOutbox)
+            ..where((t) => t.idempotencyKey.equals(idempotencyKey))
+            ..limit(1))
+          .getSingleOrNull();
+      if (entry == null) return;
+
+      await (_db.update(_db.syncOutbox)
+            ..where((t) => t.idempotencyKey.equals(idempotencyKey)))
+          .write(
+            const SyncOutboxCompanion(
+              status: Value('pending'),
+              attempts: Value(0),
+              nextRetryAt: Value(null),
+              quarantinedAt: Value(null),
+              quarantineNote: Value(null),
+            ),
+          );
+
+      if (entry.operationType == 'transaction.create' ||
+          entry.operationType == 'transaction.void' ||
+          entry.operationType == 'transaction.payment_update') {
+        await (_db.update(_db.transactions)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(const TransactionsCompanion(syncStatus: Value('pending')));
+      } else if (entry.operationType.startsWith('stock_adjustment.')) {
+        await (_db.update(_db.stockAdjustments)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(
+              const StockAdjustmentsCompanion(syncStatus: Value('pending')),
+            );
+      } else if (entry.operationType.startsWith('stock_conversion.')) {
+        await (_db.update(_db.stockConversions)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(
+              const StockConversionsCompanion(syncStatus: Value('pending')),
+            );
+      } else if (entry.operationType.startsWith('document_draft.')) {
+        await (_db.update(_db.documentDrafts)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(const DocumentDraftsCompanion(syncStatus: Value('pending')));
+      }
+    });
+  }
+
+  /// Validates JSON payload, updates the outbox entry, and resets it to `pending` for immediate retry.
+  Future<void> updatePayloadAndRetry(
+    String idempotencyKey,
+    String newPayloadJson,
+  ) async {
+    final decoded = jsonDecode(newPayloadJson);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Payload harus berupa objek JSON yang valid.');
+    }
+
+    await _db.transaction(() async {
+      final entry = await (_db.select(_db.syncOutbox)
+            ..where((t) => t.idempotencyKey.equals(idempotencyKey))
+            ..limit(1))
+          .getSingleOrNull();
+      if (entry == null) return;
+
+      await (_db.update(_db.syncOutbox)
+            ..where((t) => t.idempotencyKey.equals(idempotencyKey)))
+          .write(
+            SyncOutboxCompanion(
+              payloadJson: Value(jsonEncode(decoded)),
+              status: const Value('pending'),
+              attempts: const Value(0),
+              nextRetryAt: const Value(null),
+              lastErrorCode: const Value(null),
+              lastErrorMessage: const Value(null),
+              quarantinedAt: const Value(null),
+              quarantineNote: const Value(null),
+            ),
+          );
+
+      if (entry.operationType == 'transaction.create' ||
+          entry.operationType == 'transaction.void' ||
+          entry.operationType == 'transaction.payment_update') {
+        await (_db.update(_db.transactions)
+              ..where((t) => t.id.equals(entry.entityId)))
+            .write(
+              const TransactionsCompanion(
+                syncStatus: Value('pending'),
+                lastSyncError: Value(null),
+              ),
+            );
+      }
+    });
+  }
+
+  /// Permanently removes an outbox entry and its local stock reservations.
+  Future<void> deleteOutboxItemPermanently(String idempotencyKey) async {
+    await _db.transaction(() async {
+      await (_db.delete(_db.localStockReservations)
+            ..where((t) => t.outboxKey.equals(idempotencyKey)))
+          .go();
+      await (_db.delete(_db.syncOutbox)
+            ..where((t) => t.idempotencyKey.equals(idempotencyKey)))
+          .go();
+    });
   }
 
   /// Applies authoritative server inventory balances returned by push V2.

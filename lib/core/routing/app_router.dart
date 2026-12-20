@@ -16,7 +16,7 @@ import 'package:sollu_pos_client/features/history/presentation/pages/history_scr
 
 import 'package:sollu_pos_client/features/settings/presentation/pages/settings_screen.dart';
 import 'package:sollu_pos_client/features/settings/presentation/pages/printer_settings_screen.dart';
-import 'package:sollu_pos_client/features/pos/presentation/pages/products_screen.dart';
+import 'package:sollu_pos_client/features/inventory_items/presentation/pages/inventory_items_screen.dart';
 import 'package:sollu_pos_client/features/pos/presentation/pages/checkout_screen.dart';
 import 'package:sollu_pos_client/features/pos/presentation/services/pos_route_observer.dart';
 
@@ -130,13 +130,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
-        path: '/products',
+        path: '/inventory-items',
         pageBuilder: (context, state) => CustomTransitionPage(
-          child: const ProductsScreen(),
+          child: const InventoryItemsScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(opacity: animation, child: child);
           },
         ),
+      ),
+      GoRoute(
+        path: '/products',
+        redirect: (_, _) => '/inventory-items',
       ),
       GoRoute(
         path: '/drafts',

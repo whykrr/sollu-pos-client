@@ -171,17 +171,51 @@ class SyncPullExecutor {
     }
 
     final stockByInvId = <String, double>{};
+    final minStockByInvId = <String, double>{};
     final avgCostByInvId = <String, double>{};
+    final lastPurchaseCostByInvId = <String, double>{};
+    final lastPurchasedAtByInvId = <String, DateTime>{};
+    final totalValueByInvId = <String, double>{};
     for (final b in inventoryBalances) {
       final invId = b['inventory_item_id']?.toString();
       if (invId == null) continue;
       final qty = _toDouble(b['current_stock']);
       stockByInvId[invId] = (stockByInvId[invId] ?? 0.0) + qty;
+      if (b['minimum_stock'] != null) {
+        minStockByInvId[invId] = _toDouble(b['minimum_stock']);
+      }
       final avg = _toDouble(b['average_cost']);
       if (avg > 0) {
         avgCostByInvId[invId] = avg;
       }
+      if (b['last_purchase_cost'] != null) {
+        lastPurchaseCostByInvId[invId] = _toDouble(b['last_purchase_cost']);
+      }
+      final purchasedAt = _toDateTime(b['last_purchased_at']);
+      if (purchasedAt != null) {
+        lastPurchasedAtByInvId[invId] = purchasedAt;
+      }
+      if (b['total_value'] != null) {
+        totalValueByInvId[invId] = _toDouble(b['total_value']);
+      }
     }
+
+    final categoryNameById = <String, String>{
+      for (final c in categories)
+        if (c['id'] != null) c['id'].toString(): (c['name']?.toString() ?? ''),
+    };
+    final categoryNameByProductId = <String, String>{};
+    for (final p in products) {
+      final pid = p['id']?.toString();
+      final cid = (p['product_category_id'] ?? p['category_id'])?.toString();
+      if (pid != null && cid != null && categoryNameById.containsKey(cid)) {
+        categoryNameByProductId[pid] = categoryNameById[cid]!;
+      }
+    }
+    final productItemMetaById = <String, Map<String, dynamic>>{
+      for (final pi in productItems)
+        if (pi['id'] != null) pi['id'].toString(): pi,
+    };
 
     final fallbackPriceByProduct = <String, double>{};
     for (final pr in productPrices) {
@@ -261,11 +295,26 @@ class SyncPullExecutor {
           _db.inventories,
           inventoryItems
               .map(
-                (inv) => _mapInventory(
-                  inv,
-                  stock: stockByInvId[inv['id']?.toString()] ?? 0.0,
-                  averageCost: avgCostByInvId[inv['id']?.toString()],
-                ),
+                (inv) {
+                  final invId = inv['id']?.toString();
+                  final piId = inv['product_item_id']?.toString();
+                  final piMeta = piId != null ? productItemMetaById[piId] : null;
+                  final pid = (inv['product_id'] ?? piMeta?['product_id'])
+                      ?.toString();
+                  return _mapInventory(
+                    inv,
+                    stock: stockByInvId[invId] ?? 0.0,
+                    minimumStock: minStockByInvId[invId],
+                    averageCost: avgCostByInvId[invId],
+                    lastPurchaseCost: lastPurchaseCostByInvId[invId],
+                    lastPurchasedAt: lastPurchasedAtByInvId[invId],
+                    totalValue: totalValueByInvId[invId],
+                    itemType: piMeta?['item_type']?.toString(),
+                    categoryName: pid != null ? categoryNameByProductId[pid] : null,
+                    fallbackProductId: pid,
+                    fallbackProductItemId: piId,
+                  );
+                },
               )
               .toList(),
         );
@@ -671,7 +720,34 @@ class SyncPullExecutor {
         if (invId == null || invId.isEmpty) continue;
         final stock = _toDouble(b['current_stock']);
         await (_db.update(_db.inventories)..where((t) => t.id.equals(invId)))
-            .write(InventoriesCompanion(stock: Value(stock)));
+            .write(
+              InventoriesCompanion(
+                stock: Value(stock),
+                minimumStock: b.containsKey('minimum_stock')
+                    ? Value(_toDouble(b['minimum_stock']))
+                    : const Value.absent(),
+                averageCost: b.containsKey('average_cost')
+                    ? Value(_toDouble(b['average_cost']))
+                    : const Value.absent(),
+                lastPurchaseCost: b.containsKey('last_purchase_cost')
+                    ? Value(
+                        b['last_purchase_cost'] != null
+                            ? _toDouble(b['last_purchase_cost'])
+                            : null,
+                      )
+                    : const Value.absent(),
+                lastPurchasedAt: b.containsKey('last_purchased_at')
+                    ? Value(_toDateTime(b['last_purchased_at']))
+                    : const Value.absent(),
+                totalValue: b.containsKey('total_value')
+                    ? Value(
+                        b['total_value'] != null
+                            ? _toDouble(b['total_value'])
+                            : null,
+                      )
+                    : const Value.absent(),
+              ),
+            );
       }
 
       // 5. Device shift deltas (e.g. Backoffice force close) & active shift recovery
@@ -1191,7 +1267,13 @@ class SyncPullExecutor {
   InventoriesCompanion _mapInventory(
     Map<String, dynamic> m, {
     required double stock,
+    double? minimumStock,
     double? averageCost,
+    double? lastPurchaseCost,
+    DateTime? lastPurchasedAt,
+    double? totalValue,
+    String? itemType,
+    String? categoryName,
     String? fallbackProductId,
     String? fallbackProductItemId,
   }) => InventoriesCompanion(
@@ -1206,8 +1288,27 @@ class SyncPullExecutor {
     trackInventory: Value(_toBool(m['track_inventory'], defaultValue: true)),
     isActive: Value(_toBool(m['is_active'], defaultValue: true)),
     stock: Value(stock),
-    minimumStock: Value(_toDouble(m['minimum_stock'])),
+    minimumStock: Value(minimumStock ?? _toDouble(m['minimum_stock'])),
     averageCost: Value(averageCost ?? _toDouble(m['average_cost'])),
+    lastPurchaseCost: Value(
+      lastPurchaseCost ??
+          (m['last_purchase_cost'] != null
+              ? _toDouble(m['last_purchase_cost'])
+              : null),
+    ),
+    lastPurchasedAt: Value(
+      lastPurchasedAt ?? _toDateTime(m['last_purchased_at']),
+    ),
+    totalValue: Value(
+      totalValue ??
+          (m['total_value'] != null ? _toDouble(m['total_value']) : null),
+    ),
+    itemType: Value(
+      (itemType ?? m['item_type'])?.toString().isNotEmpty == true
+          ? (itemType ?? m['item_type']).toString()
+          : 'variant_sku',
+    ),
+    categoryName: Value(categoryName ?? m['category_name']?.toString()),
     unit: Value(m['unit']?.toString() ?? 'Pcs'),
   );
 

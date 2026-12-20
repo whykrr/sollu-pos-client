@@ -62,6 +62,6 @@ void main() {
     expect(tx.cashierId, 'emp-opener');
     expect(tx.cashierName, 'Kasir Pembuka');
     expect(log.userId, 'emp-opener');
-    expect(db.schemaVersion, 24);
+    expect(db.schemaVersion, greaterThanOrEqualTo(24));
   });
 }

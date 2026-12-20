@@ -5,6 +5,8 @@ import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/providers/connectivity_provider.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+import 'package:sollu_pos_client/core/providers/error_logging_provider.dart';
+import 'package:sollu_pos_client/core/sync/services/sync_diagnostic_service.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_pull_executor.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_push_executor.dart';
@@ -14,6 +16,7 @@ import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart'
     show activeEmployeeProvider;
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
+import 'package:sollu_pos_client/features/inventory_items/presentation/providers/inventory_item_providers.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
@@ -81,7 +84,7 @@ final Provider<SyncEngine> syncEngineProvider = Provider<SyncEngine>((ref) {
         ref.invalidate(outletProfileProvider);
         ref.invalidate(outletSettingsProvider);
         ref.invalidate(posItemsProvider);
-        ref.invalidate(productsManagementItemsProvider);
+        ref.read(inventoryItemsRefreshTickProvider.notifier).bump();
         ref.invalidate(posCategoriesProvider);
         ref.invalidate(activePaymentMethodsProvider);
         ref.invalidate(unsyncedTransactionsCountProvider);
@@ -180,4 +183,26 @@ final syncActivityLogsProvider = StreamProvider<List<SyncActivityLog>>((ref) {
 /// Reactive stream of authoritative server sync state (cursor & last sync time).
 final syncStateStreamProvider = StreamProvider<SyncStateEntry?>((ref) {
   return ref.watch(syncOutboxDaoProvider).watchSyncState();
+});
+
+/// Reactive stream of all manageable outbox entries for Developer Mode Inspector.
+final manageableOutboxStreamProvider = StreamProvider<List<SyncOutboxEntry>>((
+  ref,
+) {
+  return ref.watch(syncOutboxDaoProvider).watchAllManageableOutbox();
+});
+
+/// Reactive count of quarantined outbox entries for Developer Mode badge.
+final quarantinedOutboxCountProvider = StreamProvider<int>((ref) {
+  return ref.watch(syncOutboxDaoProvider).watchQuarantinedCount();
+});
+
+/// Diagnostic bundle builder & 1-click error reporter for Developer Mode.
+final syncDiagnosticServiceProvider = Provider<SyncDiagnosticService>((ref) {
+  return SyncDiagnosticService(
+    outboxDao: ref.watch(syncOutboxDaoProvider),
+    errorLoggingService: ref.watch(errorLoggingServiceProvider),
+    outletSettingsService: ref.watch(outletSettingsServiceProvider),
+    secureStorage: ref.watch(secureStorageProvider),
+  );
 });

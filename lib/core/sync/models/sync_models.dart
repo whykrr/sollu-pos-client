@@ -22,6 +22,7 @@ class SyncStatusState {
   final String message;
   final int pendingCount;
   final int failedCount;
+  final int quarantinedCount;
   final DateTime? lastSuccessSyncAt;
   final String? serverCursor;
   final String? lastError;
@@ -34,6 +35,7 @@ class SyncStatusState {
     this.message = 'Siap',
     this.pendingCount = 0,
     this.failedCount = 0,
+    this.quarantinedCount = 0,
     this.lastSuccessSyncAt,
     this.serverCursor,
     this.lastError,
@@ -45,6 +47,7 @@ class SyncStatusState {
   bool get isSyncing => phase == SyncPhase.syncing;
   bool get hasFailed => failedCount > 0;
   bool get hasPending => pendingCount > 0;
+  bool get hasQuarantined => quarantinedCount > 0;
   int get totalUnsynced => pendingCount + failedCount;
 
   SyncStatusState copyWith({
@@ -52,6 +55,7 @@ class SyncStatusState {
     String? message,
     int? pendingCount,
     int? failedCount,
+    int? quarantinedCount,
     DateTime? lastSuccessSyncAt,
     String? serverCursor,
     String? lastError,
@@ -65,6 +69,7 @@ class SyncStatusState {
       message: message ?? this.message,
       pendingCount: pendingCount ?? this.pendingCount,
       failedCount: failedCount ?? this.failedCount,
+      quarantinedCount: quarantinedCount ?? this.quarantinedCount,
       lastSuccessSyncAt: lastSuccessSyncAt ?? this.lastSuccessSyncAt,
       serverCursor: serverCursor ?? this.serverCursor,
       lastError: clearError ? null : (lastError ?? this.lastError),

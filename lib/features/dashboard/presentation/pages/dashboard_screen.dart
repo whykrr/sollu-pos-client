@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:sollu_pos_client/core/enums/inventory_item_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
@@ -76,6 +77,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   List<_DashboardModuleItem> _buildVisibleModules({
+    required bool canShowInventoryItems,
     required bool canShowStockAdjustments,
     required bool canShowStockConversions,
     required bool canShowStockTransfers,
@@ -97,13 +99,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         icon: Icons.receipt_long_outlined,
         accentColor: SolluColors.secondary,
       ),
-      const _DashboardModuleItem(
-        title: 'Data Produk',
-        subtitle: 'Pantau katalog, harga, dan ketersediaan stok',
-        route: '/products',
-        icon: Icons.inventory_2_outlined,
-        accentColor: SolluColors.success,
-      ),
+      if (canShowInventoryItems)
+        const _DashboardModuleItem(
+          title: 'Barang Inventori',
+          subtitle: 'Pantau daftar barang, posisi stok, dan batas minimum stok outlet',
+          route: '/inventory-items',
+          icon: Icons.inventory_2_outlined,
+          accentColor: SolluColors.success,
+        ),
       if (canShowStockAdjustments)
         const _DashboardModuleItem(
           title: 'Penyesuaian Stok',
@@ -220,6 +223,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       }
     });
 
+    final canShowInventoryItems =
+        featureGating.canUseInventoryManagement() &&
+        (activeEmployee == null ||
+            activeEmployee.hasPermission(InventoryItemPermissions.view));
+
     final canShowStockAdjustments =
         featureGating.canUseStockAdjustments() &&
         (activeEmployee == null ||
@@ -236,6 +244,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             activeEmployee.hasPermission(InventoryTransferPermissions.view));
 
     final modules = _buildVisibleModules(
+      canShowInventoryItems: canShowInventoryItems,
       canShowStockAdjustments: canShowStockAdjustments,
       canShowStockConversions: canShowStockConversions,
       canShowStockTransfers: canShowStockTransfers,
@@ -737,7 +746,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         color: kpi.lowOrOutStockCount > 0
             ? SolluColors.warning
             : SolluColors.info,
-        onTap: () => _handleMenuClick('/products'),
+        onTap: () {
+          final canView =
+              ref.read(featureGatingProvider).canUseInventoryManagement() &&
+              (ref
+                      .read(activeEmployeeProvider)
+                      ?.hasPermission(InventoryItemPermissions.view) ??
+                  false);
+          if (canView) {
+            _handleMenuClick('/inventory-items');
+          }
+        },
       ),
       (
         label: 'Status Sinkronisasi',

@@ -2575,6 +2575,63 @@ class $InventoriesTable extends Inventories
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _lastPurchaseCostMeta = const VerificationMeta(
+    'lastPurchaseCost',
+  );
+  @override
+  late final GeneratedColumn<double> lastPurchaseCost = GeneratedColumn<double>(
+    'last_purchase_cost',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastPurchasedAtMeta = const VerificationMeta(
+    'lastPurchasedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastPurchasedAt =
+      GeneratedColumn<DateTime>(
+        'last_purchased_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _totalValueMeta = const VerificationMeta(
+    'totalValue',
+  );
+  @override
+  late final GeneratedColumn<double> totalValue = GeneratedColumn<double>(
+    'total_value',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _itemTypeMeta = const VerificationMeta(
+    'itemType',
+  );
+  @override
+  late final GeneratedColumn<String> itemType = GeneratedColumn<String>(
+    'item_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('variant_sku'),
+  );
+  static const VerificationMeta _categoryNameMeta = const VerificationMeta(
+    'categoryName',
+  );
+  @override
+  late final GeneratedColumn<String> categoryName = GeneratedColumn<String>(
+    'category_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _unitMeta = const VerificationMeta('unit');
   @override
   late final GeneratedColumn<String> unit = GeneratedColumn<String>(
@@ -2598,6 +2655,11 @@ class $InventoriesTable extends Inventories
     stock,
     minimumStock,
     averageCost,
+    lastPurchaseCost,
+    lastPurchasedAt,
+    totalValue,
+    itemType,
+    categoryName,
     unit,
   ];
   @override
@@ -2693,6 +2755,45 @@ class $InventoriesTable extends Inventories
         ),
       );
     }
+    if (data.containsKey('last_purchase_cost')) {
+      context.handle(
+        _lastPurchaseCostMeta,
+        lastPurchaseCost.isAcceptableOrUnknown(
+          data['last_purchase_cost']!,
+          _lastPurchaseCostMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_purchased_at')) {
+      context.handle(
+        _lastPurchasedAtMeta,
+        lastPurchasedAt.isAcceptableOrUnknown(
+          data['last_purchased_at']!,
+          _lastPurchasedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_value')) {
+      context.handle(
+        _totalValueMeta,
+        totalValue.isAcceptableOrUnknown(data['total_value']!, _totalValueMeta),
+      );
+    }
+    if (data.containsKey('item_type')) {
+      context.handle(
+        _itemTypeMeta,
+        itemType.isAcceptableOrUnknown(data['item_type']!, _itemTypeMeta),
+      );
+    }
+    if (data.containsKey('category_name')) {
+      context.handle(
+        _categoryNameMeta,
+        categoryName.isAcceptableOrUnknown(
+          data['category_name']!,
+          _categoryNameMeta,
+        ),
+      );
+    }
     if (data.containsKey('unit')) {
       context.handle(
         _unitMeta,
@@ -2752,6 +2853,26 @@ class $InventoriesTable extends Inventories
         DriftSqlType.double,
         data['${effectivePrefix}average_cost'],
       ),
+      lastPurchaseCost: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}last_purchase_cost'],
+      ),
+      lastPurchasedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_purchased_at'],
+      ),
+      totalValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_value'],
+      ),
+      itemType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_type'],
+      )!,
+      categoryName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_name'],
+      ),
       unit: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}unit'],
@@ -2777,6 +2898,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
   final double stock;
   final double? minimumStock;
   final double? averageCost;
+  final double? lastPurchaseCost;
+  final DateTime? lastPurchasedAt;
+  final double? totalValue;
+  final String itemType;
+  final String? categoryName;
   final String unit;
   const Inventory({
     required this.id,
@@ -2790,6 +2916,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     required this.stock,
     this.minimumStock,
     this.averageCost,
+    this.lastPurchaseCost,
+    this.lastPurchasedAt,
+    this.totalValue,
+    required this.itemType,
+    this.categoryName,
     required this.unit,
   });
   @override
@@ -2816,6 +2947,19 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     if (!nullToAbsent || averageCost != null) {
       map['average_cost'] = Variable<double>(averageCost);
     }
+    if (!nullToAbsent || lastPurchaseCost != null) {
+      map['last_purchase_cost'] = Variable<double>(lastPurchaseCost);
+    }
+    if (!nullToAbsent || lastPurchasedAt != null) {
+      map['last_purchased_at'] = Variable<DateTime>(lastPurchasedAt);
+    }
+    if (!nullToAbsent || totalValue != null) {
+      map['total_value'] = Variable<double>(totalValue);
+    }
+    map['item_type'] = Variable<String>(itemType);
+    if (!nullToAbsent || categoryName != null) {
+      map['category_name'] = Variable<String>(categoryName);
+    }
     map['unit'] = Variable<String>(unit);
     return map;
   }
@@ -2841,6 +2985,19 @@ class Inventory extends DataClass implements Insertable<Inventory> {
       averageCost: averageCost == null && nullToAbsent
           ? const Value.absent()
           : Value(averageCost),
+      lastPurchaseCost: lastPurchaseCost == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastPurchaseCost),
+      lastPurchasedAt: lastPurchasedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastPurchasedAt),
+      totalValue: totalValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalValue),
+      itemType: Value(itemType),
+      categoryName: categoryName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryName),
       unit: Value(unit),
     );
   }
@@ -2862,6 +3019,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
       stock: serializer.fromJson<double>(json['stock']),
       minimumStock: serializer.fromJson<double?>(json['minimumStock']),
       averageCost: serializer.fromJson<double?>(json['averageCost']),
+      lastPurchaseCost: serializer.fromJson<double?>(json['lastPurchaseCost']),
+      lastPurchasedAt: serializer.fromJson<DateTime?>(json['lastPurchasedAt']),
+      totalValue: serializer.fromJson<double?>(json['totalValue']),
+      itemType: serializer.fromJson<String>(json['itemType']),
+      categoryName: serializer.fromJson<String?>(json['categoryName']),
       unit: serializer.fromJson<String>(json['unit']),
     );
   }
@@ -2880,6 +3042,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
       'stock': serializer.toJson<double>(stock),
       'minimumStock': serializer.toJson<double?>(minimumStock),
       'averageCost': serializer.toJson<double?>(averageCost),
+      'lastPurchaseCost': serializer.toJson<double?>(lastPurchaseCost),
+      'lastPurchasedAt': serializer.toJson<DateTime?>(lastPurchasedAt),
+      'totalValue': serializer.toJson<double?>(totalValue),
+      'itemType': serializer.toJson<String>(itemType),
+      'categoryName': serializer.toJson<String?>(categoryName),
       'unit': serializer.toJson<String>(unit),
     };
   }
@@ -2896,6 +3063,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     double? stock,
     Value<double?> minimumStock = const Value.absent(),
     Value<double?> averageCost = const Value.absent(),
+    Value<double?> lastPurchaseCost = const Value.absent(),
+    Value<DateTime?> lastPurchasedAt = const Value.absent(),
+    Value<double?> totalValue = const Value.absent(),
+    String? itemType,
+    Value<String?> categoryName = const Value.absent(),
     String? unit,
   }) => Inventory(
     id: id ?? this.id,
@@ -2911,6 +3083,15 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     stock: stock ?? this.stock,
     minimumStock: minimumStock.present ? minimumStock.value : this.minimumStock,
     averageCost: averageCost.present ? averageCost.value : this.averageCost,
+    lastPurchaseCost: lastPurchaseCost.present
+        ? lastPurchaseCost.value
+        : this.lastPurchaseCost,
+    lastPurchasedAt: lastPurchasedAt.present
+        ? lastPurchasedAt.value
+        : this.lastPurchasedAt,
+    totalValue: totalValue.present ? totalValue.value : this.totalValue,
+    itemType: itemType ?? this.itemType,
+    categoryName: categoryName.present ? categoryName.value : this.categoryName,
     unit: unit ?? this.unit,
   );
   Inventory copyWithCompanion(InventoriesCompanion data) {
@@ -2934,6 +3115,19 @@ class Inventory extends DataClass implements Insertable<Inventory> {
       averageCost: data.averageCost.present
           ? data.averageCost.value
           : this.averageCost,
+      lastPurchaseCost: data.lastPurchaseCost.present
+          ? data.lastPurchaseCost.value
+          : this.lastPurchaseCost,
+      lastPurchasedAt: data.lastPurchasedAt.present
+          ? data.lastPurchasedAt.value
+          : this.lastPurchasedAt,
+      totalValue: data.totalValue.present
+          ? data.totalValue.value
+          : this.totalValue,
+      itemType: data.itemType.present ? data.itemType.value : this.itemType,
+      categoryName: data.categoryName.present
+          ? data.categoryName.value
+          : this.categoryName,
       unit: data.unit.present ? data.unit.value : this.unit,
     );
   }
@@ -2952,6 +3146,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
           ..write('stock: $stock, ')
           ..write('minimumStock: $minimumStock, ')
           ..write('averageCost: $averageCost, ')
+          ..write('lastPurchaseCost: $lastPurchaseCost, ')
+          ..write('lastPurchasedAt: $lastPurchasedAt, ')
+          ..write('totalValue: $totalValue, ')
+          ..write('itemType: $itemType, ')
+          ..write('categoryName: $categoryName, ')
           ..write('unit: $unit')
           ..write(')'))
         .toString();
@@ -2970,6 +3169,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
     stock,
     minimumStock,
     averageCost,
+    lastPurchaseCost,
+    lastPurchasedAt,
+    totalValue,
+    itemType,
+    categoryName,
     unit,
   );
   @override
@@ -2987,6 +3191,11 @@ class Inventory extends DataClass implements Insertable<Inventory> {
           other.stock == this.stock &&
           other.minimumStock == this.minimumStock &&
           other.averageCost == this.averageCost &&
+          other.lastPurchaseCost == this.lastPurchaseCost &&
+          other.lastPurchasedAt == this.lastPurchasedAt &&
+          other.totalValue == this.totalValue &&
+          other.itemType == this.itemType &&
+          other.categoryName == this.categoryName &&
           other.unit == this.unit);
 }
 
@@ -3002,6 +3211,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
   final Value<double> stock;
   final Value<double?> minimumStock;
   final Value<double?> averageCost;
+  final Value<double?> lastPurchaseCost;
+  final Value<DateTime?> lastPurchasedAt;
+  final Value<double?> totalValue;
+  final Value<String> itemType;
+  final Value<String?> categoryName;
   final Value<String> unit;
   final Value<int> rowid;
   const InventoriesCompanion({
@@ -3016,6 +3230,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     this.stock = const Value.absent(),
     this.minimumStock = const Value.absent(),
     this.averageCost = const Value.absent(),
+    this.lastPurchaseCost = const Value.absent(),
+    this.lastPurchasedAt = const Value.absent(),
+    this.totalValue = const Value.absent(),
+    this.itemType = const Value.absent(),
+    this.categoryName = const Value.absent(),
     this.unit = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -3031,6 +3250,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     this.stock = const Value.absent(),
     this.minimumStock = const Value.absent(),
     this.averageCost = const Value.absent(),
+    this.lastPurchaseCost = const Value.absent(),
+    this.lastPurchasedAt = const Value.absent(),
+    this.totalValue = const Value.absent(),
+    this.itemType = const Value.absent(),
+    this.categoryName = const Value.absent(),
     this.unit = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -3048,6 +3272,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     Expression<double>? stock,
     Expression<double>? minimumStock,
     Expression<double>? averageCost,
+    Expression<double>? lastPurchaseCost,
+    Expression<DateTime>? lastPurchasedAt,
+    Expression<double>? totalValue,
+    Expression<String>? itemType,
+    Expression<String>? categoryName,
     Expression<String>? unit,
     Expression<int>? rowid,
   }) {
@@ -3063,6 +3292,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
       if (stock != null) 'stock': stock,
       if (minimumStock != null) 'minimum_stock': minimumStock,
       if (averageCost != null) 'average_cost': averageCost,
+      if (lastPurchaseCost != null) 'last_purchase_cost': lastPurchaseCost,
+      if (lastPurchasedAt != null) 'last_purchased_at': lastPurchasedAt,
+      if (totalValue != null) 'total_value': totalValue,
+      if (itemType != null) 'item_type': itemType,
+      if (categoryName != null) 'category_name': categoryName,
       if (unit != null) 'unit': unit,
       if (rowid != null) 'rowid': rowid,
     });
@@ -3080,6 +3314,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     Value<double>? stock,
     Value<double?>? minimumStock,
     Value<double?>? averageCost,
+    Value<double?>? lastPurchaseCost,
+    Value<DateTime?>? lastPurchasedAt,
+    Value<double?>? totalValue,
+    Value<String>? itemType,
+    Value<String?>? categoryName,
     Value<String>? unit,
     Value<int>? rowid,
   }) {
@@ -3095,6 +3334,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
       stock: stock ?? this.stock,
       minimumStock: minimumStock ?? this.minimumStock,
       averageCost: averageCost ?? this.averageCost,
+      lastPurchaseCost: lastPurchaseCost ?? this.lastPurchaseCost,
+      lastPurchasedAt: lastPurchasedAt ?? this.lastPurchasedAt,
+      totalValue: totalValue ?? this.totalValue,
+      itemType: itemType ?? this.itemType,
+      categoryName: categoryName ?? this.categoryName,
       unit: unit ?? this.unit,
       rowid: rowid ?? this.rowid,
     );
@@ -3136,6 +3380,21 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
     if (averageCost.present) {
       map['average_cost'] = Variable<double>(averageCost.value);
     }
+    if (lastPurchaseCost.present) {
+      map['last_purchase_cost'] = Variable<double>(lastPurchaseCost.value);
+    }
+    if (lastPurchasedAt.present) {
+      map['last_purchased_at'] = Variable<DateTime>(lastPurchasedAt.value);
+    }
+    if (totalValue.present) {
+      map['total_value'] = Variable<double>(totalValue.value);
+    }
+    if (itemType.present) {
+      map['item_type'] = Variable<String>(itemType.value);
+    }
+    if (categoryName.present) {
+      map['category_name'] = Variable<String>(categoryName.value);
+    }
     if (unit.present) {
       map['unit'] = Variable<String>(unit.value);
     }
@@ -3159,6 +3418,11 @@ class InventoriesCompanion extends UpdateCompanion<Inventory> {
           ..write('stock: $stock, ')
           ..write('minimumStock: $minimumStock, ')
           ..write('averageCost: $averageCost, ')
+          ..write('lastPurchaseCost: $lastPurchaseCost, ')
+          ..write('lastPurchasedAt: $lastPurchasedAt, ')
+          ..write('totalValue: $totalValue, ')
+          ..write('itemType: $itemType, ')
+          ..write('categoryName: $categoryName, ')
           ..write('unit: $unit, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -13913,6 +14177,51 @@ class $SyncOutboxTable extends SyncOutbox
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _serverDeadLetterIdMeta =
+      const VerificationMeta('serverDeadLetterId');
+  @override
+  late final GeneratedColumn<String> serverDeadLetterId =
+      GeneratedColumn<String>(
+        'server_dead_letter_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _lastTraceIdMeta = const VerificationMeta(
+    'lastTraceId',
+  );
+  @override
+  late final GeneratedColumn<String> lastTraceId = GeneratedColumn<String>(
+    'last_trace_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _quarantinedAtMeta = const VerificationMeta(
+    'quarantinedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> quarantinedAt =
+      GeneratedColumn<DateTime>(
+        'quarantined_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _quarantineNoteMeta = const VerificationMeta(
+    'quarantineNote',
+  );
+  @override
+  late final GeneratedColumn<String> quarantineNote = GeneratedColumn<String>(
+    'quarantine_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -13949,6 +14258,10 @@ class $SyncOutboxTable extends SyncOutbox
     nextRetryAt,
     lastErrorCode,
     lastErrorMessage,
+    serverDeadLetterId,
+    lastTraceId,
+    quarantinedAt,
+    quarantineNote,
     createdAt,
     syncedAt,
   ];
@@ -14058,6 +14371,42 @@ class $SyncOutboxTable extends SyncOutbox
         ),
       );
     }
+    if (data.containsKey('server_dead_letter_id')) {
+      context.handle(
+        _serverDeadLetterIdMeta,
+        serverDeadLetterId.isAcceptableOrUnknown(
+          data['server_dead_letter_id']!,
+          _serverDeadLetterIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_trace_id')) {
+      context.handle(
+        _lastTraceIdMeta,
+        lastTraceId.isAcceptableOrUnknown(
+          data['last_trace_id']!,
+          _lastTraceIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quarantined_at')) {
+      context.handle(
+        _quarantinedAtMeta,
+        quarantinedAt.isAcceptableOrUnknown(
+          data['quarantined_at']!,
+          _quarantinedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quarantine_note')) {
+      context.handle(
+        _quarantineNoteMeta,
+        quarantineNote.isAcceptableOrUnknown(
+          data['quarantine_note']!,
+          _quarantineNoteMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -14123,6 +14472,22 @@ class $SyncOutboxTable extends SyncOutbox
         DriftSqlType.string,
         data['${effectivePrefix}last_error_message'],
       ),
+      serverDeadLetterId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_dead_letter_id'],
+      ),
+      lastTraceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_trace_id'],
+      ),
+      quarantinedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}quarantined_at'],
+      ),
+      quarantineNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}quarantine_note'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -14159,12 +14524,16 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   /// Original client occurrence timestamp (preserved for offline sales/shifts).
   final DateTime occurredAt;
 
-  /// pending | syncing | synced | failed
+  /// pending | syncing | synced | failed | quarantined
   final String status;
   final int attempts;
   final DateTime? nextRetryAt;
   final String? lastErrorCode;
   final String? lastErrorMessage;
+  final String? serverDeadLetterId;
+  final String? lastTraceId;
+  final DateTime? quarantinedAt;
+  final String? quarantineNote;
   final DateTime createdAt;
   final DateTime? syncedAt;
   const SyncOutboxEntry({
@@ -14179,6 +14548,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     this.nextRetryAt,
     this.lastErrorCode,
     this.lastErrorMessage,
+    this.serverDeadLetterId,
+    this.lastTraceId,
+    this.quarantinedAt,
+    this.quarantineNote,
     required this.createdAt,
     this.syncedAt,
   });
@@ -14201,6 +14574,18 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     }
     if (!nullToAbsent || lastErrorMessage != null) {
       map['last_error_message'] = Variable<String>(lastErrorMessage);
+    }
+    if (!nullToAbsent || serverDeadLetterId != null) {
+      map['server_dead_letter_id'] = Variable<String>(serverDeadLetterId);
+    }
+    if (!nullToAbsent || lastTraceId != null) {
+      map['last_trace_id'] = Variable<String>(lastTraceId);
+    }
+    if (!nullToAbsent || quarantinedAt != null) {
+      map['quarantined_at'] = Variable<DateTime>(quarantinedAt);
+    }
+    if (!nullToAbsent || quarantineNote != null) {
+      map['quarantine_note'] = Variable<String>(quarantineNote);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || syncedAt != null) {
@@ -14228,6 +14613,18 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       lastErrorMessage: lastErrorMessage == null && nullToAbsent
           ? const Value.absent()
           : Value(lastErrorMessage),
+      serverDeadLetterId: serverDeadLetterId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverDeadLetterId),
+      lastTraceId: lastTraceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastTraceId),
+      quarantinedAt: quarantinedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quarantinedAt),
+      quarantineNote: quarantineNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quarantineNote),
       createdAt: Value(createdAt),
       syncedAt: syncedAt == null && nullToAbsent
           ? const Value.absent()
@@ -14252,6 +14649,12 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       nextRetryAt: serializer.fromJson<DateTime?>(json['nextRetryAt']),
       lastErrorCode: serializer.fromJson<String?>(json['lastErrorCode']),
       lastErrorMessage: serializer.fromJson<String?>(json['lastErrorMessage']),
+      serverDeadLetterId: serializer.fromJson<String?>(
+        json['serverDeadLetterId'],
+      ),
+      lastTraceId: serializer.fromJson<String?>(json['lastTraceId']),
+      quarantinedAt: serializer.fromJson<DateTime?>(json['quarantinedAt']),
+      quarantineNote: serializer.fromJson<String?>(json['quarantineNote']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       syncedAt: serializer.fromJson<DateTime?>(json['syncedAt']),
     );
@@ -14271,6 +14674,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       'nextRetryAt': serializer.toJson<DateTime?>(nextRetryAt),
       'lastErrorCode': serializer.toJson<String?>(lastErrorCode),
       'lastErrorMessage': serializer.toJson<String?>(lastErrorMessage),
+      'serverDeadLetterId': serializer.toJson<String?>(serverDeadLetterId),
+      'lastTraceId': serializer.toJson<String?>(lastTraceId),
+      'quarantinedAt': serializer.toJson<DateTime?>(quarantinedAt),
+      'quarantineNote': serializer.toJson<String?>(quarantineNote),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'syncedAt': serializer.toJson<DateTime?>(syncedAt),
     };
@@ -14288,6 +14695,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     Value<DateTime?> nextRetryAt = const Value.absent(),
     Value<String?> lastErrorCode = const Value.absent(),
     Value<String?> lastErrorMessage = const Value.absent(),
+    Value<String?> serverDeadLetterId = const Value.absent(),
+    Value<String?> lastTraceId = const Value.absent(),
+    Value<DateTime?> quarantinedAt = const Value.absent(),
+    Value<String?> quarantineNote = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> syncedAt = const Value.absent(),
   }) => SyncOutboxEntry(
@@ -14306,6 +14717,16 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     lastErrorMessage: lastErrorMessage.present
         ? lastErrorMessage.value
         : this.lastErrorMessage,
+    serverDeadLetterId: serverDeadLetterId.present
+        ? serverDeadLetterId.value
+        : this.serverDeadLetterId,
+    lastTraceId: lastTraceId.present ? lastTraceId.value : this.lastTraceId,
+    quarantinedAt: quarantinedAt.present
+        ? quarantinedAt.value
+        : this.quarantinedAt,
+    quarantineNote: quarantineNote.present
+        ? quarantineNote.value
+        : this.quarantineNote,
     createdAt: createdAt ?? this.createdAt,
     syncedAt: syncedAt.present ? syncedAt.value : this.syncedAt,
   );
@@ -14336,6 +14757,18 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       lastErrorMessage: data.lastErrorMessage.present
           ? data.lastErrorMessage.value
           : this.lastErrorMessage,
+      serverDeadLetterId: data.serverDeadLetterId.present
+          ? data.serverDeadLetterId.value
+          : this.serverDeadLetterId,
+      lastTraceId: data.lastTraceId.present
+          ? data.lastTraceId.value
+          : this.lastTraceId,
+      quarantinedAt: data.quarantinedAt.present
+          ? data.quarantinedAt.value
+          : this.quarantinedAt,
+      quarantineNote: data.quarantineNote.present
+          ? data.quarantineNote.value
+          : this.quarantineNote,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
     );
@@ -14355,6 +14788,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
           ..write('nextRetryAt: $nextRetryAt, ')
           ..write('lastErrorCode: $lastErrorCode, ')
           ..write('lastErrorMessage: $lastErrorMessage, ')
+          ..write('serverDeadLetterId: $serverDeadLetterId, ')
+          ..write('lastTraceId: $lastTraceId, ')
+          ..write('quarantinedAt: $quarantinedAt, ')
+          ..write('quarantineNote: $quarantineNote, ')
           ..write('createdAt: $createdAt, ')
           ..write('syncedAt: $syncedAt')
           ..write(')'))
@@ -14374,6 +14811,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     nextRetryAt,
     lastErrorCode,
     lastErrorMessage,
+    serverDeadLetterId,
+    lastTraceId,
+    quarantinedAt,
+    quarantineNote,
     createdAt,
     syncedAt,
   );
@@ -14392,6 +14833,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
           other.nextRetryAt == this.nextRetryAt &&
           other.lastErrorCode == this.lastErrorCode &&
           other.lastErrorMessage == this.lastErrorMessage &&
+          other.serverDeadLetterId == this.serverDeadLetterId &&
+          other.lastTraceId == this.lastTraceId &&
+          other.quarantinedAt == this.quarantinedAt &&
+          other.quarantineNote == this.quarantineNote &&
           other.createdAt == this.createdAt &&
           other.syncedAt == this.syncedAt);
 }
@@ -14408,6 +14853,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
   final Value<DateTime?> nextRetryAt;
   final Value<String?> lastErrorCode;
   final Value<String?> lastErrorMessage;
+  final Value<String?> serverDeadLetterId;
+  final Value<String?> lastTraceId;
+  final Value<DateTime?> quarantinedAt;
+  final Value<String?> quarantineNote;
   final Value<DateTime> createdAt;
   final Value<DateTime?> syncedAt;
   const SyncOutboxCompanion({
@@ -14422,6 +14871,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     this.nextRetryAt = const Value.absent(),
     this.lastErrorCode = const Value.absent(),
     this.lastErrorMessage = const Value.absent(),
+    this.serverDeadLetterId = const Value.absent(),
+    this.lastTraceId = const Value.absent(),
+    this.quarantinedAt = const Value.absent(),
+    this.quarantineNote = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.syncedAt = const Value.absent(),
   });
@@ -14437,6 +14890,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     this.nextRetryAt = const Value.absent(),
     this.lastErrorCode = const Value.absent(),
     this.lastErrorMessage = const Value.absent(),
+    this.serverDeadLetterId = const Value.absent(),
+    this.lastTraceId = const Value.absent(),
+    this.quarantinedAt = const Value.absent(),
+    this.quarantineNote = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.syncedAt = const Value.absent(),
   }) : idempotencyKey = Value(idempotencyKey),
@@ -14456,6 +14913,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     Expression<DateTime>? nextRetryAt,
     Expression<String>? lastErrorCode,
     Expression<String>? lastErrorMessage,
+    Expression<String>? serverDeadLetterId,
+    Expression<String>? lastTraceId,
+    Expression<DateTime>? quarantinedAt,
+    Expression<String>? quarantineNote,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? syncedAt,
   }) {
@@ -14471,6 +14932,11 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
       if (nextRetryAt != null) 'next_retry_at': nextRetryAt,
       if (lastErrorCode != null) 'last_error_code': lastErrorCode,
       if (lastErrorMessage != null) 'last_error_message': lastErrorMessage,
+      if (serverDeadLetterId != null)
+        'server_dead_letter_id': serverDeadLetterId,
+      if (lastTraceId != null) 'last_trace_id': lastTraceId,
+      if (quarantinedAt != null) 'quarantined_at': quarantinedAt,
+      if (quarantineNote != null) 'quarantine_note': quarantineNote,
       if (createdAt != null) 'created_at': createdAt,
       if (syncedAt != null) 'synced_at': syncedAt,
     });
@@ -14488,6 +14954,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     Value<DateTime?>? nextRetryAt,
     Value<String?>? lastErrorCode,
     Value<String?>? lastErrorMessage,
+    Value<String?>? serverDeadLetterId,
+    Value<String?>? lastTraceId,
+    Value<DateTime?>? quarantinedAt,
+    Value<String?>? quarantineNote,
     Value<DateTime>? createdAt,
     Value<DateTime?>? syncedAt,
   }) {
@@ -14503,6 +14973,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
       nextRetryAt: nextRetryAt ?? this.nextRetryAt,
       lastErrorCode: lastErrorCode ?? this.lastErrorCode,
       lastErrorMessage: lastErrorMessage ?? this.lastErrorMessage,
+      serverDeadLetterId: serverDeadLetterId ?? this.serverDeadLetterId,
+      lastTraceId: lastTraceId ?? this.lastTraceId,
+      quarantinedAt: quarantinedAt ?? this.quarantinedAt,
+      quarantineNote: quarantineNote ?? this.quarantineNote,
       createdAt: createdAt ?? this.createdAt,
       syncedAt: syncedAt ?? this.syncedAt,
     );
@@ -14544,6 +15018,18 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     if (lastErrorMessage.present) {
       map['last_error_message'] = Variable<String>(lastErrorMessage.value);
     }
+    if (serverDeadLetterId.present) {
+      map['server_dead_letter_id'] = Variable<String>(serverDeadLetterId.value);
+    }
+    if (lastTraceId.present) {
+      map['last_trace_id'] = Variable<String>(lastTraceId.value);
+    }
+    if (quarantinedAt.present) {
+      map['quarantined_at'] = Variable<DateTime>(quarantinedAt.value);
+    }
+    if (quarantineNote.present) {
+      map['quarantine_note'] = Variable<String>(quarantineNote.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -14567,6 +15053,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
           ..write('nextRetryAt: $nextRetryAt, ')
           ..write('lastErrorCode: $lastErrorCode, ')
           ..write('lastErrorMessage: $lastErrorMessage, ')
+          ..write('serverDeadLetterId: $serverDeadLetterId, ')
+          ..write('lastTraceId: $lastTraceId, ')
+          ..write('quarantinedAt: $quarantinedAt, ')
+          ..write('quarantineNote: $quarantineNote, ')
           ..write('createdAt: $createdAt, ')
           ..write('syncedAt: $syncedAt')
           ..write(')'))
@@ -30777,6 +31267,11 @@ typedef $$InventoriesTableCreateCompanionBuilder =
       Value<double> stock,
       Value<double?> minimumStock,
       Value<double?> averageCost,
+      Value<double?> lastPurchaseCost,
+      Value<DateTime?> lastPurchasedAt,
+      Value<double?> totalValue,
+      Value<String> itemType,
+      Value<String?> categoryName,
       Value<String> unit,
       Value<int> rowid,
     });
@@ -30793,6 +31288,11 @@ typedef $$InventoriesTableUpdateCompanionBuilder =
       Value<double> stock,
       Value<double?> minimumStock,
       Value<double?> averageCost,
+      Value<double?> lastPurchaseCost,
+      Value<DateTime?> lastPurchasedAt,
+      Value<double?> totalValue,
+      Value<String> itemType,
+      Value<String?> categoryName,
       Value<String> unit,
       Value<int> rowid,
     });
@@ -30936,6 +31436,31 @@ class $$InventoriesTableFilterComposer
 
   ColumnFilters<double> get averageCost => $composableBuilder(
     column: $table.averageCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get lastPurchaseCost => $composableBuilder(
+    column: $table.lastPurchaseCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastPurchasedAt => $composableBuilder(
+    column: $table.lastPurchasedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalValue => $composableBuilder(
+    column: $table.totalValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemType => $composableBuilder(
+    column: $table.itemType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoryName => $composableBuilder(
+    column: $table.categoryName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -31099,6 +31624,31 @@ class $$InventoriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get lastPurchaseCost => $composableBuilder(
+    column: $table.lastPurchaseCost,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastPurchasedAt => $composableBuilder(
+    column: $table.lastPurchasedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalValue => $composableBuilder(
+    column: $table.totalValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemType => $composableBuilder(
+    column: $table.itemType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoryName => $composableBuilder(
+    column: $table.categoryName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get unit => $composableBuilder(
     column: $table.unit,
     builder: (column) => ColumnOrderings(column),
@@ -31190,6 +31740,29 @@ class $$InventoriesTableAnnotationComposer
 
   GeneratedColumn<double> get averageCost => $composableBuilder(
     column: $table.averageCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get lastPurchaseCost => $composableBuilder(
+    column: $table.lastPurchaseCost,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastPurchasedAt => $composableBuilder(
+    column: $table.lastPurchasedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalValue => $composableBuilder(
+    column: $table.totalValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get itemType =>
+      $composableBuilder(column: $table.itemType, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryName => $composableBuilder(
+    column: $table.categoryName,
     builder: (column) => column,
   );
 
@@ -31341,6 +31914,11 @@ class $$InventoriesTableTableManager
                 Value<double> stock = const Value.absent(),
                 Value<double?> minimumStock = const Value.absent(),
                 Value<double?> averageCost = const Value.absent(),
+                Value<double?> lastPurchaseCost = const Value.absent(),
+                Value<DateTime?> lastPurchasedAt = const Value.absent(),
+                Value<double?> totalValue = const Value.absent(),
+                Value<String> itemType = const Value.absent(),
+                Value<String?> categoryName = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InventoriesCompanion(
@@ -31355,6 +31933,11 @@ class $$InventoriesTableTableManager
                 stock: stock,
                 minimumStock: minimumStock,
                 averageCost: averageCost,
+                lastPurchaseCost: lastPurchaseCost,
+                lastPurchasedAt: lastPurchasedAt,
+                totalValue: totalValue,
+                itemType: itemType,
+                categoryName: categoryName,
                 unit: unit,
                 rowid: rowid,
               ),
@@ -31371,6 +31954,11 @@ class $$InventoriesTableTableManager
                 Value<double> stock = const Value.absent(),
                 Value<double?> minimumStock = const Value.absent(),
                 Value<double?> averageCost = const Value.absent(),
+                Value<double?> lastPurchaseCost = const Value.absent(),
+                Value<DateTime?> lastPurchasedAt = const Value.absent(),
+                Value<double?> totalValue = const Value.absent(),
+                Value<String> itemType = const Value.absent(),
+                Value<String?> categoryName = const Value.absent(),
                 Value<String> unit = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InventoriesCompanion.insert(
@@ -31385,6 +31973,11 @@ class $$InventoriesTableTableManager
                 stock: stock,
                 minimumStock: minimumStock,
                 averageCost: averageCost,
+                lastPurchaseCost: lastPurchaseCost,
+                lastPurchasedAt: lastPurchasedAt,
+                totalValue: totalValue,
+                itemType: itemType,
+                categoryName: categoryName,
                 unit: unit,
                 rowid: rowid,
               ),
@@ -39582,6 +40175,10 @@ typedef $$SyncOutboxTableCreateCompanionBuilder =
       Value<DateTime?> nextRetryAt,
       Value<String?> lastErrorCode,
       Value<String?> lastErrorMessage,
+      Value<String?> serverDeadLetterId,
+      Value<String?> lastTraceId,
+      Value<DateTime?> quarantinedAt,
+      Value<String?> quarantineNote,
       Value<DateTime> createdAt,
       Value<DateTime?> syncedAt,
     });
@@ -39598,6 +40195,10 @@ typedef $$SyncOutboxTableUpdateCompanionBuilder =
       Value<DateTime?> nextRetryAt,
       Value<String?> lastErrorCode,
       Value<String?> lastErrorMessage,
+      Value<String?> serverDeadLetterId,
+      Value<String?> lastTraceId,
+      Value<DateTime?> quarantinedAt,
+      Value<String?> quarantineNote,
       Value<DateTime> createdAt,
       Value<DateTime?> syncedAt,
     });
@@ -39663,6 +40264,26 @@ class $$SyncOutboxTableFilterComposer
 
   ColumnFilters<String> get lastErrorMessage => $composableBuilder(
     column: $table.lastErrorMessage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get serverDeadLetterId => $composableBuilder(
+    column: $table.serverDeadLetterId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastTraceId => $composableBuilder(
+    column: $table.lastTraceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get quarantinedAt => $composableBuilder(
+    column: $table.quarantinedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get quarantineNote => $composableBuilder(
+    column: $table.quarantineNote,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -39741,6 +40362,26 @@ class $$SyncOutboxTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get serverDeadLetterId => $composableBuilder(
+    column: $table.serverDeadLetterId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastTraceId => $composableBuilder(
+    column: $table.lastTraceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get quarantinedAt => $composableBuilder(
+    column: $table.quarantinedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get quarantineNote => $composableBuilder(
+    column: $table.quarantineNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -39808,6 +40449,26 @@ class $$SyncOutboxTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get serverDeadLetterId => $composableBuilder(
+    column: $table.serverDeadLetterId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastTraceId => $composableBuilder(
+    column: $table.lastTraceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get quarantinedAt => $composableBuilder(
+    column: $table.quarantinedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get quarantineNote => $composableBuilder(
+    column: $table.quarantineNote,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -39857,6 +40518,10 @@ class $$SyncOutboxTableTableManager
                 Value<DateTime?> nextRetryAt = const Value.absent(),
                 Value<String?> lastErrorCode = const Value.absent(),
                 Value<String?> lastErrorMessage = const Value.absent(),
+                Value<String?> serverDeadLetterId = const Value.absent(),
+                Value<String?> lastTraceId = const Value.absent(),
+                Value<DateTime?> quarantinedAt = const Value.absent(),
+                Value<String?> quarantineNote = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> syncedAt = const Value.absent(),
               }) => SyncOutboxCompanion(
@@ -39871,6 +40536,10 @@ class $$SyncOutboxTableTableManager
                 nextRetryAt: nextRetryAt,
                 lastErrorCode: lastErrorCode,
                 lastErrorMessage: lastErrorMessage,
+                serverDeadLetterId: serverDeadLetterId,
+                lastTraceId: lastTraceId,
+                quarantinedAt: quarantinedAt,
+                quarantineNote: quarantineNote,
                 createdAt: createdAt,
                 syncedAt: syncedAt,
               ),
@@ -39887,6 +40556,10 @@ class $$SyncOutboxTableTableManager
                 Value<DateTime?> nextRetryAt = const Value.absent(),
                 Value<String?> lastErrorCode = const Value.absent(),
                 Value<String?> lastErrorMessage = const Value.absent(),
+                Value<String?> serverDeadLetterId = const Value.absent(),
+                Value<String?> lastTraceId = const Value.absent(),
+                Value<DateTime?> quarantinedAt = const Value.absent(),
+                Value<String?> quarantineNote = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> syncedAt = const Value.absent(),
               }) => SyncOutboxCompanion.insert(
@@ -39901,6 +40574,10 @@ class $$SyncOutboxTableTableManager
                 nextRetryAt: nextRetryAt,
                 lastErrorCode: lastErrorCode,
                 lastErrorMessage: lastErrorMessage,
+                serverDeadLetterId: serverDeadLetterId,
+                lastTraceId: lastTraceId,
+                quarantinedAt: quarantinedAt,
+                quarantineNote: quarantineNote,
                 createdAt: createdAt,
                 syncedAt: syncedAt,
               ),

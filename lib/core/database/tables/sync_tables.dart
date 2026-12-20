@@ -24,13 +24,17 @@ class SyncOutbox extends Table {
   /// Original client occurrence timestamp (preserved for offline sales/shifts).
   DateTimeColumn get occurredAt => dateTime()();
 
-  /// pending | syncing | synced | failed
+  /// pending | syncing | synced | failed | quarantined
   TextColumn get status => text().withDefault(const Constant('pending'))();
 
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   DateTimeColumn get nextRetryAt => dateTime().nullable()();
   TextColumn get lastErrorCode => text().nullable()();
   TextColumn get lastErrorMessage => text().nullable()();
+  TextColumn get serverDeadLetterId => text().nullable()();
+  TextColumn get lastTraceId => text().nullable()();
+  DateTimeColumn get quarantinedAt => dateTime().nullable()();
+  TextColumn get quarantineNote => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get syncedAt => dateTime().nullable()();
 }

@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sollu_pos_client/core/database/database_provider.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
-import 'package:sollu_pos_client/features/pos/presentation/providers/pos_provider.dart';
 import 'package:sollu_pos_client/features/pos/presentation/providers/transaction_provider.dart';
-import 'package:sollu_pos_client/features/pos/presentation/widgets/product_display_helpers.dart';
 
 class DashboardKpiSummary {
   final double todaySales;
@@ -21,11 +20,36 @@ class DashboardKpiSummary {
   });
 }
 
+/// Counts active tracked inventory items whose effective local stock is <= 0 or <= minimum_stock
+/// (matching Web `StockQueryService::getSummary`).
+final dashboardLowOrOutStockCountProvider = StreamProvider<int>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db
+      .customSelect(
+        '''
+        SELECT COUNT(*) AS cnt
+        FROM inventories i
+        LEFT JOIN product_items pi ON pi.id = i.product_item_id
+        WHERE i.is_active = 1
+          AND COALESCE(pi.track_inventory, i.track_inventory) = 1
+          AND (
+            COALESCE(i.stock, 0.0) + COALESCE(
+              (SELECT SUM(delta_qty) FROM local_stock_reservations WHERE inventory_item_id = i.id),
+              0.0
+            )
+          ) <= COALESCE(i.minimum_stock, 0.0)
+        ''',
+        readsFrom: {db.inventories, db.productItems, db.localStockReservations},
+      )
+      .watchSingle()
+      .map((row) => row.read<int>('cnt'));
+});
+
 /// Lightweight reactive KPI provider for the Dashboard operational strip,
 /// computed strictly from local SQLite streams (zero network overhead).
 final dashboardKpiProvider = Provider<DashboardKpiSummary>((ref) {
   final txAsync = ref.watch(allTransactionsProvider);
-  final itemsAsync = ref.watch(productsManagementItemsProvider);
+  final lowOrOutAsync = ref.watch(dashboardLowOrOutStockCountProvider);
   final syncStatus = ref.watch(syncStatusProvider);
 
   final now = DateTime.now();
@@ -41,19 +65,10 @@ final dashboardKpiProvider = Provider<DashboardKpiSummary>((ref) {
     }
   }
 
-  int lowOrOutCount = 0;
-  for (final item in itemsAsync.value ?? const []) {
-    final cond = classifyProductStock(item);
-    if (cond == ProductStockCondition.low ||
-        cond == ProductStockCondition.out) {
-      lowOrOutCount++;
-    }
-  }
-
   return DashboardKpiSummary(
     todaySales: todaySales,
     todayTransactions: todayCount,
-    lowOrOutStockCount: lowOrOutCount,
+    lowOrOutStockCount: lowOrOutAsync.value ?? 0,
     pendingSyncCount: syncStatus.pendingCount,
     failedSyncCount: syncStatus.failedCount,
   );

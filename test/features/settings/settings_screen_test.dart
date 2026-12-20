@@ -269,6 +269,7 @@ void main() {
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
             secureStorageProvider.overrideWithValue(_FakeSecureStorageService()),
+            quarantinedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
             activeEmployeeProvider.overrideWith(
               () => _FixedActiveEmployeeNotifier({
                 'id': 'u-1',
@@ -336,6 +337,7 @@ void main() {
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
             secureStorageProvider.overrideWithValue(_FakeSecureStorageService()),
+            quarantinedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
             authNotifierProvider.overrideWith(() => spyAuth),
             storagePathsProvider.overrideWith((ref) async => const []),
             activeEmployeeProvider.overrideWith(

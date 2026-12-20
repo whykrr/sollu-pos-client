@@ -163,6 +163,11 @@ class Inventories extends Table {
   )(); // Saldo dari inventory_balances
   RealColumn get minimumStock => real().nullable()();
   RealColumn get averageCost => real().nullable()();
+  RealColumn get lastPurchaseCost => real().nullable()();
+  DateTimeColumn get lastPurchasedAt => dateTime().nullable()();
+  RealColumn get totalValue => real().nullable()();
+  TextColumn get itemType => text().withDefault(const Constant('variant_sku'))();
+  TextColumn get categoryName => text().nullable()();
   TextColumn get unit => text().withDefault(const Constant('Pcs'))();
 
   @override

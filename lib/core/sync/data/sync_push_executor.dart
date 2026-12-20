@@ -96,6 +96,10 @@ class SyncPushExecutor {
                 errorMessage:
                     res['error_message']?.toString() ??
                     'Operasi ditolak server',
+                serverDeadLetterId: res['dead_letter_id']?.toString(),
+                traceId:
+                    res['trace_id']?.toString() ?? data['trace_id']?.toString(),
+                retryable: res['retryable'] == true,
               );
             }
           }

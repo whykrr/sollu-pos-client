@@ -313,6 +313,7 @@ class PosRepository {
                     isActive: effectiveActive,
                     stock: stock,
                     unit: unit,
+                    itemType: 'variant_sku',
                   )
                 : null,
             product: Product(
@@ -790,6 +791,7 @@ class PosRepository {
                       isActive: effectiveActive,
                       stock: stock,
                       unit: unit,
+                      itemType: 'variant_sku',
                     )
                   : null,
               product: Product(
@@ -877,6 +879,7 @@ class PosRepository {
               isActive: effectiveActive,
               stock: stock,
               unit: unit,
+              itemType: 'variant_sku',
             )
           : null,
       product: Product(
@@ -1467,6 +1470,7 @@ class PosRepository {
               isActive: effectiveActive,
               stock: stock,
               unit: unit,
+              itemType: 'variant_sku',
             )
           : null,
       product: Product(

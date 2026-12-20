@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration {
@@ -421,6 +421,48 @@ class AppDatabase extends _$AppDatabase {
             SET user_id = (SELECT user_id FROM shifts WHERE shifts.id = shift_cash_logs.shift_id)
             WHERE user_id IS NULL;
           ''');
+        }
+        if (from < 25) {
+          final outboxCols = await customSelect(
+            "PRAGMA table_info('sync_outbox')",
+          ).get();
+          final outboxNames = outboxCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!outboxNames.contains('server_dead_letter_id')) {
+            await m.addColumn(syncOutbox, syncOutbox.serverDeadLetterId);
+          }
+          if (!outboxNames.contains('last_trace_id')) {
+            await m.addColumn(syncOutbox, syncOutbox.lastTraceId);
+          }
+          if (!outboxNames.contains('quarantined_at')) {
+            await m.addColumn(syncOutbox, syncOutbox.quarantinedAt);
+          }
+          if (!outboxNames.contains('quarantine_note')) {
+            await m.addColumn(syncOutbox, syncOutbox.quarantineNote);
+          }
+
+          final invCols = await customSelect(
+            "PRAGMA table_info('inventories')",
+          ).get();
+          final invNames = invCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!invNames.contains('last_purchase_cost')) {
+            await m.addColumn(inventories, inventories.lastPurchaseCost);
+          }
+          if (!invNames.contains('last_purchased_at')) {
+            await m.addColumn(inventories, inventories.lastPurchasedAt);
+          }
+          if (!invNames.contains('total_value')) {
+            await m.addColumn(inventories, inventories.totalValue);
+          }
+          if (!invNames.contains('item_type')) {
+            await m.addColumn(inventories, inventories.itemType);
+          }
+          if (!invNames.contains('category_name')) {
+            await m.addColumn(inventories, inventories.categoryName);
+          }
         }
       },
     );

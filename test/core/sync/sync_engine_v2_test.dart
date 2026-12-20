@@ -8,16 +8,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/network/api_endpoints.dart';
+import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
+import 'package:sollu_pos_client/core/services/error_logging_service.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
+import 'package:sollu_pos_client/core/services/secure_storage_service.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_outbox_dao.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_pull_executor.dart';
 import 'package:sollu_pos_client/core/sync/data/sync_push_executor.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
+import 'package:sollu_pos_client/core/sync/services/sync_diagnostic_service.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/pos/data/pos_repository.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
+
+class _FakeDioClient extends Fake implements DioClient {
+  @override
+  final Dio dio;
+  _FakeDioClient(this.dio);
+}
 
 class _FakeHttpAdapter implements HttpClientAdapter {
   Future<Map<String, dynamic>> Function(RequestOptions options)? onRequest;
@@ -895,6 +905,119 @@ void main() {
 
       await container.read(activeEmployeeProvider.notifier).refreshFromLocalDb(db);
       expect(container.read(activeEmployeeProvider), isNull);
+    },
+  );
+
+  test(
+    'Outbox DLQ tracking, quarantine releases reservations, restore/edit/delete work end-to-end',
+    () async {
+      await outboxDao.enqueueOperation(
+        idempotencyKey: 'op-stuck-1',
+        operationType: 'transaction.void',
+        entityId: 'tx-stuck-1',
+        payload: {'transaction_id': 'tx-stuck-1', 'supervisor_pin': '123456'},
+        occurredAt: DateTime.utc(2026, 12, 20, 1, 0),
+        stockReservations: const [
+          StockReservationInput(inventoryItemId: 'inv-1', deltaQty: -3.0),
+        ],
+      );
+
+      final entry = (await outboxDao.watchAllManageableOutbox().first).first;
+
+      // Server rejects with dead_letter_id + trace_id + AUTHORIZATION_ERROR (non-retryable)
+      await outboxDao.markOperationRejected(
+        entry: entry,
+        errorCode: 'AUTHORIZATION_ERROR',
+        errorMessage: 'Supervisor tidak valid',
+        serverDeadLetterId: 'dlq-srv-001',
+        traceId: 'trace-srv-001',
+        retryable: false,
+      );
+
+      var rows = await outboxDao.watchAllManageableOutbox().first;
+      expect(rows.length, 1);
+      expect(rows.first.status, 'failed');
+      expect(rows.first.serverDeadLetterId, 'dlq-srv-001');
+      expect(rows.first.lastTraceId, 'trace-srv-001');
+      expect(rows.first.nextRetryAt, isNull); // Permanent failure
+
+      // Quarantine releases local_stock_reservations and clears failed count
+      final resBefore = await outboxDao.getReservationsForOutboxKey('op-stuck-1');
+      expect(resBefore.length, 1);
+
+      await engine.quarantineItem(
+        'op-stuck-1',
+        note: 'Escalated to backend dev',
+      );
+      expect(await outboxDao.getQuarantinedCount(), 1);
+      expect(await outboxDao.getReservationsForOutboxKey('op-stuck-1'), isEmpty);
+
+      rows = await outboxDao.watchAllManageableOutbox().first;
+      expect(rows.first.status, 'quarantined');
+      expect(rows.first.quarantineNote, 'Escalated to backend dev');
+
+      // Restore back to pending
+      await engine.restoreFromQuarantine('op-stuck-1');
+      expect(await outboxDao.getQuarantinedCount(), 0);
+      rows = await outboxDao.watchAllManageableOutbox().first;
+      expect(rows.first.status, 'pending');
+      expect(rows.first.attempts, 0);
+
+      // Edit JSON payload & retry resets status to pending
+      await engine.updatePayloadAndRetry(
+        'op-stuck-1',
+        jsonEncode({'transaction_id': 'tx-stuck-1', 'reason': 'Fixed'}),
+      );
+      rows = await outboxDao.watchAllManageableOutbox().first;
+      expect(rows.first.status, 'pending');
+      expect(jsonDecode(rows.first.payloadJson)['reason'], 'Fixed');
+
+      // Permanent delete removes row
+      await engine.deleteOutboxItemPermanently('op-stuck-1');
+      expect(await outboxDao.watchAllManageableOutbox().first, isEmpty);
+    },
+  );
+
+  test(
+    'SyncDiagnosticService recursively redacts sensitive credentials in payloads',
+    () {
+      final svc = SyncDiagnosticService(
+        outboxDao: outboxDao,
+        errorLoggingService: ErrorLoggingService(_FakeDioClient(dio)),
+        outletSettingsService: settingsService,
+        secureStorage: SecureStorageService(),
+      );
+
+      final sanitized = svc.sanitizeJsonValue({
+        'transaction_id': 'tx-1',
+        'supervisor_pin': '998877',
+        'nested': {
+          'pin': '123456',
+          'password': 'secret',
+          'token': 'abc',
+          'access_token': 'def',
+          'authorization': 'Bearer xyz',
+          'hardware_signature': 'hw-sig',
+          'safe_field': 'ok',
+        },
+        'list': [
+          {'PIN': '111111', 'amount': 50000},
+        ],
+      }) as Map<String, dynamic>;
+
+      expect(sanitized['transaction_id'], 'tx-1');
+      expect(sanitized['supervisor_pin'], '[REDACTED]');
+      final nested = sanitized['nested'] as Map<String, dynamic>;
+      expect(nested['pin'], '[REDACTED]');
+      expect(nested['password'], '[REDACTED]');
+      expect(nested['token'], '[REDACTED]');
+      expect(nested['access_token'], '[REDACTED]');
+      expect(nested['authorization'], '[REDACTED]');
+      expect(nested['hardware_signature'], '[REDACTED]');
+      expect(nested['safe_field'], 'ok');
+      final list = sanitized['list'] as List;
+      expect((list.first as Map)['PIN'], '[REDACTED]');
+      expect((list.first as Map)['amount'], 50000);
     },
   );
 }

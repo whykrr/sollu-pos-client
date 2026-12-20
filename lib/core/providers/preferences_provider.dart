@@ -121,58 +121,6 @@ class FullscreenKioskNotifier extends Notifier<bool> {
   }
 }
 
-final productsViewModeProvider =
-    NotifierProvider<ProductsViewModeNotifier, String>(
-      ProductsViewModeNotifier.new,
-    );
-
-class ProductsViewModeNotifier extends Notifier<String> {
-  static const _key = 'products_screen_view_mode';
-
-  @override
-  String build() {
-    final prefs = ref.watch(sharedPreferencesProvider);
-    final raw = prefs.getString(_key);
-    if (raw == 'card' || raw == 'grid') return 'grid';
-    return 'table';
-  }
-
-  Future<void> setMode(String mode) async {
-    final normalized = mode == 'card'
-        ? 'grid'
-        : (mode == 'list' ? 'table' : mode);
-    if (normalized == 'table' || normalized == 'grid') {
-      final prefs = ref.read(sharedPreferencesProvider);
-      await prefs.setString(_key, normalized);
-      state = normalized;
-    }
-  }
-}
-
-final productsGroupingModeProvider =
-    NotifierProvider<ProductsGroupingModeNotifier, String>(
-      ProductsGroupingModeNotifier.new,
-    );
-
-class ProductsGroupingModeNotifier extends Notifier<String> {
-  static const _key = 'products_screen_grouping_mode';
-
-  @override
-  String build() {
-    final prefs = ref.watch(sharedPreferencesProvider);
-    final raw = prefs.getString(_key);
-    return raw == 'product' ? 'product' : 'variant';
-  }
-
-  Future<void> setMode(String mode) async {
-    if (mode == 'variant' || mode == 'product') {
-      final prefs = ref.read(sharedPreferencesProvider);
-      await prefs.setString(_key, mode);
-      state = mode;
-    }
-  }
-}
-
 final developerModeProvider = NotifierProvider<DeveloperModeNotifier, bool>(
   DeveloperModeNotifier.new,
 );

@@ -15,6 +15,16 @@ class ApiEndpoints {
   static const String syncV2Pull = '$posV2Prefix/sync/pull';
   static const String transactionsV2 = '$posV2Prefix/transactions';
 
+  // --- Inventory Items (V2 Hybrid: 1:1 Web Inventory > Barang) ---
+  static const String inventoryItemsV2 = '$posV2Prefix/inventory/items';
+  static String inventoryItemDetailV2(String id) => '$inventoryItemsV2/$id';
+  static String inventoryItemMovementsV2(String id) =>
+      '$inventoryItemsV2/$id/movements';
+  static String inventoryItemMinStockV2(String id) =>
+      '$inventoryItemsV2/$id/minimum-stock';
+  static String inventoryItemToggleTrackingV2(String id) =>
+      '$inventoryItemsV2/$id/toggle-tracking';
+
   // --- Stock Adjustments & Stock Freeze (V2 Hybrid) ---
   static const String stockAdjustmentsV2 = '$posV2Prefix/stock-adjustments';
   static String stockAdjustmentDetailV2(String id) => '$stockAdjustmentsV2/$id';

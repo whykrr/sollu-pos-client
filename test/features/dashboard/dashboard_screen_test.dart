@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/database/database_provider.dart';
+import 'package:sollu_pos_client/core/enums/inventory_item_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
@@ -24,6 +25,7 @@ import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/dashboard/presentation/pages/dashboard_screen.dart';
 import 'package:sollu_pos_client/features/dashboard/presentation/providers/dashboard_kpi_provider.dart';
+import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/feature_gating_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 import 'package:sollu_pos_client/features/shift/presentation/providers/shift_provider.dart';
@@ -100,6 +102,7 @@ void main() {
             failedSyncCount: 0,
           ),
         ),
+        myDraftCountProvider.overrideWith((ref) => Stream.value(0)),
         activeEmployeeProvider.overrideWith(
           () => _StaticEmployeeNotifier(employee),
         ),
@@ -128,7 +131,10 @@ void main() {
             'name': 'Budi',
             'role': 'Supervisor',
             'is_root_user': false,
-            'permissions': [InventoryAdjustmentPermissions.view],
+            'permissions': [
+              InventoryAdjustmentPermissions.view,
+              InventoryItemPermissions.view,
+            ],
           },
         ),
       );
@@ -149,14 +155,15 @@ void main() {
       expect(find.text('Status Sinkronisasi'), findsOneWidget);
       expect(find.text('Kasir'), findsOneWidget);
       expect(find.text('Riwayat Transaksi'), findsOneWidget);
-      expect(find.text('Data Produk'), findsOneWidget);
+      expect(find.text('Barang Inventori'), findsOneWidget);
+      expect(find.text('Data Produk'), findsNothing);
       expect(find.text('Penyesuaian Stok'), findsOneWidget);
       expect(find.text('Pengaturan'), findsOneWidget);
 
-      // Riwayat Transaksi is placed at #2 (between Kasir and Data Produk)
+      // Riwayat Transaksi is placed at #2 (between Kasir and Barang Inventori)
       final xKasir = tester.getTopLeft(find.text('Kasir')).dx;
       final xHistory = tester.getTopLeft(find.text('Riwayat Transaksi')).dx;
-      final xProducts = tester.getTopLeft(find.text('Data Produk')).dx;
+      final xProducts = tester.getTopLeft(find.text('Barang Inventori')).dx;
       expect(xKasir, lessThan(xHistory));
       expect(xHistory, lessThan(xProducts));
 
@@ -213,6 +220,47 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Penyesuaian Stok'), findsNothing);
+      expect(find.text('Barang Inventori'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Silent Gating hides Barang Inventori card when feature or RBAC permission is absent',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(
+        buildDashboard(
+          activeFeatures: ['pos'],
+          employee: {
+            'id': 'emp-root',
+            'name': 'Owner',
+            'role': 'Akun Utama',
+            'is_root_user': true,
+            'permissions': ['*'],
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Barang Inventori'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        buildDashboard(
+          activeFeatures: ['pos', 'inventory_management'],
+          employee: {
+            'id': 'emp-cashier',
+            'name': 'Kasir Biasa',
+            'role': 'Kasir',
+            'is_root_user': false,
+            'permissions': ['transaction.create'],
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Barang Inventori'), findsNothing);
     },
   );
 

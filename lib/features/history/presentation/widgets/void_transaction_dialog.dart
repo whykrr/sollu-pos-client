@@ -71,8 +71,11 @@ class _VoidTransactionDialogState extends ConsumerState<VoidTransactionDialog> {
 
     final activeEmployee = ref.read(activeEmployeeProvider);
     final actorUserId = activeEmployee?['id']?.toString();
+    final isRootUser = activeEmployee?.isRootUser ?? false;
+    final isOwner = activeEmployee?.isOwnerUser ?? false;
     final isSupervisor = activeEmployee?.isSupervisor() ?? false;
-    final hasDirectVoidPerm = activeEmployee?.hasPermission('transaction.void') ?? false;
+    final hasDirectVoidPerm =
+        activeEmployee?.hasPermission('transaction.void') ?? false;
 
     String? supervisorId;
     String? supervisorName;
@@ -81,37 +84,73 @@ class _VoidTransactionDialogState extends ConsumerState<VoidTransactionDialog> {
     String? supervisorAuthProof;
 
     final enableSupervisorPin = ref.read(enableSupervisorPinProvider);
-    if (enableSupervisorPin && !isSupervisor && !hasDirectVoidPerm) {
-      // Perlu otorisasi supervisor jika kasir tidak memiliki izin void (zero-plaintext HMAC proof)
-      final authResult = await SupervisorChallengeDialog.authorize(
-        context,
-        actionTitle: 'Otorisasi Void Transaksi',
-        requiredPermission: 'transaction.void',
-        excludeEmployeeId: widget.transaction.cashierId,
-        allowOwnerBypass: false,
-        proofAction: 'transaction.void',
-        proofEntityId: widget.transaction.id,
-      );
+    final allowOwnerBypass =
+        ref.read(inventorySodSettingsProvider).allowOwnerBypass;
 
-      if (!authResult.authorized) {
+    if (enableSupervisorPin) {
+      if (!isRootUser) {
+        final canSelfBypass = allowOwnerBypass && isOwner;
+        final isSelfCreated =
+            widget.transaction.cashierId != null &&
+            widget.transaction.cashierId!.isNotEmpty &&
+            widget.transaction.cashierId == actorUserId;
+        final needsOtherSupervisor =
+            (!isSupervisor && !hasDirectVoidPerm) ||
+            (isSelfCreated && !canSelfBypass);
+
+        // Wajib otorisasi supervisor dengan zero-plaintext HMAC proof device-bound
+        // agar backend memverifikasi identitas, izin, SoD, dan signature perangkat secara kriptografis.
+        final authResult = await SupervisorChallengeDialog.authorize(
+          context,
+          actionTitle: needsOtherSupervisor
+              ? 'Otorisasi Void Transaksi'
+              : 'Konfirmasi PIN Otorisasi Void',
+          requiredPermission: 'transaction.void',
+          excludeEmployeeId:
+              canSelfBypass ? null : widget.transaction.cashierId,
+          allowOwnerBypass: allowOwnerBypass,
+          proofAction: 'transaction.void',
+          proofEntityId: widget.transaction.id,
+        );
+
+        if (!authResult.authorized) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Otorisasi supervisor dibatalkan atau ditolak.'),
+                backgroundColor: SolluColors.warning,
+              ),
+            );
+          }
+          return;
+        }
+
+        supervisorId = authResult.supervisorId;
+        supervisorName = authResult.supervisorName;
+        supervisorPin = authResult.pin;
+        supervisorAuthorizedAt = authResult.authorizedAt;
+        supervisorAuthProof = authResult.authProof;
+      } else {
+        // Root user selalu bypass mutlak tanpa challenge PIN.
+        supervisorId = actorUserId;
+        supervisorName = activeEmployee?['name']?.toString();
+      }
+    } else {
+      // enable_supervisor_pin == false: cukup izin transaction.void / supervisi tanpa blokir self-void.
+      if (!isRootUser && !isSupervisor && !hasDirectVoidPerm) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Otorisasi supervisor dibatalkan atau ditolak.'),
-              backgroundColor: SolluColors.warning,
+              content: Text(
+                'Anda tidak memiliki izin untuk membatalkan transaksi (transaction.void).',
+              ),
+              backgroundColor: SolluColors.danger,
             ),
           );
         }
         return;
       }
-
-      supervisorId = authResult.supervisorId;
-      supervisorName = authResult.supervisorName;
-      supervisorPin = authResult.pin;
-      supervisorAuthorizedAt = authResult.authorizedAt;
-      supervisorAuthProof = authResult.authProof;
-    } else {
-      supervisorId = actorUserId;
+      // Jangan mengirim supervisorId semu tanpa bukti otorisasi agar payload selaras dengan kontrak server.
       supervisorName = activeEmployee?['name']?.toString();
     }
 

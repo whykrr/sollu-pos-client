@@ -174,6 +174,52 @@ class SyncEngine {
     );
   }
 
+  /// Quarantines a stuck outbox item, releasing its stock reservations and clearing error badges.
+  Future<void> quarantineItem(
+    String idempotencyKey, {
+    required String note,
+  }) async {
+    await _outboxDao.quarantineItem(idempotencyKey, note: note);
+    await _refreshCountsAndState();
+    _onDataRefreshed?.call();
+  }
+
+  /// Restores a quarantined outbox item back to `pending` and triggers push immediately.
+  Future<SyncRunResult> restoreFromQuarantine(String idempotencyKey) async {
+    await _outboxDao.restoreFromQuarantine(idempotencyKey);
+    await _refreshCountsAndState();
+    return _execute(
+      trigger: SyncTrigger.retry,
+      push: true,
+      pull: false,
+      fullPull: false,
+      ignoreBackoff: true,
+    );
+  }
+
+  /// Patches an outbox entry's JSON payload and retries push immediately.
+  Future<SyncRunResult> updatePayloadAndRetry(
+    String idempotencyKey,
+    String newPayloadJson,
+  ) async {
+    await _outboxDao.updatePayloadAndRetry(idempotencyKey, newPayloadJson);
+    await _refreshCountsAndState();
+    return _execute(
+      trigger: SyncTrigger.retry,
+      push: true,
+      pull: false,
+      fullPull: false,
+      ignoreBackoff: true,
+    );
+  }
+
+  /// Permanently removes an outbox entry and its local stock reservations.
+  Future<void> deleteOutboxItemPermanently(String idempotencyKey) async {
+    await _outboxDao.deleteOutboxItemPermanently(idempotencyKey);
+    await _refreshCountsAndState();
+    _onDataRefreshed?.call();
+  }
+
   Future<void> resetStateOnUnpair() async {
     _startupSyncStarted = false;
     await _outboxDao.clearSyncState();
@@ -381,6 +427,7 @@ class SyncEngine {
         .where((e) => e.status == 'pending' || e.status == 'syncing')
         .length;
     final failedCount = unsynced.where((e) => e.status == 'failed').length;
+    final quarantinedCount = await _outboxDao.getQuarantinedCount();
     final syncState = await _outboxDao.getSyncState();
 
     final resolvedPhase =
@@ -395,6 +442,7 @@ class SyncEngine {
             : (pendingCount > 0 ? '$pendingCount menunggu sinkron' : 'Tersinkron'),
         pendingCount: pendingCount,
         failedCount: failedCount,
+        quarantinedCount: quarantinedCount,
         lastSuccessSyncAt: syncState?.lastSuccessSyncAt,
         serverCursor: syncState?.serverCursor,
         lastError: clearError ? null : (overrideError ?? syncState?.lastError),

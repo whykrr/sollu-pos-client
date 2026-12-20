@@ -24,6 +24,7 @@ class _RecordingErrorLoggingService extends Fake
     dynamic exception,
     StackTrace? stackTrace, {
     Map<String, dynamic>? extraContext,
+    bool forceSend = false,
     bool? releaseModeOverride,
   }) async {
     calls.add({

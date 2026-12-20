@@ -34,11 +34,13 @@ class ErrorLoggingService {
     StackTrace? stackTrace, {
     Map<String, dynamic>? extraContext,
     bool? releaseModeOverride,
+    bool forceSend = false,
   }) async {
     final isRelease = releaseModeOverride ?? kReleaseMode;
 
-    // Only forward/persist production logs when running in release mode
-    if (!isRelease) {
+    // Only forward/persist production logs when running in release mode,
+    // unless explicitly requested via Developer Mode manual diagnostics.
+    if (!isRelease && !forceSend) {
       debugPrint(
         'ErrorLoggingService: Not in release mode, ignoring error log.',
       );

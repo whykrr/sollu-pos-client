@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/providers/preferences_provider.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
+import 'package:sollu_pos_client/core/sync/services/sync_diagnostic_service.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/features/settings/presentation/widgets/developer_outbox_inspector_dialog.dart';
 
 /// Pusat Sinkronisasi terpusat untuk memantau antrean pengiriman,
 /// mencoba ulang data tertunda, dan melihat riwayat sinkronisasi.
@@ -33,6 +37,7 @@ class _SyncCenterDialogState extends ConsumerState<SyncCenterDialog> {
     final outboxAsync = ref.watch(unsyncedOutboxStreamProvider);
     final logsAsync = ref.watch(syncActivityLogsProvider);
     final syncStateAsync = ref.watch(syncStateStreamProvider);
+    final isDeveloperMode = ref.watch(developerModeProvider);
 
     final lastSuccess =
         (syncStateAsync.value?.lastSuccessSyncAt ?? status.lastSuccessSyncAt)
@@ -205,6 +210,31 @@ class _SyncCenterDialogState extends ConsumerState<SyncCenterDialog> {
                             ),
                             icon: const Icon(Icons.replay_rounded, size: 18),
                             label: const Text('Coba Ulang Semua'),
+                          ),
+                        if (isDeveloperMode)
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              DeveloperOutboxInspectorDialog.show(context);
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: SolluColors.warning,
+                              side: const BorderSide(
+                                color: SolluColors.warning,
+                              ),
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.bug_report_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Inspector Developer'),
                           ),
                       ],
                     ),
@@ -540,8 +570,71 @@ class _OutboxListSection extends StatelessWidget {
                               fontSize: 12,
                               color: SolluColors.danger,
                             ),
-                            maxLines: 2,
+                            maxLines: 3,
                             overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                        if (isFailed) ...[
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (item.lastErrorCode != null &&
+                                  item.lastErrorCode!.isNotEmpty)
+                                _StatusChip(
+                                  label: 'Kode: ${item.lastErrorCode}',
+                                  color: SolluColors.danger,
+                                ),
+                              if (item.lastTraceId != null &&
+                                  item.lastTraceId!.isNotEmpty)
+                                _StatusChip(
+                                  label:
+                                      'Ref: ${item.lastTraceId!.substring(0, item.lastTraceId!.length.clamp(0, 8))}',
+                                  color: SolluColors.textMuted,
+                                ),
+                              if (item.serverDeadLetterId != null &&
+                                  item.serverDeadLetterId!.isNotEmpty)
+                                const _StatusChip(
+                                  label: 'Tercatat di Server',
+                                  color: SolluColors.success,
+                                ),
+                              InkWell(
+                                onTap: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(
+                                      text: SyncDiagnosticService
+                                          .formatErrorReference(item),
+                                    ),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Info referensi error disalin.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(6),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    'Salin Info',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: SolluColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ],

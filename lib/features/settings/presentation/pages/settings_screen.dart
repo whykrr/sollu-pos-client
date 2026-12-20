@@ -20,7 +20,9 @@ import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart'
 import 'package:sollu_pos_client/features/pos/presentation/providers/pos_mode_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/printer_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/widgets/device_unpair_dialog.dart';
+import 'package:sollu_pos_client/features/settings/presentation/widgets/developer_outbox_inspector_dialog.dart';
 import 'package:sollu_pos_client/features/settings/presentation/widgets/force_clear_local_data_dialog.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -777,6 +779,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool isWindows,
   }) {
     final storagePathsAsync = ref.watch(storagePathsProvider);
+    final syncStatus = ref.watch(syncStatusProvider);
+    final quarantinedCount =
+        ref.watch(quarantinedOutboxCountProvider).value ?? 0;
 
     return _buildCardContainer(
       child: Padding(
@@ -895,6 +900,83 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 10),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            const Text(
+              'Diagnostik & Pemulihan Sinkronisasi',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: SolluColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 8),
+            InkWell(
+              key: const Key('developer_outbox_inspector_tile'),
+              onTap: () => DeveloperOutboxInspectorDialog.show(context),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: (syncStatus.hasFailed || quarantinedCount > 0
+                          ? SolluColors.warning
+                          : SolluColors.primary)
+                      .withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: (syncStatus.hasFailed || quarantinedCount > 0
+                            ? SolluColors.warning
+                            : SolluColors.primary)
+                        .withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    _buildLeadingIcon(
+                      icon: Icons.bug_report_outlined,
+                      color: syncStatus.hasFailed || quarantinedCount > 0
+                          ? SolluColors.warning
+                          : SolluColors.primary,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Inspeksi & Pemulihan Antrean Sinkronisasi',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: SolluColors.textDark,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Gagal: ${syncStatus.failedCount} • Menunggu: ${syncStatus.pendingCount} • Karantina: $quarantinedCount',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: syncStatus.hasFailed
+                                  ? SolluColors.danger
+                                  : SolluColors.textMuted,
+                              fontWeight: syncStatus.hasFailed
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: SolluColors.textMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             const Divider(height: 1),
             const SizedBox(height: 14),
             const Text(
