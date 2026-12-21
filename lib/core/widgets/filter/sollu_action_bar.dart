@@ -10,6 +10,7 @@ class SolluActionBar extends StatefulWidget {
   final List<Widget> filters;
   final Widget? search;
   final List<Widget> tools;
+  final Widget? refreshAction;
   final Widget? primaryAction;
   final double spacing;
 
@@ -18,6 +19,7 @@ class SolluActionBar extends StatefulWidget {
     this.filters = const [],
     this.search,
     this.tools = const [],
+    this.refreshAction,
     this.primaryAction,
     this.spacing = 8.0,
   });
@@ -147,6 +149,10 @@ class _SolluActionBarState extends State<SolluActionBar> {
       if (items.isNotEmpty) items.add(SizedBox(width: widget.spacing));
       items.add(tool);
     }
+    if (widget.refreshAction != null) {
+      if (items.isNotEmpty) items.add(SizedBox(width: widget.spacing));
+      items.add(widget.refreshAction!);
+    }
     if (widget.primaryAction != null) {
       if (items.isNotEmpty) items.add(SizedBox(width: widget.spacing));
       items.add(widget.primaryAction!);
@@ -165,17 +171,25 @@ class _SolluActionBarState extends State<SolluActionBar> {
             ...widget.filters,
             ...widget.tools,
           ];
+          final hasTopRow =
+              widget.search != null ||
+              widget.refreshAction != null ||
+              widget.primaryAction != null;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.search != null || widget.primaryAction != null)
+              if (hasTopRow)
                 Row(
                   children: [
                     if (widget.search != null)
                       Expanded(child: widget.search!)
                     else
                       const Spacer(),
+                    if (widget.refreshAction != null) ...[
+                      SizedBox(width: widget.spacing),
+                      widget.refreshAction!,
+                    ],
                     if (widget.primaryAction != null) ...[
                       SizedBox(width: widget.spacing),
                       widget.primaryAction!,
@@ -183,7 +197,7 @@ class _SolluActionBarState extends State<SolluActionBar> {
                   ],
                 ),
               if (secondaryItems.isNotEmpty) ...[
-                if (widget.search != null || widget.primaryAction != null)
+                if (hasTopRow)
                   const SizedBox(height: 8),
                 _buildFilterTrack(secondaryItems),
               ],

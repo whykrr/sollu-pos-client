@@ -13,6 +13,7 @@ import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/utils/currency_formatter.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_action_bar.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_dropdown.dart';
+import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_refresh_button.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_segmented.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/history_data_table.dart';
@@ -768,8 +769,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     controller: _searchController,
                     focusNode: _searchFocusNode,
                     value: filter.query,
-                    placeholder: 'Cari no. transaksi / invoice...',
-                    width: 220,
+                    placeholder: 'Cari no. transaksi...',
+                    width: 160,
                     onChanged: (val) {
                       ref
                           .read(transactionFilterProvider.notifier)
@@ -806,6 +807,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         ),
                       ),
                   ],
+                  refreshAction: SolluFilterRefreshButton(
+                    isLoading: _isLoadingRemote,
+                    onPressed: () => _fetchRemoteHistory(page: 1),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),

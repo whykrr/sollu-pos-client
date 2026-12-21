@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
+import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_refresh_button.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conversion_repository.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/pages/stock_conversions_screen.dart';
@@ -41,6 +44,8 @@ class _FakeStockConversionRepository extends Fake
   List<ConversionTemplateModel> templates = const [];
   List<StockConversionRow> localConversions = const [];
   StockConversionWithItems? detailResult;
+  int fetchRemoteCalls = 0;
+  Completer<void>? pendingFetch;
 
   @override
   String? get currentOutletId => 'outlet-a';
@@ -75,6 +80,10 @@ class _FakeStockConversionRepository extends Fake
     int page = 1,
     int perPage = 25,
   }) async {
+    fetchRemoteCalls++;
+    if (pendingFetch != null && !pendingFetch!.isCompleted) {
+      await pendingFetch!.future;
+    }
     return const RemoteConversionFetchResult(success: true);
   }
 
@@ -645,6 +654,65 @@ void main() {
         expect(find.text('Daftar Bahan Sumber (Minimal 2 SKU)'), findsOneWidget);
         expect(find.text('Barang Hasil Bundling / Assembly (1 SKU)'), findsOneWidget);
         expect(find.text('Pengali Batch'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'StockConversionsScreen toolbar reload button re-fetches remote conversions on desktop and mobile',
+      (tester) async {
+        for (final size in const [Size(1280, 900), Size(390, 844)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          final fakeRepo = _FakeStockConversionRepository();
+
+          await tester.pumpWidget(
+            ProviderScope(
+              key: UniqueKey(),
+              overrides: [
+                stockConversionRepositoryProvider.overrideWithValue(fakeRepo),
+                inventoryConversionPolicyProvider.overrideWithValue(
+                  _makePolicy(allowCrossOutlet: true),
+                ),
+                syncEngineProvider.overrideWithValue(_FakeSyncEngine()),
+                syncStatusProvider.overrideWith(_FixedSyncStatusNotifier.new),
+              ],
+              child: const MaterialApp(home: StockConversionsScreen()),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(fakeRepo.fetchRemoteCalls, 1);
+          final refreshFinder = find.byType(SolluFilterRefreshButton);
+          expect(refreshFinder, findsOneWidget);
+
+          final gate = Completer<void>();
+          fakeRepo.pendingFetch = gate;
+          await tester.tap(refreshFinder);
+          await tester.pump();
+
+          expect(fakeRepo.fetchRemoteCalls, 2);
+          expect(
+            find.descendant(
+              of: refreshFinder,
+              matching: find.byType(CircularProgressIndicator),
+            ),
+            findsOneWidget,
+          );
+
+          gate.complete();
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: refreshFinder,
+              matching: find.byIcon(Icons.refresh_rounded),
+            ),
+            findsOneWidget,
+          );
+        }
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
       },
     );
   });

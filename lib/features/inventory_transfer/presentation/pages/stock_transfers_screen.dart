@@ -16,6 +16,7 @@ import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/widgets/inventory/initiation_type_selector.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_action_bar.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_dropdown.dart';
+import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_refresh_button.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
@@ -520,6 +521,10 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                         ),
                       ),
                   ],
+                  refreshAction: SolluFilterRefreshButton(
+                    isLoading: _isLoadingRemote,
+                    onPressed: () => _fetchRemote(page: 1),
+                  ),
                   primaryAction: policy.canCreate
                       ? ElevatedButton.icon(
                           onPressed: policy.isStockFrozen

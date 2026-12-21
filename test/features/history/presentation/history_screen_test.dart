@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -18,6 +19,7 @@ import 'package:sollu_pos_client/core/sync/engine/sync_engine.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
+import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_refresh_button.dart';
 import 'package:sollu_pos_client/features/auth/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/history/presentation/pages/history_screen.dart';
 import 'package:sollu_pos_client/features/history/presentation/widgets/history_data_table.dart';
@@ -62,6 +64,7 @@ class _FixedSyncStatusNotifier extends SyncStatusNotifier {
 
 class _FakeHttpClientAdapter implements HttpClientAdapter {
   ResponseBody Function(RequestOptions options)? handler;
+  Future<ResponseBody> Function(RequestOptions options)? asyncHandler;
 
   @override
   Future<ResponseBody> fetch(
@@ -69,6 +72,9 @@ class _FakeHttpClientAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (asyncHandler != null) {
+      return asyncHandler!(options);
+    }
     if (handler != null) {
       return handler!(options);
     }
@@ -718,6 +724,95 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Metode: QRIS + Tunai'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'HistoryScreen renders reload button in toolbar and tapping it re-fetches remote history without triggering SyncEngine',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var remoteFetchCount = 0;
+      Completer<void>? gate;
+      fakeAdapter.asyncHandler = (options) async {
+        remoteFetchCount++;
+        final currentGate = gate;
+        if (currentGate != null && !currentGate.isCompleted) {
+          await currentGate.future;
+        }
+        return ResponseBody.fromString(
+          jsonEncode({
+            'status': 'success',
+            'data': {
+              'transactions': [],
+              'meta': {
+                'current_page': 1,
+                'last_page': 1,
+                'per_page': 30,
+                'total': 0,
+                'has_more': false,
+              },
+            },
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      };
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            syncEngineProvider.overrideWithValue(fakeSyncEngine),
+            dioClientProvider.overrideWithValue(dioClient),
+            syncStatusProvider.overrideWith(
+              () => _FixedSyncStatusNotifier(
+                const SyncStatusState(isOnline: true),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: HistoryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(remoteFetchCount, 1);
+      final refreshFinder = find.byType(SolluFilterRefreshButton);
+      expect(refreshFinder, findsOneWidget);
+
+      gate = Completer<void>();
+      await tester.tap(refreshFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(remoteFetchCount, 2);
+      expect(
+        find.descendant(
+          of: refreshFinder,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: refreshFinder,
+          matching: find.byIcon(Icons.refresh_rounded),
+        ),
+        findsOneWidget,
+      );
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 50));
