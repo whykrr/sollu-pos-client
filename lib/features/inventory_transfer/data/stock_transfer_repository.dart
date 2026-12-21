@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/network/api_endpoints.dart';
 import 'package:sollu_pos_client/core/network/dio_client.dart';
@@ -148,6 +149,9 @@ class StockTransferRepository {
       final meta = data['meta'] is Map
           ? Map<String, dynamic>.from(data['meta'] as Map)
           : const <String, dynamic>{};
+      final summary = data['summary'] is Map
+          ? Map<String, dynamic>.from(data['summary'] as Map)
+          : const <String, dynamic>{};
 
       return RemoteTransferFetchResult(
         success: true,
@@ -155,6 +159,9 @@ class StockTransferRepository {
         totalRemote: _parseInt(meta['total'], fallback: transferMaps.length),
         currentPage: _parseInt(meta['current_page'], fallback: page),
         hasMore: meta['has_more'] == true,
+        incomingRequestsCount: summary.containsKey('incoming_requests')
+            ? _parseInt(summary['incoming_requests'])
+            : null,
       );
     } on DioException catch (e) {
       return RemoteTransferFetchResult(
@@ -232,12 +239,20 @@ class StockTransferRepository {
 
   Future<List<TransferableInventoryItem>> searchTransferableItems({
     String? actorId,
+    String? outletId,
+    StockInitiationType initiationType = StockInitiationType.push,
     String query = '',
     int limit = 40,
   }) async {
     final params = <String, dynamic>{'limit': limit};
     if (actorId != null && actorId.isNotEmpty) {
       params['actor_id'] = actorId;
+    }
+    if (outletId != null && outletId.isNotEmpty) {
+      params['outlet_id'] = outletId;
+    }
+    if (initiationType.isPull) {
+      params['initiation_type'] = initiationType.value;
     }
     if (query.trim().isNotEmpty) {
       params['query'] = query.trim();
@@ -266,20 +281,27 @@ class StockTransferRepository {
 
   Future<TransferActionResult> createTransfer({
     required String actorId,
-    required String toOutletId,
+    String? toOutletId,
+    String? fromOutletId,
+    StockInitiationType initiationType = StockInitiationType.push,
     required List<({String inventoryItemId, double qty})> items,
     bool isDraft = false,
     String? notes,
     String? draftId,
   }) async {
     try {
+      final isPull = initiationType.isPull;
       final response = await _dioClient.dio.post(
         ApiEndpoints.stockTransfersV2,
         data: {
           if (!isDraft && draftId != null && draftId.isNotEmpty)
             'draft_id': draftId,
           'actor_id': actorId,
-          'to_outlet_id': toOutletId,
+          'initiation_type': initiationType.value,
+          if (isPull && fromOutletId != null && fromOutletId.isNotEmpty)
+            'from_outlet_id': fromOutletId,
+          if (!isPull && toOutletId != null && toOutletId.isNotEmpty)
+            'to_outlet_id': toOutletId,
           'submit_action': isDraft ? 'draft' : 'submit',
           'is_draft': isDraft,
           if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
@@ -336,7 +358,9 @@ class StockTransferRepository {
   Future<TransferActionResult> updateTransfer({
     required String id,
     required String actorId,
-    required String toOutletId,
+    String? toOutletId,
+    String? fromOutletId,
+    StockInitiationType? initiationType,
     required List<({String inventoryItemId, double qty})> items,
     bool isDraft = false,
     String? notes,
@@ -344,12 +368,19 @@ class StockTransferRepository {
     try {
       final existing = await getLocalTransferDetail(id);
       final isRejected = existing?.statusEnum == StockTransferStatus.rejected;
+      final effectiveInitiation =
+          initiationType ??
+          StockInitiationType.fromValue(existing?.header.initiationType);
+      final isPull = effectiveInitiation.isPull;
       final effectiveIsDraft = isRejected ? false : isDraft;
       final response = await _dioClient.dio.put(
         ApiEndpoints.stockTransferDetailV2(id),
         data: {
           'actor_id': actorId,
-          'to_outlet_id': toOutletId,
+          if (isPull && fromOutletId != null && fromOutletId.isNotEmpty)
+            'from_outlet_id': fromOutletId,
+          if (!isPull && toOutletId != null && toOutletId.isNotEmpty)
+            'to_outlet_id': toOutletId,
           'submit_action': effectiveIsDraft ? 'draft' : 'submit',
           'is_draft': effectiveIsDraft,
           if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
@@ -442,6 +473,8 @@ class StockTransferRepository {
     required String actorId,
     String? supervisorId,
     String? supervisorPin,
+    String? notes,
+    List<({String id, double qty, String? fulfillmentNote})>? adjustedItems,
   }) async {
     return _postMutationAction(
       endpoint: ApiEndpoints.stockTransferApproveV2(id),
@@ -452,6 +485,19 @@ class StockTransferRepository {
           'supervisor_id': supervisorId,
         if (supervisorPin != null && supervisorPin.isNotEmpty)
           'supervisor_pin': supervisorPin,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        if (adjustedItems != null && adjustedItems.isNotEmpty)
+          'items': adjustedItems
+              .map(
+                (i) => {
+                  'id': i.id,
+                  'qty': i.qty,
+                  if (i.fulfillmentNote != null &&
+                      i.fulfillmentNote!.trim().isNotEmpty)
+                    'fulfillment_note': i.fulfillmentNote!.trim(),
+                },
+              )
+              .toList(),
       },
       fallbackMessage: 'Mutasi stok berhasil disetujui.',
     );
@@ -630,6 +676,9 @@ class StockTransferRepository {
                 transferMode: Value(
                   m['transfer_mode']?.toString() ?? 'direct',
                 ),
+                initiationType: Value(
+                  m['initiation_type']?.toString() ?? 'push',
+                ),
                 status: Value(m['status']?.toString() ?? 'draft'),
                 requiresApproval: Value(m['requires_approval'] == true),
                 notes: Value(m['notes']?.toString()),
@@ -684,6 +733,12 @@ class StockTransferRepository {
                     barcode: Value(item['barcode']?.toString()),
                     uom: Value(item['uom']?.toString() ?? 'Pcs'),
                     qty: Value(_parseDouble(item['qty'])),
+                    qtyRequested: Value(
+                      _parseNullableDouble(item['qty_requested']),
+                    ),
+                    fulfillmentNote: Value(
+                      item['fulfillment_note']?.toString(),
+                    ),
                     qtyReceived: Value(_parseDouble(item['qty_received'])),
                     qtyDifference: Value(_parseDouble(item['qty_difference'])),
                     differenceReason: Value(

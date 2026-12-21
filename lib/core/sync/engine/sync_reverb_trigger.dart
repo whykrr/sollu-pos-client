@@ -25,11 +25,16 @@ class SyncReverbTrigger {
   Timer? _pingTimer;
 
   final Set<String> _coalescedEntities = {};
+  final StreamController<Set<String>> _entityNudgeController =
+      StreamController<Set<String>>.broadcast();
   String? _outletId;
   bool _disposed = false;
   int _reconnectAttempt = 0;
 
   SyncReverbTrigger(this._dio, this._syncEngine);
+
+  /// Broadcast stream emitting raw entity names from each `pos.catalog.nudge` event.
+  Stream<Set<String>> get onEntitiesNudged => _entityNudgeController.stream;
 
   void connect({required String outletId}) {
     if (_disposed || outletId.isEmpty) return;
@@ -124,11 +129,18 @@ class SyncReverbTrigger {
             ? jsonDecode(decoded['data']) as Map<String, dynamic>
             : (decoded['data'] as Map<String, dynamic>? ?? {});
         final entitiesRaw = data['entities'];
+        final received = <String>{};
         if (entitiesRaw is List) {
           for (final e in entitiesRaw) {
             final s = e.toString().trim();
-            if (s.isNotEmpty) _coalescedEntities.add(s);
+            if (s.isNotEmpty) {
+              _coalescedEntities.add(s);
+              received.add(s);
+            }
           }
+        }
+        if (received.isNotEmpty && !_entityNudgeController.isClosed) {
+          _entityNudgeController.add(Set<String>.unmodifiable(received));
         }
         _scheduleDebouncedSync();
       }
@@ -207,5 +219,6 @@ class SyncReverbTrigger {
   void dispose() {
     _disposed = true;
     disconnect();
+    unawaited(_entityNudgeController.close());
   }
 }

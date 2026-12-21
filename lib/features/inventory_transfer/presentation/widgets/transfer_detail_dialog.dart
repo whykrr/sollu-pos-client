@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/widgets/inventory/initiation_type_selector.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/providers/stock_adjustment_providers.dart'
     show authorizeInventoryAction;
@@ -136,10 +137,19 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
     StockTransferWithItems detail,
     InventoryTransferAccessPolicy policy,
   ) async {
+    List<({String id, double qty, String? fulfillmentNote})>? adjustedItems;
+    if (policy.canAdjustFulfillment(detail.header)) {
+      final result = await _promptFulfillmentAdjustment(detail);
+      if (result == null || !mounted) return;
+      adjustedItems = result;
+    }
+
     final auth = await authorizeInventoryAction(
       context,
       needsSupervisorPin: policy.needsSupervisorPinForApprove(detail.header),
-      actionTitle: 'Otorisasi Persetujuan Mutasi',
+      actionTitle: detail.statusEnum == StockTransferStatus.requested
+          ? 'Otorisasi Validasi Permintaan Stok'
+          : 'Otorisasi Persetujuan Mutasi',
       requiredPermission: InventoryTransferPermissions.validate,
       excludeEmployeeId: policy.isBlockedBySelfApprovalSod(detail.header)
           ? policy.activeEmployeeId
@@ -159,10 +169,193 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
           actorId: actorId,
           supervisorId: auth.supervisorId,
           supervisorPin: auth.supervisorPin,
+          adjustedItems: adjustedItems,
         );
     if (!mounted) return;
     setState(() => _isProcessing = false);
     _showResult(res);
+  }
+
+  Future<List<({String id, double qty, String? fulfillmentNote})>?>
+  _promptFulfillmentAdjustment(StockTransferWithItems detail) async {
+    final qtyCtrls = <String, TextEditingController>{};
+    final noteCtrls = <String, TextEditingController>{};
+    for (final item in detail.items) {
+      final maxQty = item.qtyRequested ?? item.qty;
+      qtyCtrls[item.id] = TextEditingController(
+        text: StockTransferPdfService.formatQty(maxQty),
+      );
+      noteCtrls[item.id] = TextEditingController(
+        text: item.fulfillmentNote ?? '',
+      );
+    }
+
+    String? validationError;
+    final res =
+        await showDialog<
+          List<({String id, double qty, String? fulfillmentNote})>
+        >(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => StatefulBuilder(
+            builder: (ctx, setModalState) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              title: const Text(
+                'Validasi & Penyesuaian Qty Kirim',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              content: SizedBox(
+                width: 520,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Anda dapat menurunkan jumlah kirim apabila stok gudang terbatas (0 < Qty ≤ Qty Diminta).',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SolluColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 320),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: detail.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          final item = detail.items[idx];
+                          final maxQty = item.qtyRequested ?? item.qty;
+                          return Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: SolluColors.background,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: SolluColors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${item.name} (Diminta: ${StockTransferPdfService.formatQty(maxQty)} ${item.uom})',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 110,
+                                      child: TextField(
+                                        controller: qtyCtrls[item.id],
+                                        keyboardType:
+                                            const TextInputType.numberWithOptions(
+                                              decimal: true,
+                                            ),
+                                        decoration: InputDecoration(
+                                          labelText: 'Qty Kirim',
+                                          isDense: true,
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: noteCtrls[item.id],
+                                        decoration: InputDecoration(
+                                          labelText:
+                                              'Catatan penyesuaian (opsional)',
+                                          isDense: true,
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    if (validationError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        validationError!,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: SolluColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    final out =
+                        <({String id, double qty, String? fulfillmentNote})>[];
+                    for (final item in detail.items) {
+                      final maxQty = item.qtyRequested ?? item.qty;
+                      final parsed =
+                          double.tryParse(
+                            qtyCtrls[item.id]!.text.replaceAll(',', '.'),
+                          ) ??
+                          0.0;
+                      if (parsed <= 0 || parsed > maxQty + 0.0001) {
+                        setModalState(() {
+                          validationError =
+                              'Qty ${item.name} harus > 0 dan ≤ ${StockTransferPdfService.formatQty(maxQty)}.';
+                        });
+                        return;
+                      }
+                      final note = noteCtrls[item.id]!.text.trim();
+                      out.add((
+                        id: item.id,
+                        qty: parsed,
+                        fulfillmentNote: note.isEmpty ? null : note,
+                      ));
+                    }
+                    Navigator.of(ctx).pop(out);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: SolluColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                  ),
+                  child: const Text('Validasi & Kirim'),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    for (final c in qtyCtrls.values) {
+      c.dispose();
+    }
+    for (final c in noteCtrls.values) {
+      c.dispose();
+    }
+    return res;
   }
 
   Future<void> _handleReject(
@@ -354,7 +547,10 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
                                   h.transferNumber,
@@ -364,14 +560,14 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                                     color: SolluColors.textDark,
                                   ),
                                 ),
-                                const SizedBox(width: 10),
                                 _badge(
                                   status.label,
                                   status.textColor,
                                   status.backgroundColor,
                                   status.borderColor,
                                 ),
-                                const SizedBox(width: 6),
+                                if (detail.isPullRequest)
+                                  const StockRequestBadge(),
                                 _badge(
                                   detail.modeEnum.shortLabel,
                                   detail.modeEnum == StockTransferMode.twoStep
@@ -437,6 +633,11 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 10),
+                  ],
+
+                  if (detail.showProgressStepper) ...[
+                    _buildProgressStepper(detail),
                     const SizedBox(height: 10),
                   ],
 
@@ -511,6 +712,16 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                                           color: SolluColors.textMuted,
                                         ),
                                       ),
+                                      if (item.fulfillmentNote != null &&
+                                          item.fulfillmentNote!.isNotEmpty)
+                                        Text(
+                                          'Catatan Gudang: ${item.fulfillmentNote}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF0369A1),
+                                            fontStyle: FontStyle.italic,
+                                          ),
+                                        ),
                                       if (item.differenceReason != null &&
                                           item.differenceReason!.isNotEmpty)
                                         Text(
@@ -527,8 +738,20 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
+                                    if (item.qtyRequested != null &&
+                                        (item.qtyRequested! - item.qty).abs() >
+                                            0.0001)
+                                      Text(
+                                        'Diminta: ${StockTransferPdfService.formatQty(item.qtyRequested)} ${item.uom}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: SolluColors.textMuted,
+                                        ),
+                                      ),
                                     Text(
-                                      'Kirim: ${StockTransferPdfService.formatQty(item.qty)} ${item.uom}',
+                                      status == StockTransferStatus.requested
+                                          ? 'Diminta: ${StockTransferPdfService.formatQty(item.qty)} ${item.uom}'
+                                          : 'Kirim: ${StockTransferPdfService.formatQty(item.qty)} ${item.uom}',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
@@ -589,7 +812,11 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                                 Icons.picture_as_pdf_outlined,
                                 size: 16,
                               ),
-                              label: const Text('Cetak PDF A4'),
+                              label: Text(
+                                status == StockTransferStatus.requested
+                                    ? 'Cetak Picking List'
+                                    : 'Cetak PDF A4',
+                              ),
                             ),
                             OutlinedButton.icon(
                               onPressed: () =>
@@ -653,8 +880,12 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                                     : 'Edit',
                               ),
                             ),
-                          if (status == StockTransferStatus.pending &&
-                              h.fromOutletId == currentOutletId &&
+                          if ((status == StockTransferStatus.pending ||
+                                  status == StockTransferStatus.requested) &&
+                              policy.canReviewAtCurrentOutlet(
+                                h,
+                                currentOutletId,
+                              ) &&
                               policy.canShowReviewActions) ...[
                             OutlinedButton(
                               onPressed: _isProcessing
@@ -675,9 +906,12 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                                 elevation: 0,
                               ),
                               child: Text(
-                                detail.modeEnum == StockTransferMode.twoStep
-                                    ? 'Setujui & Kirim'
-                                    : 'Setujui & Selesaikan',
+                                status == StockTransferStatus.requested
+                                    ? 'Validasi & Kirim'
+                                    : (detail.modeEnum ==
+                                              StockTransferMode.twoStep
+                                          ? 'Setujui & Kirim'
+                                          : 'Setujui & Selesaikan'),
                               ),
                             ),
                           ],
@@ -735,6 +969,93 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildProgressStepper(StockTransferWithItems detail) {
+    final status = detail.statusEnum;
+    final steps = detail.isPullRequest
+        ? const ['Diminta', 'Dalam Perjalanan', 'Selesai']
+        : const ['Pengajuan', 'Dalam Perjalanan', 'Selesai'];
+    int activeIdx = 0;
+    if (status == StockTransferStatus.inTransit) {
+      activeIdx = 1;
+    } else if (status == StockTransferStatus.completed) {
+      activeIdx = 2;
+    } else if (status == StockTransferStatus.rejected ||
+        status == StockTransferStatus.voided) {
+      activeIdx = -1;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: SolluColors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: SolluColors.border),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < steps.length; i++) ...[
+            Expanded(
+              child: Row(
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: activeIdx >= i
+                          ? SolluColors.primary
+                          : (activeIdx == -1
+                                ? const Color(0xFFFEE2E2)
+                                : const Color(0xFFE2E8F0)),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '${i + 1}',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: activeIdx >= i
+                            ? Colors.white
+                            : (activeIdx == -1
+                                  ? SolluColors.danger
+                                  : SolluColors.textMuted),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      steps[i],
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: activeIdx == i
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                        color: activeIdx >= i
+                            ? SolluColors.textDark
+                            : SolluColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (i < steps.length - 1)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: SolluColors.textMuted,
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }

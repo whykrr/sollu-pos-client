@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
+import 'package:sollu_pos_client/core/widgets/inventory/initiation_type_selector.dart';
 import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
 import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
 import 'package:sollu_pos_client/features/document_draft/presentation/widgets/pos_draft_dirty_guard_dialog.dart';
@@ -116,6 +118,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   bool _saveMultiAsTemplate = false;
 
   bool _isCrossOutlet = false;
+  StockInitiationType _initiationType = StockInitiationType.push;
   String? _toOutletId;
   List<DestinationOutletModel> _destinationOutlets = const [];
   bool _allowCrossOutletFromServer = false;
@@ -124,6 +127,8 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   bool _isSavingDraft = false;
   String? _activeDraftId;
   String? _draftToOutletName;
+
+  bool get _isPull => _isCrossOutlet && _initiationType.isPull;
 
   late final bool _initialIsCrossOutlet;
   late final String? _initialToOutletId;
@@ -138,7 +143,12 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       _notesCtrl.text = e.header.notes ?? '';
       _isNotesExpanded = _notesCtrl.text.trim().isNotEmpty;
       _isCrossOutlet = e.header.isCrossOutlet;
-      _toOutletId = e.header.isCrossOutlet ? e.header.toOutletId : null;
+      _initiationType = e.initiationTypeEnum;
+      _toOutletId = e.header.isCrossOutlet
+          ? (_initiationType.isPull
+                ? e.header.fromOutletId
+                : e.header.toOutletId)
+          : null;
       _conversionType = e.typeEnum;
       _allocationMethod =
           e.allocationMethodEnum ??
@@ -218,9 +228,18 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       _notesCtrl.text = p['notes']?.toString() ?? '';
       _isNotesExpanded = _notesCtrl.text.trim().isNotEmpty;
       _isCrossOutlet = p['is_cross_outlet'] == true;
-      final toId = (p['target_outlet_id'] ?? p['to_outlet_id'])?.toString();
+      _initiationType = StockInitiationType.fromValue(
+        p['initiation_type']?.toString(),
+      );
+      final toId = (_initiationType.isPull
+              ? p['from_outlet_id']
+              : (p['target_outlet_id'] ?? p['to_outlet_id']))
+          ?.toString();
       _toOutletId = (toId != null && toId.isNotEmpty) ? toId : null;
-      _draftToOutletName = p['to_outlet_name']?.toString();
+      _draftToOutletName = (_initiationType.isPull
+              ? p['from_outlet_name']
+              : p['to_outlet_name'])
+          ?.toString();
       if (_toOutletId != null &&
           _toOutletId !=
               ref.read(stockConversionRepositoryProvider).currentOutletId) {
@@ -528,9 +547,20 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
 
     final picked = await ConversionItemPickerDialog.show(
       context,
-      title: isSource ? 'Pilih Barang Sumber' : 'Pilih Barang Hasil',
+      title: isSource
+          ? (_isPull
+                ? 'Pilih Barang Sumber (Stok Gudang)'
+                : 'Pilih Barang Sumber')
+          : 'Pilih Barang Hasil',
       role: isSource ? 'source' : 'target',
-      targetOutletId: isSource ? null : (_isCrossOutlet ? _toOutletId : null),
+      targetOutletId: isSource
+          ? (_isPull ? _toOutletId : null)
+          : (_isPull
+                ? ref.read(stockConversionRepositoryProvider).currentOutletId
+                : (_isCrossOutlet ? _toOutletId : null)),
+      initiationType: isSource && _isPull
+          ? StockInitiationType.pull
+          : StockInitiationType.push,
       selectedItemId: targetList[index].model.inventoryItemId,
     );
     if (picked == null || !mounted) return;
@@ -706,9 +736,21 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   }
 
   void _setCrossOutlet(bool cross) {
-    if (_isCrossOutlet == cross) return;
+    if (widget.existing != null || _isCrossOutlet == cross) return;
     setState(() {
       _isCrossOutlet = cross;
+      if (!cross) {
+        _initiationType = StockInitiationType.push;
+      }
+      _toOutletId = null;
+      _clearAllRows();
+    });
+  }
+
+  void _setInitiationType(StockInitiationType type) {
+    if (widget.existing != null || _initiationType == type) return;
+    setState(() {
+      _initiationType = type;
       _toOutletId = null;
       _clearAllRows();
     });
@@ -820,9 +862,14 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
 
     final picked = await ConversionItemPickerDialog.show(
       context,
-      title: 'Pilih Barang Sumber',
+      title: _isPull
+          ? 'Pilih Barang Sumber (Stok Gudang)'
+          : 'Pilih Barang Sumber',
       role: 'source',
-      targetOutletId: currentOutletId,
+      targetOutletId: _isPull ? _toOutletId : currentOutletId,
+      initiationType: _isPull
+          ? StockInitiationType.pull
+          : StockInitiationType.push,
       excludeItemId: null,
       selectedItemId: row.model.hasSource ? row.model.sourceInventoryItemId : null,
     );
@@ -866,13 +913,17 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
 
     final currentOutletId =
         ref.read(stockConversionRepositoryProvider).currentOutletId;
-    final targetOutletId = _isCrossOutlet ? _toOutletId : currentOutletId;
+    final targetOutletId = _isPull
+        ? currentOutletId
+        : (_isCrossOutlet ? _toOutletId : currentOutletId);
 
     final picked = await ConversionItemPickerDialog.show(
       context,
-      title: _isCrossOutlet
-          ? 'Pilih Barang Tujuan (Katalog Outlet Tujuan)'
-          : 'Pilih Barang Tujuan',
+      title: _isPull
+          ? 'Pilih Barang Tujuan (Toko Peminta)'
+          : (_isCrossOutlet
+                ? 'Pilih Barang Tujuan (Katalog Outlet Tujuan)'
+                : 'Pilih Barang Tujuan'),
       role: 'target',
       targetOutletId: targetOutletId,
       excludeItemId: row.model.hasSource ? row.model.sourceInventoryItemId : null,
@@ -931,10 +982,18 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
         : null;
     final payload = <String, dynamic>{
       'outlet_id': outletId,
-      'from_outlet_id': outletId,
-      'target_outlet_id': _isCrossOutlet ? _toOutletId : outletId,
-      'to_outlet_id': _isCrossOutlet ? _toOutletId : outletId,
-      'to_outlet_name': destOutlet?.name ?? _draftToOutletName,
+      'initiation_type': _isPull ? 'pull' : 'push',
+      'from_outlet_id': _isPull ? _toOutletId : outletId,
+      if (_isPull) 'from_outlet_name': destOutlet?.name ?? _draftToOutletName,
+      'target_outlet_id': _isPull
+          ? outletId
+          : (_isCrossOutlet ? _toOutletId : outletId),
+      'to_outlet_id': _isPull
+          ? outletId
+          : (_isCrossOutlet ? _toOutletId : outletId),
+      'to_outlet_name': _isPull
+          ? null
+          : (destOutlet?.name ?? _draftToOutletName),
       'is_cross_outlet': _isCrossOutlet,
       'conversion_type': _conversionType.value,
       'mode': _conversionType.value,
@@ -1195,8 +1254,12 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
             conversionId: widget.existing!.header.id,
             actorId: actorId,
             actorName: actorName,
-            toOutletId: _isCrossOutlet ? _toOutletId : null,
-            toOutletName: destOutlet?.name,
+            fromOutletIdOverride: _isPull ? _toOutletId : null,
+            toOutletId: !_isPull && _isCrossOutlet ? _toOutletId : null,
+            toOutletName: _isPull ? null : destOutlet?.name,
+            initiationType: _isPull
+                ? StockInitiationType.pull
+                : StockInitiationType.push,
             isDraft: isDraft,
             requiresSupervision: policy.requiresSupervisionOnSubmit,
             conversionMode: conversionMode,
@@ -1216,8 +1279,12 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
         : await repo.createConversion(
             actorId: actorId,
             actorName: actorName,
-            toOutletId: _isCrossOutlet ? _toOutletId : null,
-            toOutletName: destOutlet?.name,
+            fromOutletIdOverride: _isPull ? _toOutletId : null,
+            toOutletId: !_isPull && _isCrossOutlet ? _toOutletId : null,
+            toOutletName: _isPull ? null : destOutlet?.name,
+            initiationType: _isPull
+                ? StockInitiationType.pull
+                : StockInitiationType.push,
             isDraft: isDraft,
             requiresSupervision: policy.requiresSupervisionOnSubmit,
             conversionMode: conversionMode,
@@ -1289,13 +1356,15 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     );
     final isRevisingRejected =
         widget.existing?.statusEnum == StockConversionStatus.rejected;
-    final primaryActionLabel = isRevisingRejected
-        ? (policy.requiresSupervisionOnSubmit
-              ? 'Ajukan Ulang'
-              : 'Revisi & Terapkan')
-        : (policy.requiresSupervisionOnSubmit
-              ? 'Ajukan Persetujuan'
-              : 'Terapkan Konversi');
+    final primaryActionLabel = _isPull
+        ? (isRevisingRejected ? 'Ajukan Ulang Permintaan' : 'Kirim Permintaan')
+        : (isRevisingRejected
+              ? (policy.requiresSupervisionOnSubmit
+                    ? 'Ajukan Ulang'
+                    : 'Revisi & Terapkan')
+              : (policy.requiresSupervisionOnSubmit
+                    ? 'Ajukan Persetujuan'
+                    : 'Terapkan Konversi'));
     final hasAnyLines = _conversionType == StockConversionType.oneToOne
         ? _rows.isNotEmpty
         : (_multiSources.any((s) => s.model.hasItem) &&
@@ -1674,17 +1743,42 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
         ),
         if (_isCrossOutlet) ...[
           const SizedBox(height: 10),
+          if (ref
+                  .watch(inventoryConversionPolicyProvider)
+                  .conversionSettings
+                  .allowStockRequest ||
+              _isPull) ...[
+            InitiationTypeSelector(
+              value: _initiationType,
+              enabled: widget.existing == null && !_isSubmitting,
+              pushLabel: 'Kirim Konversi',
+              pullLabel: 'Minta Konversi (Request)',
+              pushDescription:
+                  'Potong stok sumber di outlet ini, hasil masuk ke outlet tujuan.',
+              pullDescription:
+                  'Minta Gudang memecah/menggabung stok sumber dan mengirim hasilnya ke outlet ini. Stok belum dipotong sampai divalidasi Gudang.',
+              onChanged: _setInitiationType,
+            ),
+            const SizedBox(height: 10),
+          ],
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: DropdownButtonFormField<String>(
               initialValue: _toOutletId,
               isDense: true,
-              hint: const Text(
-                'Pilih Outlet Tujuan...',
-                style: TextStyle(fontSize: 12.5, color: SolluColors.textMuted),
+              hint: Text(
+                _isPull
+                    ? 'Pilih Outlet / Gudang Penyedia...'
+                    : 'Pilih Outlet Tujuan...',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: SolluColors.textMuted,
+                ),
               ),
               decoration: InputDecoration(
-                labelText: 'Outlet Tujuan *',
+                labelText: _isPull
+                    ? 'Dari Outlet / Gudang Penyedia *'
+                    : 'Outlet Tujuan *',
                 labelStyle: const TextStyle(fontSize: 12.5),
                 filled: true,
                 fillColor: SolluColors.surface,

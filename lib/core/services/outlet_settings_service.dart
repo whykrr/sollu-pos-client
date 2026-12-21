@@ -165,9 +165,19 @@ class OutletSettingsService {
       return val == true || val == 1 || val == '1' || val == 'true';
     }
 
+    final allowCrossOutlet = parseBool(
+      map['allow_cross_outlet'],
+      fallback: false,
+    );
     return {
       'workflow_mode': workflowMode,
-      'allow_cross_outlet': parseBool(map['allow_cross_outlet'], fallback: false),
+      'allow_cross_outlet': allowCrossOutlet,
+      'allow_stock_request':
+          allowCrossOutlet &&
+          parseBool(map['allow_stock_request'], fallback: false),
+      'allow_partial_fulfillment':
+          allowCrossOutlet &&
+          parseBool(map['allow_partial_fulfillment'], fallback: false),
       'show_hpp': parseBool(map['show_hpp'], fallback: true),
     };
   }
@@ -191,6 +201,14 @@ class OutletSettingsService {
 
     return {
       'transfer_mode': transferMode,
+      'allow_stock_request': parseBool(
+        map['allow_stock_request'],
+        fallback: false,
+      ),
+      'allow_partial_fulfillment': parseBool(
+        map['allow_partial_fulfillment'],
+        fallback: false,
+      ),
       'show_hpp': parseBool(map['show_hpp'], fallback: true),
     };
   }

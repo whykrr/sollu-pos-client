@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/network/api_endpoints.dart';
 import 'package:sollu_pos_client/core/network/dio_client.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
@@ -230,6 +231,9 @@ class StockConversionRepository {
       final meta = data['meta'] is Map
           ? Map<String, dynamic>.from(data['meta'] as Map)
           : const <String, dynamic>{};
+      final summary = data['summary'] is Map
+          ? Map<String, dynamic>.from(data['summary'] as Map)
+          : const <String, dynamic>{};
 
       return RemoteConversionFetchResult(
         success: true,
@@ -237,6 +241,9 @@ class StockConversionRepository {
         totalRemote: _parseInt(meta['total'], fallback: convMaps.length),
         currentPage: _parseInt(meta['current_page'], fallback: page),
         hasMore: meta['has_more'] == true,
+        incomingRequestsCount: summary.containsKey('incoming_requests')
+            ? _parseInt(summary['incoming_requests'])
+            : null,
       );
     } on DioException catch (e) {
       return RemoteConversionFetchResult(
@@ -288,6 +295,7 @@ class StockConversionRepository {
     String? actorId,
     String? outletId,
     String role = 'source',
+    StockInitiationType initiationType = StockInitiationType.push,
     String query = '',
     String? excludeId,
     int limit = 25,
@@ -298,6 +306,7 @@ class StockConversionRepository {
         'actor_id': ?actorId,
         'outlet_id': ?outletId,
         'role': role,
+        if (initiationType.isPull) 'initiation_type': initiationType.value,
         if (query.trim().isNotEmpty) 'query': query.trim(),
         if (excludeId != null && excludeId.isNotEmpty) 'exclude_id': excludeId,
         'limit': limit,
@@ -384,8 +393,10 @@ class StockConversionRepository {
   Future<ConversionActionResult> createConversion({
     required String actorId,
     required String actorName,
+    String? fromOutletIdOverride,
     String? toOutletId,
     String? toOutletName,
+    StockInitiationType initiationType = StockInitiationType.push,
     required bool isDraft,
     required bool requiresSupervision,
     required StockConversionMode conversionMode,
@@ -412,16 +423,27 @@ class StockConversionRepository {
       return ConversionActionResult(success: false, message: validationMsg);
     }
 
+    final isPull = initiationType.isPull;
     final profile = _settingsService.getOutletProfile();
-    final fromOutletId = profile?['id']?.toString() ?? 'default-outlet';
-    final fromOutletName = profile?['name']?.toString() ?? 'Outlet';
-    final resolvedToOutletId =
-        (toOutletId != null && toOutletId.isNotEmpty) ? toOutletId : fromOutletId;
-    final resolvedToOutletName =
-        (toOutletName != null && toOutletName.isNotEmpty)
-            ? toOutletName
-            : fromOutletName;
-    final isCrossOutlet = resolvedToOutletId != fromOutletId;
+    final deviceOutletId = profile?['id']?.toString() ?? 'default-outlet';
+    final deviceOutletName = profile?['name']?.toString() ?? 'Outlet';
+    final fromOutletId = isPull &&
+            fromOutletIdOverride != null &&
+            fromOutletIdOverride.isNotEmpty
+        ? fromOutletIdOverride
+        : deviceOutletId;
+    final fromOutletName = deviceOutletName;
+    final resolvedToOutletId = isPull
+        ? deviceOutletId
+        : ((toOutletId != null && toOutletId.isNotEmpty)
+              ? toOutletId
+              : deviceOutletId);
+    final resolvedToOutletName = isPull
+        ? deviceOutletName
+        : ((toOutletName != null && toOutletName.isNotEmpty)
+              ? toOutletName
+              : deviceOutletName);
+    final isCrossOutlet = isPull || resolvedToOutletId != fromOutletId;
 
     final conversionId = _uuid.v4();
     final now = DateTime.now();
@@ -430,7 +452,9 @@ class StockConversionRepository {
       if (!isDraft && draftId != null && draftId.isNotEmpty)
         'draft_id': draftId,
       'actor_id': actorId,
-      if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
+      'initiation_type': initiationType.value,
+      if (isPull) 'from_outlet_id': fromOutletId,
+      if (!isPull && isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
       'conversion_type': conversionType.value,
       if (conversionType == StockConversionType.oneToMany)
         'allocation_method':
@@ -651,8 +675,10 @@ class StockConversionRepository {
     required String conversionId,
     required String actorId,
     required String actorName,
+    String? fromOutletIdOverride,
     String? toOutletId,
     String? toOutletName,
+    StockInitiationType? initiationType,
     required bool isDraft,
     required bool requiresSupervision,
     required StockConversionMode conversionMode,
@@ -681,27 +707,41 @@ class StockConversionRepository {
 
     final existing = await getLocalConversionDetail(conversionId);
     final isRejected = existing?.statusEnum == StockConversionStatus.rejected;
+    final effectiveInitiation =
+        initiationType ??
+        StockInitiationType.fromValue(existing?.header.initiationType);
+    final isPull = effectiveInitiation.isPull;
     final isLocalOnlyUnpushed =
         existing != null &&
         existing.header.isOffline &&
         existing.header.conversionNumber.startsWith('CNV-LOCAL-');
 
     final profile = _settingsService.getOutletProfile();
-    final fromOutletId = profile?['id']?.toString() ?? 'default-outlet';
-    final resolvedToOutletId =
-        (toOutletId != null && toOutletId.isNotEmpty) ? toOutletId : fromOutletId;
-    final resolvedToOutletName =
-        (toOutletName != null && toOutletName.isNotEmpty)
-            ? toOutletName
-            : (profile?['name']?.toString() ?? 'Outlet');
-    final isCrossOutlet = resolvedToOutletId != fromOutletId;
+    final deviceOutletId = profile?['id']?.toString() ?? 'default-outlet';
+    final fromOutletId = isPull
+        ? ((fromOutletIdOverride != null && fromOutletIdOverride.isNotEmpty)
+              ? fromOutletIdOverride
+              : (existing?.header.fromOutletId ?? deviceOutletId))
+        : deviceOutletId;
+    final resolvedToOutletId = isPull
+        ? deviceOutletId
+        : ((toOutletId != null && toOutletId.isNotEmpty)
+              ? toOutletId
+              : deviceOutletId);
+    final resolvedToOutletName = isPull
+        ? (profile?['name']?.toString() ?? 'Outlet')
+        : ((toOutletName != null && toOutletName.isNotEmpty)
+              ? toOutletName
+              : (profile?['name']?.toString() ?? 'Outlet'));
+    final isCrossOutlet = isPull || resolvedToOutletId != fromOutletId;
 
     final apiPayload = <String, dynamic>{
       'id': conversionId,
       if (!isDraft && draftId != null && draftId.isNotEmpty)
         'draft_id': draftId,
       'actor_id': actorId,
-      if (isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
+      if (isPull) 'from_outlet_id': fromOutletId,
+      if (!isPull && isCrossOutlet) 'to_outlet_id': resolvedToOutletId,
       'conversion_type': conversionType.value,
       if (conversionType == StockConversionType.oneToMany)
         'allocation_method':
@@ -1047,6 +1087,10 @@ class StockConversionRepository {
     required String actorId,
     String? supervisorId,
     String? supervisorPin,
+    String? notes,
+    List<({String id, double sourceQty, double targetQty, String? fulfillmentNote})>?
+    adjustedItems,
+    List<({String id, double qty, String? fulfillmentNote})>? adjustedLines,
   }) async {
     try {
       final response = await _dioClient.dio.post(
@@ -1055,6 +1099,32 @@ class StockConversionRepository {
           'actor_id': actorId,
           'supervisor_id': ?supervisorId,
           'supervisor_pin': ?supervisorPin,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+          if (adjustedItems != null && adjustedItems.isNotEmpty)
+            'items': adjustedItems
+                .map(
+                  (i) => {
+                    'id': i.id,
+                    'source_qty': i.sourceQty,
+                    'target_qty': i.targetQty,
+                    if (i.fulfillmentNote != null &&
+                        i.fulfillmentNote!.trim().isNotEmpty)
+                      'fulfillment_note': i.fulfillmentNote!.trim(),
+                  },
+                )
+                .toList(),
+          if (adjustedLines != null && adjustedLines.isNotEmpty)
+            'lines': adjustedLines
+                .map(
+                  (l) => {
+                    'id': l.id,
+                    'qty': l.qty,
+                    if (l.fulfillmentNote != null &&
+                        l.fulfillmentNote!.trim().isNotEmpty)
+                      'fulfillment_note': l.fulfillmentNote!.trim(),
+                  },
+                )
+                .toList(),
         },
       );
       final data = _extractDataMap(response.data);
@@ -1827,6 +1897,9 @@ class StockConversionRepository {
                 conversionMode: Value(
                   m['conversion_mode']?.toString() ?? 'direct',
                 ),
+                initiationType: Value(
+                  m['initiation_type']?.toString() ?? 'push',
+                ),
                 allocationMethod: Value(m['allocation_method']?.toString()),
                 templateId: Value(m['template_id']?.toString()),
                 status: Value(m['status']?.toString() ?? 'draft'),
@@ -1890,6 +1963,9 @@ class StockConversionRepository {
                       item['source_uom']?.toString() ?? 'Pcs',
                     ),
                     sourceQty: _parseDouble(item['source_qty']) ?? 0.0,
+                    requestedSourceQty: Value(
+                      _parseDouble(item['requested_source_qty']),
+                    ),
                     currentSourceStock: Value(
                       _parseDouble(item['current_source_stock']),
                     ),
@@ -1919,6 +1995,9 @@ class StockConversionRepository {
                       item['target_uom']?.toString() ?? 'Pcs',
                     ),
                     targetQty: _parseDouble(item['target_qty']) ?? 0.0,
+                    requestedTargetQty: Value(
+                      _parseDouble(item['requested_target_qty']),
+                    ),
                     currentTargetStock: Value(
                       _parseDouble(item['current_target_stock']),
                     ),
@@ -1939,6 +2018,9 @@ class StockConversionRepository {
                     ),
                     differenceReason: Value(
                       item['difference_reason']?.toString(),
+                    ),
+                    fulfillmentNote: Value(
+                      item['fulfillment_note']?.toString(),
                     ),
                     notes: Value(item['notes']?.toString()),
                   ),
@@ -1965,6 +2047,10 @@ class StockConversionRepository {
                     barcode: Value(line['barcode']?.toString()),
                     uom: Value(line['uom']?.toString() ?? 'Pcs'),
                     qty: _parseDouble(line['qty']) ?? 0.0,
+                    qtyRequested: Value(_parseDouble(line['qty_requested'])),
+                    fulfillmentNote: Value(
+                      line['fulfillment_note']?.toString(),
+                    ),
                     conversionFactor: Value(
                       _parseDouble(line['conversion_factor']),
                     ),

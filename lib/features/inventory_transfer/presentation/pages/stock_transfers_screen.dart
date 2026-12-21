@@ -7,10 +7,13 @@ import 'package:intl/intl.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
+import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/widgets/inventory/initiation_type_selector.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_action_bar.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_dropdown.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
@@ -42,6 +45,7 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
   bool _isLoadingRemote = false;
   bool _hasMoreRemote = false;
   int _remotePage = 1;
+  int? _remoteIncomingRequestsCount;
   bool _isRemoteOfflineFallback = false;
 
   static const _thStyle = TextStyle(
@@ -107,6 +111,9 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
       if (result.success) {
         _remotePage = result.currentPage;
         _hasMoreRemote = result.hasMore;
+        if (result.incomingRequestsCount != null) {
+          _remoteIncomingRequestsCount = result.incomingRequestsCount;
+        }
         _isRemoteOfflineFallback = false;
       } else {
         _isRemoteOfflineFallback = true;
@@ -161,6 +168,13 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
       }
       if (currentOutletId != null && currentOutletId.isNotEmpty) {
         switch (filter.transferType) {
+          case StockTransferDirectionFilter.incomingRequests:
+            if (row.fromOutletId != currentOutletId ||
+                !StockInitiationType.fromValue(row.initiationType).isPull ||
+                row.status != StockTransferStatus.requested.value) {
+              return false;
+            }
+            break;
           case StockTransferDirectionFilter.outgoing:
             if (row.fromOutletId != currentOutletId) return false;
             break;
@@ -236,12 +250,32 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<Set<String>>>(reverbEntityNudgeStreamProvider, (
+      _,
+      next,
+    ) {
+      final entities = next.value;
+      if (entities != null && entities.contains('stock_transfer')) {
+        _scheduleRemoteFetch(delay: const Duration(milliseconds: 500));
+      }
+    });
+
     final filter = ref.watch(stockTransferFilterProvider);
     final policy = ref.watch(inventoryTransferPolicyProvider);
     final currentOutletId = ref.watch(currentOutletIdProvider);
     final transfersAsync = ref.watch(localStockTransfersProvider);
 
     final allRows = transfersAsync.value ?? const <StockTransferRow>[];
+    final localIncomingRequests = allRows
+        .where(
+          (r) =>
+              r.fromOutletId == currentOutletId &&
+              StockInitiationType.fromValue(r.initiationType).isPull &&
+              r.status == StockTransferStatus.requested.value,
+        )
+        .length;
+    final incomingRequestsCount =
+        _remoteIncomingRequestsCount ?? localIncomingRequests;
     final filtered = _filterAndSort(allRows, filter, currentOutletId);
 
     return Focus(
@@ -513,7 +547,11 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
               ),
               const SizedBox(height: 10),
 
-              _buildDirectionTabs(filter.transferType),
+              _buildDirectionTabs(
+                filter.transferType,
+                policy: policy,
+                incomingRequestsCount: incomingRequestsCount,
+              ),
               const SizedBox(height: 8),
 
               Expanded(
@@ -587,24 +625,71 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
     );
   }
 
-  Widget _buildDirectionTabs(StockTransferDirectionFilter active) {
-    return Row(
-      children: StockTransferDirectionFilter.values.map((dir) {
-        final isSelected = dir == active;
-        return Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: ChoiceChip(
-            label: Text(dir.label),
-            selected: isSelected,
-            onSelected: (_) {
-              ref
-                  .read(stockTransferFilterProvider.notifier)
-                  .setTransferType(dir);
-              _fetchRemote(page: 1);
-            },
-          ),
-        );
-      }).toList(),
+  Widget _buildDirectionTabs(
+    StockTransferDirectionFilter active, {
+    required InventoryTransferAccessPolicy policy,
+    required int incomingRequestsCount,
+  }) {
+    final showIncomingReqTab =
+        policy.transferSettings.allowStockRequest ||
+        incomingRequestsCount > 0 ||
+        active == StockTransferDirectionFilter.incomingRequests;
+    final visibleTabs = StockTransferDirectionFilter.values.where((dir) {
+      if (dir == StockTransferDirectionFilter.incomingRequests) {
+        return showIncomingReqTab;
+      }
+      return true;
+    }).toList();
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: visibleTabs.map((dir) {
+          final isSelected = dir == active;
+          final showBadge =
+              dir == StockTransferDirectionFilter.incomingRequests &&
+              incomingRequestsCount > 0;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(dir.label),
+                  if (showBadge) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: SolluColors.danger,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$incomingRequestsCount',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              selected: isSelected,
+              onSelected: (_) {
+                ref
+                    .read(stockTransferFilterProvider.notifier)
+                    .setTransferType(dir);
+                _fetchRemote(page: 1);
+              },
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -646,6 +731,9 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
               final row = rows[idx];
               final status = StockTransferStatus.fromValue(row.status);
               final mode = StockTransferMode.fromValue(row.transferMode);
+              final isPull = StockInitiationType.fromValue(
+                row.initiationType,
+              ).isPull;
               final isIncoming = row.toOutletId == currentOutletId;
               return InkWell(
                 onTap: () => _openDetail(row),
@@ -658,13 +746,22 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                     children: [
                       Expanded(
                         flex: 2,
-                        child: Text(
-                          row.transferNumber,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.bold,
-                            color: SolluColors.textDark,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              row.transferNumber,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            if (isPull) ...[
+                              const SizedBox(height: 2),
+                              const StockRequestBadge(),
+                            ],
+                          ],
                         ),
                       ),
                       Expanded(
@@ -729,7 +826,17 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                         width: 90,
                         child: Row(
                           children: [
-                            if (status == StockTransferStatus.inTransit &&
+                            if (status == StockTransferStatus.requested &&
+                                policy.canReviewAtCurrentOutlet(
+                                  row,
+                                  currentOutletId,
+                                ) &&
+                                policy.canShowReviewActions)
+                              TextButton(
+                                onPressed: () => _openDetail(row),
+                                child: const Text('Proses'),
+                              )
+                            else if (status == StockTransferStatus.inTransit &&
                                 policy.canReceiveAtCurrentOutlet(
                                   row,
                                   currentOutletId,
@@ -766,6 +873,7 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
       itemBuilder: (_, idx) {
         final row = rows[idx];
         final status = StockTransferStatus.fromValue(row.status);
+        final isPull = StockInitiationType.fromValue(row.initiationType).isPull;
         return InkWell(
           onTap: () => _openDetail(row),
           borderRadius: BorderRadius.circular(10),
@@ -782,11 +890,20 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      row.transferNumber,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13.5,
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            row.transferNumber,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          if (isPull) const StockRequestBadge(),
+                        ],
                       ),
                     ),
                     _pill(

@@ -18792,6 +18792,18 @@ class $StockConversionsTable extends StockConversions
     requiredDuringInsert: false,
     defaultValue: const Constant('direct'),
   );
+  static const VerificationMeta _initiationTypeMeta = const VerificationMeta(
+    'initiationType',
+  );
+  @override
+  late final GeneratedColumn<String> initiationType = GeneratedColumn<String>(
+    'initiation_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('push'),
+  );
   static const VerificationMeta _allocationMethodMeta = const VerificationMeta(
     'allocationMethod',
   );
@@ -19133,6 +19145,7 @@ class $StockConversionsTable extends StockConversions
     toOutletName,
     isCrossOutlet,
     conversionMode,
+    initiationType,
     allocationMethod,
     templateId,
     status,
@@ -19255,6 +19268,15 @@ class $StockConversionsTable extends StockConversions
         conversionMode.isAcceptableOrUnknown(
           data['conversion_mode']!,
           _conversionModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('initiation_type')) {
+      context.handle(
+        _initiationTypeMeta,
+        initiationType.isAcceptableOrUnknown(
+          data['initiation_type']!,
+          _initiationTypeMeta,
         ),
       );
     }
@@ -19512,6 +19534,10 @@ class $StockConversionsTable extends StockConversions
         DriftSqlType.string,
         data['${effectivePrefix}conversion_mode'],
       )!,
+      initiationType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}initiation_type'],
+      )!,
       allocationMethod: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}allocation_method'],
@@ -19648,6 +19674,7 @@ class StockConversionRow extends DataClass
   final String? toOutletName;
   final bool isCrossOutlet;
   final String conversionMode;
+  final String initiationType;
   final String? allocationMethod;
   final String? templateId;
   final String status;
@@ -19687,6 +19714,7 @@ class StockConversionRow extends DataClass
     this.toOutletName,
     required this.isCrossOutlet,
     required this.conversionMode,
+    required this.initiationType,
     this.allocationMethod,
     this.templateId,
     required this.status,
@@ -19733,6 +19761,7 @@ class StockConversionRow extends DataClass
     }
     map['is_cross_outlet'] = Variable<bool>(isCrossOutlet);
     map['conversion_mode'] = Variable<String>(conversionMode);
+    map['initiation_type'] = Variable<String>(initiationType);
     if (!nullToAbsent || allocationMethod != null) {
       map['allocation_method'] = Variable<String>(allocationMethod);
     }
@@ -19824,6 +19853,7 @@ class StockConversionRow extends DataClass
           : Value(toOutletName),
       isCrossOutlet: Value(isCrossOutlet),
       conversionMode: Value(conversionMode),
+      initiationType: Value(initiationType),
       allocationMethod: allocationMethod == null && nullToAbsent
           ? const Value.absent()
           : Value(allocationMethod),
@@ -19915,6 +19945,7 @@ class StockConversionRow extends DataClass
       toOutletName: serializer.fromJson<String?>(json['toOutletName']),
       isCrossOutlet: serializer.fromJson<bool>(json['isCrossOutlet']),
       conversionMode: serializer.fromJson<String>(json['conversionMode']),
+      initiationType: serializer.fromJson<String>(json['initiationType']),
       allocationMethod: serializer.fromJson<String?>(json['allocationMethod']),
       templateId: serializer.fromJson<String?>(json['templateId']),
       status: serializer.fromJson<String>(json['status']),
@@ -19959,6 +19990,7 @@ class StockConversionRow extends DataClass
       'toOutletName': serializer.toJson<String?>(toOutletName),
       'isCrossOutlet': serializer.toJson<bool>(isCrossOutlet),
       'conversionMode': serializer.toJson<String>(conversionMode),
+      'initiationType': serializer.toJson<String>(initiationType),
       'allocationMethod': serializer.toJson<String?>(allocationMethod),
       'templateId': serializer.toJson<String?>(templateId),
       'status': serializer.toJson<String>(status),
@@ -20001,6 +20033,7 @@ class StockConversionRow extends DataClass
     Value<String?> toOutletName = const Value.absent(),
     bool? isCrossOutlet,
     String? conversionMode,
+    String? initiationType,
     Value<String?> allocationMethod = const Value.absent(),
     Value<String?> templateId = const Value.absent(),
     String? status,
@@ -20042,6 +20075,7 @@ class StockConversionRow extends DataClass
     toOutletName: toOutletName.present ? toOutletName.value : this.toOutletName,
     isCrossOutlet: isCrossOutlet ?? this.isCrossOutlet,
     conversionMode: conversionMode ?? this.conversionMode,
+    initiationType: initiationType ?? this.initiationType,
     allocationMethod: allocationMethod.present
         ? allocationMethod.value
         : this.allocationMethod,
@@ -20107,6 +20141,9 @@ class StockConversionRow extends DataClass
       conversionMode: data.conversionMode.present
           ? data.conversionMode.value
           : this.conversionMode,
+      initiationType: data.initiationType.present
+          ? data.initiationType.value
+          : this.initiationType,
       allocationMethod: data.allocationMethod.present
           ? data.allocationMethod.value
           : this.allocationMethod,
@@ -20193,6 +20230,7 @@ class StockConversionRow extends DataClass
           ..write('toOutletName: $toOutletName, ')
           ..write('isCrossOutlet: $isCrossOutlet, ')
           ..write('conversionMode: $conversionMode, ')
+          ..write('initiationType: $initiationType, ')
           ..write('allocationMethod: $allocationMethod, ')
           ..write('templateId: $templateId, ')
           ..write('status: $status, ')
@@ -20237,6 +20275,7 @@ class StockConversionRow extends DataClass
     toOutletName,
     isCrossOutlet,
     conversionMode,
+    initiationType,
     allocationMethod,
     templateId,
     status,
@@ -20280,6 +20319,7 @@ class StockConversionRow extends DataClass
           other.toOutletName == this.toOutletName &&
           other.isCrossOutlet == this.isCrossOutlet &&
           other.conversionMode == this.conversionMode &&
+          other.initiationType == this.initiationType &&
           other.allocationMethod == this.allocationMethod &&
           other.templateId == this.templateId &&
           other.status == this.status &&
@@ -20321,6 +20361,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
   final Value<String?> toOutletName;
   final Value<bool> isCrossOutlet;
   final Value<String> conversionMode;
+  final Value<String> initiationType;
   final Value<String?> allocationMethod;
   final Value<String?> templateId;
   final Value<String> status;
@@ -20361,6 +20402,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     this.toOutletName = const Value.absent(),
     this.isCrossOutlet = const Value.absent(),
     this.conversionMode = const Value.absent(),
+    this.initiationType = const Value.absent(),
     this.allocationMethod = const Value.absent(),
     this.templateId = const Value.absent(),
     this.status = const Value.absent(),
@@ -20402,6 +20444,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     this.toOutletName = const Value.absent(),
     this.isCrossOutlet = const Value.absent(),
     this.conversionMode = const Value.absent(),
+    this.initiationType = const Value.absent(),
     this.allocationMethod = const Value.absent(),
     this.templateId = const Value.absent(),
     this.status = const Value.absent(),
@@ -20447,6 +20490,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     Expression<String>? toOutletName,
     Expression<bool>? isCrossOutlet,
     Expression<String>? conversionMode,
+    Expression<String>? initiationType,
     Expression<String>? allocationMethod,
     Expression<String>? templateId,
     Expression<String>? status,
@@ -20488,6 +20532,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
       if (toOutletName != null) 'to_outlet_name': toOutletName,
       if (isCrossOutlet != null) 'is_cross_outlet': isCrossOutlet,
       if (conversionMode != null) 'conversion_mode': conversionMode,
+      if (initiationType != null) 'initiation_type': initiationType,
       if (allocationMethod != null) 'allocation_method': allocationMethod,
       if (templateId != null) 'template_id': templateId,
       if (status != null) 'status': status,
@@ -20531,6 +20576,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     Value<String?>? toOutletName,
     Value<bool>? isCrossOutlet,
     Value<String>? conversionMode,
+    Value<String>? initiationType,
     Value<String?>? allocationMethod,
     Value<String?>? templateId,
     Value<String>? status,
@@ -20572,6 +20618,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
       toOutletName: toOutletName ?? this.toOutletName,
       isCrossOutlet: isCrossOutlet ?? this.isCrossOutlet,
       conversionMode: conversionMode ?? this.conversionMode,
+      initiationType: initiationType ?? this.initiationType,
       allocationMethod: allocationMethod ?? this.allocationMethod,
       templateId: templateId ?? this.templateId,
       status: status ?? this.status,
@@ -20634,6 +20681,9 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
     }
     if (conversionMode.present) {
       map['conversion_mode'] = Variable<String>(conversionMode.value);
+    }
+    if (initiationType.present) {
+      map['initiation_type'] = Variable<String>(initiationType.value);
     }
     if (allocationMethod.present) {
       map['allocation_method'] = Variable<String>(allocationMethod.value);
@@ -20740,6 +20790,7 @@ class StockConversionsCompanion extends UpdateCompanion<StockConversionRow> {
           ..write('toOutletName: $toOutletName, ')
           ..write('isCrossOutlet: $isCrossOutlet, ')
           ..write('conversionMode: $conversionMode, ')
+          ..write('initiationType: $initiationType, ')
           ..write('allocationMethod: $allocationMethod, ')
           ..write('templateId: $templateId, ')
           ..write('status: $status, ')
@@ -20883,6 +20934,17 @@ class $StockConversionItemsTable extends StockConversionItems
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _requestedSourceQtyMeta =
+      const VerificationMeta('requestedSourceQty');
+  @override
+  late final GeneratedColumn<double> requestedSourceQty =
+      GeneratedColumn<double>(
+        'requested_source_qty',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _currentSourceStockMeta =
       const VerificationMeta('currentSourceStock');
   @override
@@ -21018,6 +21080,17 @@ class $StockConversionItemsTable extends StockConversionItems
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _requestedTargetQtyMeta =
+      const VerificationMeta('requestedTargetQty');
+  @override
+  late final GeneratedColumn<double> requestedTargetQty =
+      GeneratedColumn<double>(
+        'requested_target_qty',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _currentTargetStockMeta =
       const VerificationMeta('currentTargetStock');
   @override
@@ -21098,6 +21171,17 @@ class $StockConversionItemsTable extends StockConversionItems
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _fulfillmentNoteMeta = const VerificationMeta(
+    'fulfillmentNote',
+  );
+  @override
+  late final GeneratedColumn<String> fulfillmentNote = GeneratedColumn<String>(
+    'fulfillment_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _notesMeta = const VerificationMeta('notes');
   @override
   late final GeneratedColumn<String> notes = GeneratedColumn<String>(
@@ -21118,6 +21202,7 @@ class $StockConversionItemsTable extends StockConversionItems
     sourceBarcode,
     sourceUom,
     sourceQty,
+    requestedSourceQty,
     currentSourceStock,
     currentSourceCost,
     sourceUnitCost,
@@ -21130,6 +21215,7 @@ class $StockConversionItemsTable extends StockConversionItems
     targetBarcode,
     targetUom,
     targetQty,
+    requestedTargetQty,
     currentTargetStock,
     targetUnitCost,
     targetStockBefore,
@@ -21137,6 +21223,7 @@ class $StockConversionItemsTable extends StockConversionItems
     qtyReceived,
     qtyDifference,
     differenceReason,
+    fulfillmentNote,
     notes,
   ];
   @override
@@ -21220,6 +21307,15 @@ class $StockConversionItemsTable extends StockConversionItems
       );
     } else if (isInserting) {
       context.missing(_sourceQtyMeta);
+    }
+    if (data.containsKey('requested_source_qty')) {
+      context.handle(
+        _requestedSourceQtyMeta,
+        requestedSourceQty.isAcceptableOrUnknown(
+          data['requested_source_qty']!,
+          _requestedSourceQtyMeta,
+        ),
+      );
     }
     if (data.containsKey('current_source_stock')) {
       context.handle(
@@ -21323,6 +21419,15 @@ class $StockConversionItemsTable extends StockConversionItems
     } else if (isInserting) {
       context.missing(_targetQtyMeta);
     }
+    if (data.containsKey('requested_target_qty')) {
+      context.handle(
+        _requestedTargetQtyMeta,
+        requestedTargetQty.isAcceptableOrUnknown(
+          data['requested_target_qty']!,
+          _requestedTargetQtyMeta,
+        ),
+      );
+    }
     if (data.containsKey('current_target_stock')) {
       context.handle(
         _currentTargetStockMeta,
@@ -21386,6 +21491,15 @@ class $StockConversionItemsTable extends StockConversionItems
         ),
       );
     }
+    if (data.containsKey('fulfillment_note')) {
+      context.handle(
+        _fulfillmentNoteMeta,
+        fulfillmentNote.isAcceptableOrUnknown(
+          data['fulfillment_note']!,
+          _fulfillmentNoteMeta,
+        ),
+      );
+    }
     if (data.containsKey('notes')) {
       context.handle(
         _notesMeta,
@@ -21437,6 +21551,10 @@ class $StockConversionItemsTable extends StockConversionItems
         DriftSqlType.double,
         data['${effectivePrefix}source_qty'],
       )!,
+      requestedSourceQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}requested_source_qty'],
+      ),
       currentSourceStock: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}current_source_stock'],
@@ -21485,6 +21603,10 @@ class $StockConversionItemsTable extends StockConversionItems
         DriftSqlType.double,
         data['${effectivePrefix}target_qty'],
       )!,
+      requestedTargetQty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}requested_target_qty'],
+      ),
       currentTargetStock: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}current_target_stock'],
@@ -21513,6 +21635,10 @@ class $StockConversionItemsTable extends StockConversionItems
         DriftSqlType.string,
         data['${effectivePrefix}difference_reason'],
       ),
+      fulfillmentNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fulfillment_note'],
+      ),
       notes: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
@@ -21537,6 +21663,7 @@ class StockConversionItemRow extends DataClass
   final String? sourceBarcode;
   final String sourceUom;
   final double sourceQty;
+  final double? requestedSourceQty;
   final double? currentSourceStock;
   final double? currentSourceCost;
   final double? sourceUnitCost;
@@ -21549,6 +21676,7 @@ class StockConversionItemRow extends DataClass
   final String? targetBarcode;
   final String targetUom;
   final double targetQty;
+  final double? requestedTargetQty;
   final double? currentTargetStock;
   final double? targetUnitCost;
   final double? targetStockBefore;
@@ -21556,6 +21684,7 @@ class StockConversionItemRow extends DataClass
   final double qtyReceived;
   final double qtyDifference;
   final String? differenceReason;
+  final String? fulfillmentNote;
   final String? notes;
   const StockConversionItemRow({
     required this.id,
@@ -21567,6 +21696,7 @@ class StockConversionItemRow extends DataClass
     this.sourceBarcode,
     required this.sourceUom,
     required this.sourceQty,
+    this.requestedSourceQty,
     this.currentSourceStock,
     this.currentSourceCost,
     this.sourceUnitCost,
@@ -21579,6 +21709,7 @@ class StockConversionItemRow extends DataClass
     this.targetBarcode,
     required this.targetUom,
     required this.targetQty,
+    this.requestedTargetQty,
     this.currentTargetStock,
     this.targetUnitCost,
     this.targetStockBefore,
@@ -21586,6 +21717,7 @@ class StockConversionItemRow extends DataClass
     required this.qtyReceived,
     required this.qtyDifference,
     this.differenceReason,
+    this.fulfillmentNote,
     this.notes,
   });
   @override
@@ -21606,6 +21738,9 @@ class StockConversionItemRow extends DataClass
     }
     map['source_uom'] = Variable<String>(sourceUom);
     map['source_qty'] = Variable<double>(sourceQty);
+    if (!nullToAbsent || requestedSourceQty != null) {
+      map['requested_source_qty'] = Variable<double>(requestedSourceQty);
+    }
     if (!nullToAbsent || currentSourceStock != null) {
       map['current_source_stock'] = Variable<double>(currentSourceStock);
     }
@@ -21634,6 +21769,9 @@ class StockConversionItemRow extends DataClass
     }
     map['target_uom'] = Variable<String>(targetUom);
     map['target_qty'] = Variable<double>(targetQty);
+    if (!nullToAbsent || requestedTargetQty != null) {
+      map['requested_target_qty'] = Variable<double>(requestedTargetQty);
+    }
     if (!nullToAbsent || currentTargetStock != null) {
       map['current_target_stock'] = Variable<double>(currentTargetStock);
     }
@@ -21650,6 +21788,9 @@ class StockConversionItemRow extends DataClass
     map['qty_difference'] = Variable<double>(qtyDifference);
     if (!nullToAbsent || differenceReason != null) {
       map['difference_reason'] = Variable<String>(differenceReason);
+    }
+    if (!nullToAbsent || fulfillmentNote != null) {
+      map['fulfillment_note'] = Variable<String>(fulfillmentNote);
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
@@ -21674,6 +21815,9 @@ class StockConversionItemRow extends DataClass
           : Value(sourceBarcode),
       sourceUom: Value(sourceUom),
       sourceQty: Value(sourceQty),
+      requestedSourceQty: requestedSourceQty == null && nullToAbsent
+          ? const Value.absent()
+          : Value(requestedSourceQty),
       currentSourceStock: currentSourceStock == null && nullToAbsent
           ? const Value.absent()
           : Value(currentSourceStock),
@@ -21702,6 +21846,9 @@ class StockConversionItemRow extends DataClass
           : Value(targetBarcode),
       targetUom: Value(targetUom),
       targetQty: Value(targetQty),
+      requestedTargetQty: requestedTargetQty == null && nullToAbsent
+          ? const Value.absent()
+          : Value(requestedTargetQty),
       currentTargetStock: currentTargetStock == null && nullToAbsent
           ? const Value.absent()
           : Value(currentTargetStock),
@@ -21719,6 +21866,9 @@ class StockConversionItemRow extends DataClass
       differenceReason: differenceReason == null && nullToAbsent
           ? const Value.absent()
           : Value(differenceReason),
+      fulfillmentNote: fulfillmentNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fulfillmentNote),
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
@@ -21742,6 +21892,9 @@ class StockConversionItemRow extends DataClass
       sourceBarcode: serializer.fromJson<String?>(json['sourceBarcode']),
       sourceUom: serializer.fromJson<String>(json['sourceUom']),
       sourceQty: serializer.fromJson<double>(json['sourceQty']),
+      requestedSourceQty: serializer.fromJson<double?>(
+        json['requestedSourceQty'],
+      ),
       currentSourceStock: serializer.fromJson<double?>(
         json['currentSourceStock'],
       ),
@@ -21762,6 +21915,9 @@ class StockConversionItemRow extends DataClass
       targetBarcode: serializer.fromJson<String?>(json['targetBarcode']),
       targetUom: serializer.fromJson<String>(json['targetUom']),
       targetQty: serializer.fromJson<double>(json['targetQty']),
+      requestedTargetQty: serializer.fromJson<double?>(
+        json['requestedTargetQty'],
+      ),
       currentTargetStock: serializer.fromJson<double?>(
         json['currentTargetStock'],
       ),
@@ -21773,6 +21929,7 @@ class StockConversionItemRow extends DataClass
       qtyReceived: serializer.fromJson<double>(json['qtyReceived']),
       qtyDifference: serializer.fromJson<double>(json['qtyDifference']),
       differenceReason: serializer.fromJson<String?>(json['differenceReason']),
+      fulfillmentNote: serializer.fromJson<String?>(json['fulfillmentNote']),
       notes: serializer.fromJson<String?>(json['notes']),
     );
   }
@@ -21789,6 +21946,7 @@ class StockConversionItemRow extends DataClass
       'sourceBarcode': serializer.toJson<String?>(sourceBarcode),
       'sourceUom': serializer.toJson<String>(sourceUom),
       'sourceQty': serializer.toJson<double>(sourceQty),
+      'requestedSourceQty': serializer.toJson<double?>(requestedSourceQty),
       'currentSourceStock': serializer.toJson<double?>(currentSourceStock),
       'currentSourceCost': serializer.toJson<double?>(currentSourceCost),
       'sourceUnitCost': serializer.toJson<double?>(sourceUnitCost),
@@ -21801,6 +21959,7 @@ class StockConversionItemRow extends DataClass
       'targetBarcode': serializer.toJson<String?>(targetBarcode),
       'targetUom': serializer.toJson<String>(targetUom),
       'targetQty': serializer.toJson<double>(targetQty),
+      'requestedTargetQty': serializer.toJson<double?>(requestedTargetQty),
       'currentTargetStock': serializer.toJson<double?>(currentTargetStock),
       'targetUnitCost': serializer.toJson<double?>(targetUnitCost),
       'targetStockBefore': serializer.toJson<double?>(targetStockBefore),
@@ -21808,6 +21967,7 @@ class StockConversionItemRow extends DataClass
       'qtyReceived': serializer.toJson<double>(qtyReceived),
       'qtyDifference': serializer.toJson<double>(qtyDifference),
       'differenceReason': serializer.toJson<String?>(differenceReason),
+      'fulfillmentNote': serializer.toJson<String?>(fulfillmentNote),
       'notes': serializer.toJson<String?>(notes),
     };
   }
@@ -21822,6 +21982,7 @@ class StockConversionItemRow extends DataClass
     Value<String?> sourceBarcode = const Value.absent(),
     String? sourceUom,
     double? sourceQty,
+    Value<double?> requestedSourceQty = const Value.absent(),
     Value<double?> currentSourceStock = const Value.absent(),
     Value<double?> currentSourceCost = const Value.absent(),
     Value<double?> sourceUnitCost = const Value.absent(),
@@ -21834,6 +21995,7 @@ class StockConversionItemRow extends DataClass
     Value<String?> targetBarcode = const Value.absent(),
     String? targetUom,
     double? targetQty,
+    Value<double?> requestedTargetQty = const Value.absent(),
     Value<double?> currentTargetStock = const Value.absent(),
     Value<double?> targetUnitCost = const Value.absent(),
     Value<double?> targetStockBefore = const Value.absent(),
@@ -21841,6 +22003,7 @@ class StockConversionItemRow extends DataClass
     double? qtyReceived,
     double? qtyDifference,
     Value<String?> differenceReason = const Value.absent(),
+    Value<String?> fulfillmentNote = const Value.absent(),
     Value<String?> notes = const Value.absent(),
   }) => StockConversionItemRow(
     id: id ?? this.id,
@@ -21854,6 +22017,9 @@ class StockConversionItemRow extends DataClass
         : this.sourceBarcode,
     sourceUom: sourceUom ?? this.sourceUom,
     sourceQty: sourceQty ?? this.sourceQty,
+    requestedSourceQty: requestedSourceQty.present
+        ? requestedSourceQty.value
+        : this.requestedSourceQty,
     currentSourceStock: currentSourceStock.present
         ? currentSourceStock.value
         : this.currentSourceStock,
@@ -21880,6 +22046,9 @@ class StockConversionItemRow extends DataClass
         : this.targetBarcode,
     targetUom: targetUom ?? this.targetUom,
     targetQty: targetQty ?? this.targetQty,
+    requestedTargetQty: requestedTargetQty.present
+        ? requestedTargetQty.value
+        : this.requestedTargetQty,
     currentTargetStock: currentTargetStock.present
         ? currentTargetStock.value
         : this.currentTargetStock,
@@ -21897,6 +22066,9 @@ class StockConversionItemRow extends DataClass
     differenceReason: differenceReason.present
         ? differenceReason.value
         : this.differenceReason,
+    fulfillmentNote: fulfillmentNote.present
+        ? fulfillmentNote.value
+        : this.fulfillmentNote,
     notes: notes.present ? notes.value : this.notes,
   );
   StockConversionItemRow copyWithCompanion(StockConversionItemsCompanion data) {
@@ -21922,6 +22094,9 @@ class StockConversionItemRow extends DataClass
           : this.sourceBarcode,
       sourceUom: data.sourceUom.present ? data.sourceUom.value : this.sourceUom,
       sourceQty: data.sourceQty.present ? data.sourceQty.value : this.sourceQty,
+      requestedSourceQty: data.requestedSourceQty.present
+          ? data.requestedSourceQty.value
+          : this.requestedSourceQty,
       currentSourceStock: data.currentSourceStock.present
           ? data.currentSourceStock.value
           : this.currentSourceStock,
@@ -21954,6 +22129,9 @@ class StockConversionItemRow extends DataClass
           : this.targetBarcode,
       targetUom: data.targetUom.present ? data.targetUom.value : this.targetUom,
       targetQty: data.targetQty.present ? data.targetQty.value : this.targetQty,
+      requestedTargetQty: data.requestedTargetQty.present
+          ? data.requestedTargetQty.value
+          : this.requestedTargetQty,
       currentTargetStock: data.currentTargetStock.present
           ? data.currentTargetStock.value
           : this.currentTargetStock,
@@ -21975,6 +22153,9 @@ class StockConversionItemRow extends DataClass
       differenceReason: data.differenceReason.present
           ? data.differenceReason.value
           : this.differenceReason,
+      fulfillmentNote: data.fulfillmentNote.present
+          ? data.fulfillmentNote.value
+          : this.fulfillmentNote,
       notes: data.notes.present ? data.notes.value : this.notes,
     );
   }
@@ -21991,6 +22172,7 @@ class StockConversionItemRow extends DataClass
           ..write('sourceBarcode: $sourceBarcode, ')
           ..write('sourceUom: $sourceUom, ')
           ..write('sourceQty: $sourceQty, ')
+          ..write('requestedSourceQty: $requestedSourceQty, ')
           ..write('currentSourceStock: $currentSourceStock, ')
           ..write('currentSourceCost: $currentSourceCost, ')
           ..write('sourceUnitCost: $sourceUnitCost, ')
@@ -22003,6 +22185,7 @@ class StockConversionItemRow extends DataClass
           ..write('targetBarcode: $targetBarcode, ')
           ..write('targetUom: $targetUom, ')
           ..write('targetQty: $targetQty, ')
+          ..write('requestedTargetQty: $requestedTargetQty, ')
           ..write('currentTargetStock: $currentTargetStock, ')
           ..write('targetUnitCost: $targetUnitCost, ')
           ..write('targetStockBefore: $targetStockBefore, ')
@@ -22010,6 +22193,7 @@ class StockConversionItemRow extends DataClass
           ..write('qtyReceived: $qtyReceived, ')
           ..write('qtyDifference: $qtyDifference, ')
           ..write('differenceReason: $differenceReason, ')
+          ..write('fulfillmentNote: $fulfillmentNote, ')
           ..write('notes: $notes')
           ..write(')'))
         .toString();
@@ -22026,6 +22210,7 @@ class StockConversionItemRow extends DataClass
     sourceBarcode,
     sourceUom,
     sourceQty,
+    requestedSourceQty,
     currentSourceStock,
     currentSourceCost,
     sourceUnitCost,
@@ -22038,6 +22223,7 @@ class StockConversionItemRow extends DataClass
     targetBarcode,
     targetUom,
     targetQty,
+    requestedTargetQty,
     currentTargetStock,
     targetUnitCost,
     targetStockBefore,
@@ -22045,6 +22231,7 @@ class StockConversionItemRow extends DataClass
     qtyReceived,
     qtyDifference,
     differenceReason,
+    fulfillmentNote,
     notes,
   ]);
   @override
@@ -22060,6 +22247,7 @@ class StockConversionItemRow extends DataClass
           other.sourceBarcode == this.sourceBarcode &&
           other.sourceUom == this.sourceUom &&
           other.sourceQty == this.sourceQty &&
+          other.requestedSourceQty == this.requestedSourceQty &&
           other.currentSourceStock == this.currentSourceStock &&
           other.currentSourceCost == this.currentSourceCost &&
           other.sourceUnitCost == this.sourceUnitCost &&
@@ -22072,6 +22260,7 @@ class StockConversionItemRow extends DataClass
           other.targetBarcode == this.targetBarcode &&
           other.targetUom == this.targetUom &&
           other.targetQty == this.targetQty &&
+          other.requestedTargetQty == this.requestedTargetQty &&
           other.currentTargetStock == this.currentTargetStock &&
           other.targetUnitCost == this.targetUnitCost &&
           other.targetStockBefore == this.targetStockBefore &&
@@ -22079,6 +22268,7 @@ class StockConversionItemRow extends DataClass
           other.qtyReceived == this.qtyReceived &&
           other.qtyDifference == this.qtyDifference &&
           other.differenceReason == this.differenceReason &&
+          other.fulfillmentNote == this.fulfillmentNote &&
           other.notes == this.notes);
 }
 
@@ -22093,6 +22283,7 @@ class StockConversionItemsCompanion
   final Value<String?> sourceBarcode;
   final Value<String> sourceUom;
   final Value<double> sourceQty;
+  final Value<double?> requestedSourceQty;
   final Value<double?> currentSourceStock;
   final Value<double?> currentSourceCost;
   final Value<double?> sourceUnitCost;
@@ -22105,6 +22296,7 @@ class StockConversionItemsCompanion
   final Value<String?> targetBarcode;
   final Value<String> targetUom;
   final Value<double> targetQty;
+  final Value<double?> requestedTargetQty;
   final Value<double?> currentTargetStock;
   final Value<double?> targetUnitCost;
   final Value<double?> targetStockBefore;
@@ -22112,6 +22304,7 @@ class StockConversionItemsCompanion
   final Value<double> qtyReceived;
   final Value<double> qtyDifference;
   final Value<String?> differenceReason;
+  final Value<String?> fulfillmentNote;
   final Value<String?> notes;
   final Value<int> rowid;
   const StockConversionItemsCompanion({
@@ -22124,6 +22317,7 @@ class StockConversionItemsCompanion
     this.sourceBarcode = const Value.absent(),
     this.sourceUom = const Value.absent(),
     this.sourceQty = const Value.absent(),
+    this.requestedSourceQty = const Value.absent(),
     this.currentSourceStock = const Value.absent(),
     this.currentSourceCost = const Value.absent(),
     this.sourceUnitCost = const Value.absent(),
@@ -22136,6 +22330,7 @@ class StockConversionItemsCompanion
     this.targetBarcode = const Value.absent(),
     this.targetUom = const Value.absent(),
     this.targetQty = const Value.absent(),
+    this.requestedTargetQty = const Value.absent(),
     this.currentTargetStock = const Value.absent(),
     this.targetUnitCost = const Value.absent(),
     this.targetStockBefore = const Value.absent(),
@@ -22143,6 +22338,7 @@ class StockConversionItemsCompanion
     this.qtyReceived = const Value.absent(),
     this.qtyDifference = const Value.absent(),
     this.differenceReason = const Value.absent(),
+    this.fulfillmentNote = const Value.absent(),
     this.notes = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -22156,6 +22352,7 @@ class StockConversionItemsCompanion
     this.sourceBarcode = const Value.absent(),
     this.sourceUom = const Value.absent(),
     required double sourceQty,
+    this.requestedSourceQty = const Value.absent(),
     this.currentSourceStock = const Value.absent(),
     this.currentSourceCost = const Value.absent(),
     this.sourceUnitCost = const Value.absent(),
@@ -22168,6 +22365,7 @@ class StockConversionItemsCompanion
     this.targetBarcode = const Value.absent(),
     this.targetUom = const Value.absent(),
     required double targetQty,
+    this.requestedTargetQty = const Value.absent(),
     this.currentTargetStock = const Value.absent(),
     this.targetUnitCost = const Value.absent(),
     this.targetStockBefore = const Value.absent(),
@@ -22175,6 +22373,7 @@ class StockConversionItemsCompanion
     this.qtyReceived = const Value.absent(),
     this.qtyDifference = const Value.absent(),
     this.differenceReason = const Value.absent(),
+    this.fulfillmentNote = const Value.absent(),
     this.notes = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -22195,6 +22394,7 @@ class StockConversionItemsCompanion
     Expression<String>? sourceBarcode,
     Expression<String>? sourceUom,
     Expression<double>? sourceQty,
+    Expression<double>? requestedSourceQty,
     Expression<double>? currentSourceStock,
     Expression<double>? currentSourceCost,
     Expression<double>? sourceUnitCost,
@@ -22207,6 +22407,7 @@ class StockConversionItemsCompanion
     Expression<String>? targetBarcode,
     Expression<String>? targetUom,
     Expression<double>? targetQty,
+    Expression<double>? requestedTargetQty,
     Expression<double>? currentTargetStock,
     Expression<double>? targetUnitCost,
     Expression<double>? targetStockBefore,
@@ -22214,6 +22415,7 @@ class StockConversionItemsCompanion
     Expression<double>? qtyReceived,
     Expression<double>? qtyDifference,
     Expression<String>? differenceReason,
+    Expression<String>? fulfillmentNote,
     Expression<String>? notes,
     Expression<int>? rowid,
   }) {
@@ -22228,6 +22430,8 @@ class StockConversionItemsCompanion
       if (sourceBarcode != null) 'source_barcode': sourceBarcode,
       if (sourceUom != null) 'source_uom': sourceUom,
       if (sourceQty != null) 'source_qty': sourceQty,
+      if (requestedSourceQty != null)
+        'requested_source_qty': requestedSourceQty,
       if (currentSourceStock != null)
         'current_source_stock': currentSourceStock,
       if (currentSourceCost != null) 'current_source_cost': currentSourceCost,
@@ -22242,6 +22446,8 @@ class StockConversionItemsCompanion
       if (targetBarcode != null) 'target_barcode': targetBarcode,
       if (targetUom != null) 'target_uom': targetUom,
       if (targetQty != null) 'target_qty': targetQty,
+      if (requestedTargetQty != null)
+        'requested_target_qty': requestedTargetQty,
       if (currentTargetStock != null)
         'current_target_stock': currentTargetStock,
       if (targetUnitCost != null) 'target_unit_cost': targetUnitCost,
@@ -22250,6 +22456,7 @@ class StockConversionItemsCompanion
       if (qtyReceived != null) 'qty_received': qtyReceived,
       if (qtyDifference != null) 'qty_difference': qtyDifference,
       if (differenceReason != null) 'difference_reason': differenceReason,
+      if (fulfillmentNote != null) 'fulfillment_note': fulfillmentNote,
       if (notes != null) 'notes': notes,
       if (rowid != null) 'rowid': rowid,
     });
@@ -22265,6 +22472,7 @@ class StockConversionItemsCompanion
     Value<String?>? sourceBarcode,
     Value<String>? sourceUom,
     Value<double>? sourceQty,
+    Value<double?>? requestedSourceQty,
     Value<double?>? currentSourceStock,
     Value<double?>? currentSourceCost,
     Value<double?>? sourceUnitCost,
@@ -22277,6 +22485,7 @@ class StockConversionItemsCompanion
     Value<String?>? targetBarcode,
     Value<String>? targetUom,
     Value<double>? targetQty,
+    Value<double?>? requestedTargetQty,
     Value<double?>? currentTargetStock,
     Value<double?>? targetUnitCost,
     Value<double?>? targetStockBefore,
@@ -22284,6 +22493,7 @@ class StockConversionItemsCompanion
     Value<double>? qtyReceived,
     Value<double>? qtyDifference,
     Value<String?>? differenceReason,
+    Value<String?>? fulfillmentNote,
     Value<String?>? notes,
     Value<int>? rowid,
   }) {
@@ -22298,6 +22508,7 @@ class StockConversionItemsCompanion
       sourceBarcode: sourceBarcode ?? this.sourceBarcode,
       sourceUom: sourceUom ?? this.sourceUom,
       sourceQty: sourceQty ?? this.sourceQty,
+      requestedSourceQty: requestedSourceQty ?? this.requestedSourceQty,
       currentSourceStock: currentSourceStock ?? this.currentSourceStock,
       currentSourceCost: currentSourceCost ?? this.currentSourceCost,
       sourceUnitCost: sourceUnitCost ?? this.sourceUnitCost,
@@ -22311,6 +22522,7 @@ class StockConversionItemsCompanion
       targetBarcode: targetBarcode ?? this.targetBarcode,
       targetUom: targetUom ?? this.targetUom,
       targetQty: targetQty ?? this.targetQty,
+      requestedTargetQty: requestedTargetQty ?? this.requestedTargetQty,
       currentTargetStock: currentTargetStock ?? this.currentTargetStock,
       targetUnitCost: targetUnitCost ?? this.targetUnitCost,
       targetStockBefore: targetStockBefore ?? this.targetStockBefore,
@@ -22318,6 +22530,7 @@ class StockConversionItemsCompanion
       qtyReceived: qtyReceived ?? this.qtyReceived,
       qtyDifference: qtyDifference ?? this.qtyDifference,
       differenceReason: differenceReason ?? this.differenceReason,
+      fulfillmentNote: fulfillmentNote ?? this.fulfillmentNote,
       notes: notes ?? this.notes,
       rowid: rowid ?? this.rowid,
     );
@@ -22354,6 +22567,9 @@ class StockConversionItemsCompanion
     }
     if (sourceQty.present) {
       map['source_qty'] = Variable<double>(sourceQty.value);
+    }
+    if (requestedSourceQty.present) {
+      map['requested_source_qty'] = Variable<double>(requestedSourceQty.value);
     }
     if (currentSourceStock.present) {
       map['current_source_stock'] = Variable<double>(currentSourceStock.value);
@@ -22393,6 +22609,9 @@ class StockConversionItemsCompanion
     if (targetQty.present) {
       map['target_qty'] = Variable<double>(targetQty.value);
     }
+    if (requestedTargetQty.present) {
+      map['requested_target_qty'] = Variable<double>(requestedTargetQty.value);
+    }
     if (currentTargetStock.present) {
       map['current_target_stock'] = Variable<double>(currentTargetStock.value);
     }
@@ -22413,6 +22632,9 @@ class StockConversionItemsCompanion
     }
     if (differenceReason.present) {
       map['difference_reason'] = Variable<String>(differenceReason.value);
+    }
+    if (fulfillmentNote.present) {
+      map['fulfillment_note'] = Variable<String>(fulfillmentNote.value);
     }
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
@@ -22435,6 +22657,7 @@ class StockConversionItemsCompanion
           ..write('sourceBarcode: $sourceBarcode, ')
           ..write('sourceUom: $sourceUom, ')
           ..write('sourceQty: $sourceQty, ')
+          ..write('requestedSourceQty: $requestedSourceQty, ')
           ..write('currentSourceStock: $currentSourceStock, ')
           ..write('currentSourceCost: $currentSourceCost, ')
           ..write('sourceUnitCost: $sourceUnitCost, ')
@@ -22447,6 +22670,7 @@ class StockConversionItemsCompanion
           ..write('targetBarcode: $targetBarcode, ')
           ..write('targetUom: $targetUom, ')
           ..write('targetQty: $targetQty, ')
+          ..write('requestedTargetQty: $requestedTargetQty, ')
           ..write('currentTargetStock: $currentTargetStock, ')
           ..write('targetUnitCost: $targetUnitCost, ')
           ..write('targetStockBefore: $targetStockBefore, ')
@@ -22454,6 +22678,7 @@ class StockConversionItemsCompanion
           ..write('qtyReceived: $qtyReceived, ')
           ..write('qtyDifference: $qtyDifference, ')
           ..write('differenceReason: $differenceReason, ')
+          ..write('fulfillmentNote: $fulfillmentNote, ')
           ..write('notes: $notes, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -22570,6 +22795,28 @@ class $StockConversionLinesTable extends StockConversionLines
     false,
     type: DriftSqlType.double,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _qtyRequestedMeta = const VerificationMeta(
+    'qtyRequested',
+  );
+  @override
+  late final GeneratedColumn<double> qtyRequested = GeneratedColumn<double>(
+    'qty_requested',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fulfillmentNoteMeta = const VerificationMeta(
+    'fulfillmentNote',
+  );
+  @override
+  late final GeneratedColumn<String> fulfillmentNote = GeneratedColumn<String>(
+    'fulfillment_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _conversionFactorMeta = const VerificationMeta(
     'conversionFactor',
@@ -22726,6 +22973,8 @@ class $StockConversionLinesTable extends StockConversionLines
     barcode,
     uom,
     qty,
+    qtyRequested,
+    fulfillmentNote,
     conversionFactor,
     referencePrice,
     costAllocationRatio,
@@ -22826,6 +23075,24 @@ class $StockConversionLinesTable extends StockConversionLines
       );
     } else if (isInserting) {
       context.missing(_qtyMeta);
+    }
+    if (data.containsKey('qty_requested')) {
+      context.handle(
+        _qtyRequestedMeta,
+        qtyRequested.isAcceptableOrUnknown(
+          data['qty_requested']!,
+          _qtyRequestedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fulfillment_note')) {
+      context.handle(
+        _fulfillmentNoteMeta,
+        fulfillmentNote.isAcceptableOrUnknown(
+          data['fulfillment_note']!,
+          _fulfillmentNoteMeta,
+        ),
+      );
     }
     if (data.containsKey('conversion_factor')) {
       context.handle(
@@ -22981,6 +23248,14 @@ class $StockConversionLinesTable extends StockConversionLines
         DriftSqlType.double,
         data['${effectivePrefix}qty'],
       )!,
+      qtyRequested: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_requested'],
+      ),
+      fulfillmentNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fulfillment_note'],
+      ),
       conversionFactor: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}conversion_factor'],
@@ -23054,6 +23329,8 @@ class StockConversionLineRow extends DataClass
   final String? barcode;
   final String uom;
   final double qty;
+  final double? qtyRequested;
+  final String? fulfillmentNote;
   final double? conversionFactor;
   final double? referencePrice;
   final double? costAllocationRatio;
@@ -23078,6 +23355,8 @@ class StockConversionLineRow extends DataClass
     this.barcode,
     required this.uom,
     required this.qty,
+    this.qtyRequested,
+    this.fulfillmentNote,
     this.conversionFactor,
     this.referencePrice,
     this.costAllocationRatio,
@@ -23109,6 +23388,12 @@ class StockConversionLineRow extends DataClass
     }
     map['uom'] = Variable<String>(uom);
     map['qty'] = Variable<double>(qty);
+    if (!nullToAbsent || qtyRequested != null) {
+      map['qty_requested'] = Variable<double>(qtyRequested);
+    }
+    if (!nullToAbsent || fulfillmentNote != null) {
+      map['fulfillment_note'] = Variable<String>(fulfillmentNote);
+    }
     if (!nullToAbsent || conversionFactor != null) {
       map['conversion_factor'] = Variable<double>(conversionFactor);
     }
@@ -23161,6 +23446,12 @@ class StockConversionLineRow extends DataClass
           : Value(barcode),
       uom: Value(uom),
       qty: Value(qty),
+      qtyRequested: qtyRequested == null && nullToAbsent
+          ? const Value.absent()
+          : Value(qtyRequested),
+      fulfillmentNote: fulfillmentNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fulfillmentNote),
       conversionFactor: conversionFactor == null && nullToAbsent
           ? const Value.absent()
           : Value(conversionFactor),
@@ -23215,6 +23506,8 @@ class StockConversionLineRow extends DataClass
       barcode: serializer.fromJson<String?>(json['barcode']),
       uom: serializer.fromJson<String>(json['uom']),
       qty: serializer.fromJson<double>(json['qty']),
+      qtyRequested: serializer.fromJson<double?>(json['qtyRequested']),
+      fulfillmentNote: serializer.fromJson<String?>(json['fulfillmentNote']),
       conversionFactor: serializer.fromJson<double?>(json['conversionFactor']),
       referencePrice: serializer.fromJson<double?>(json['referencePrice']),
       costAllocationRatio: serializer.fromJson<double?>(
@@ -23246,6 +23539,8 @@ class StockConversionLineRow extends DataClass
       'barcode': serializer.toJson<String?>(barcode),
       'uom': serializer.toJson<String>(uom),
       'qty': serializer.toJson<double>(qty),
+      'qtyRequested': serializer.toJson<double?>(qtyRequested),
+      'fulfillmentNote': serializer.toJson<String?>(fulfillmentNote),
       'conversionFactor': serializer.toJson<double?>(conversionFactor),
       'referencePrice': serializer.toJson<double?>(referencePrice),
       'costAllocationRatio': serializer.toJson<double?>(costAllocationRatio),
@@ -23273,6 +23568,8 @@ class StockConversionLineRow extends DataClass
     Value<String?> barcode = const Value.absent(),
     String? uom,
     double? qty,
+    Value<double?> qtyRequested = const Value.absent(),
+    Value<String?> fulfillmentNote = const Value.absent(),
     Value<double?> conversionFactor = const Value.absent(),
     Value<double?> referencePrice = const Value.absent(),
     Value<double?> costAllocationRatio = const Value.absent(),
@@ -23297,6 +23594,10 @@ class StockConversionLineRow extends DataClass
     barcode: barcode.present ? barcode.value : this.barcode,
     uom: uom ?? this.uom,
     qty: qty ?? this.qty,
+    qtyRequested: qtyRequested.present ? qtyRequested.value : this.qtyRequested,
+    fulfillmentNote: fulfillmentNote.present
+        ? fulfillmentNote.value
+        : this.fulfillmentNote,
     conversionFactor: conversionFactor.present
         ? conversionFactor.value
         : this.conversionFactor,
@@ -23335,6 +23636,12 @@ class StockConversionLineRow extends DataClass
       barcode: data.barcode.present ? data.barcode.value : this.barcode,
       uom: data.uom.present ? data.uom.value : this.uom,
       qty: data.qty.present ? data.qty.value : this.qty,
+      qtyRequested: data.qtyRequested.present
+          ? data.qtyRequested.value
+          : this.qtyRequested,
+      fulfillmentNote: data.fulfillmentNote.present
+          ? data.fulfillmentNote.value
+          : this.fulfillmentNote,
       conversionFactor: data.conversionFactor.present
           ? data.conversionFactor.value
           : this.conversionFactor,
@@ -23384,6 +23691,8 @@ class StockConversionLineRow extends DataClass
           ..write('barcode: $barcode, ')
           ..write('uom: $uom, ')
           ..write('qty: $qty, ')
+          ..write('qtyRequested: $qtyRequested, ')
+          ..write('fulfillmentNote: $fulfillmentNote, ')
           ..write('conversionFactor: $conversionFactor, ')
           ..write('referencePrice: $referencePrice, ')
           ..write('costAllocationRatio: $costAllocationRatio, ')
@@ -23413,6 +23722,8 @@ class StockConversionLineRow extends DataClass
     barcode,
     uom,
     qty,
+    qtyRequested,
+    fulfillmentNote,
     conversionFactor,
     referencePrice,
     costAllocationRatio,
@@ -23441,6 +23752,8 @@ class StockConversionLineRow extends DataClass
           other.barcode == this.barcode &&
           other.uom == this.uom &&
           other.qty == this.qty &&
+          other.qtyRequested == this.qtyRequested &&
+          other.fulfillmentNote == this.fulfillmentNote &&
           other.conversionFactor == this.conversionFactor &&
           other.referencePrice == this.referencePrice &&
           other.costAllocationRatio == this.costAllocationRatio &&
@@ -23468,6 +23781,8 @@ class StockConversionLinesCompanion
   final Value<String?> barcode;
   final Value<String> uom;
   final Value<double> qty;
+  final Value<double?> qtyRequested;
+  final Value<String?> fulfillmentNote;
   final Value<double?> conversionFactor;
   final Value<double?> referencePrice;
   final Value<double?> costAllocationRatio;
@@ -23493,6 +23808,8 @@ class StockConversionLinesCompanion
     this.barcode = const Value.absent(),
     this.uom = const Value.absent(),
     this.qty = const Value.absent(),
+    this.qtyRequested = const Value.absent(),
+    this.fulfillmentNote = const Value.absent(),
     this.conversionFactor = const Value.absent(),
     this.referencePrice = const Value.absent(),
     this.costAllocationRatio = const Value.absent(),
@@ -23519,6 +23836,8 @@ class StockConversionLinesCompanion
     this.barcode = const Value.absent(),
     this.uom = const Value.absent(),
     required double qty,
+    this.qtyRequested = const Value.absent(),
+    this.fulfillmentNote = const Value.absent(),
     this.conversionFactor = const Value.absent(),
     this.referencePrice = const Value.absent(),
     this.costAllocationRatio = const Value.absent(),
@@ -23550,6 +23869,8 @@ class StockConversionLinesCompanion
     Expression<String>? barcode,
     Expression<String>? uom,
     Expression<double>? qty,
+    Expression<double>? qtyRequested,
+    Expression<String>? fulfillmentNote,
     Expression<double>? conversionFactor,
     Expression<double>? referencePrice,
     Expression<double>? costAllocationRatio,
@@ -23576,6 +23897,8 @@ class StockConversionLinesCompanion
       if (barcode != null) 'barcode': barcode,
       if (uom != null) 'uom': uom,
       if (qty != null) 'qty': qty,
+      if (qtyRequested != null) 'qty_requested': qtyRequested,
+      if (fulfillmentNote != null) 'fulfillment_note': fulfillmentNote,
       if (conversionFactor != null) 'conversion_factor': conversionFactor,
       if (referencePrice != null) 'reference_price': referencePrice,
       if (costAllocationRatio != null)
@@ -23605,6 +23928,8 @@ class StockConversionLinesCompanion
     Value<String?>? barcode,
     Value<String>? uom,
     Value<double>? qty,
+    Value<double?>? qtyRequested,
+    Value<String?>? fulfillmentNote,
     Value<double?>? conversionFactor,
     Value<double?>? referencePrice,
     Value<double?>? costAllocationRatio,
@@ -23631,6 +23956,8 @@ class StockConversionLinesCompanion
       barcode: barcode ?? this.barcode,
       uom: uom ?? this.uom,
       qty: qty ?? this.qty,
+      qtyRequested: qtyRequested ?? this.qtyRequested,
+      fulfillmentNote: fulfillmentNote ?? this.fulfillmentNote,
       conversionFactor: conversionFactor ?? this.conversionFactor,
       referencePrice: referencePrice ?? this.referencePrice,
       costAllocationRatio: costAllocationRatio ?? this.costAllocationRatio,
@@ -23680,6 +24007,12 @@ class StockConversionLinesCompanion
     }
     if (qty.present) {
       map['qty'] = Variable<double>(qty.value);
+    }
+    if (qtyRequested.present) {
+      map['qty_requested'] = Variable<double>(qtyRequested.value);
+    }
+    if (fulfillmentNote.present) {
+      map['fulfillment_note'] = Variable<String>(fulfillmentNote.value);
     }
     if (conversionFactor.present) {
       map['conversion_factor'] = Variable<double>(conversionFactor.value);
@@ -23741,6 +24074,8 @@ class StockConversionLinesCompanion
           ..write('barcode: $barcode, ')
           ..write('uom: $uom, ')
           ..write('qty: $qty, ')
+          ..write('qtyRequested: $qtyRequested, ')
+          ..write('fulfillmentNote: $fulfillmentNote, ')
           ..write('conversionFactor: $conversionFactor, ')
           ..write('referencePrice: $referencePrice, ')
           ..write('costAllocationRatio: $costAllocationRatio, ')
@@ -23841,6 +24176,18 @@ class $StockTransfersTable extends StockTransfers
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     defaultValue: const Constant('direct'),
+  );
+  static const VerificationMeta _initiationTypeMeta = const VerificationMeta(
+    'initiationType',
+  );
+  @override
+  late final GeneratedColumn<String> initiationType = GeneratedColumn<String>(
+    'initiation_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('push'),
   );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
@@ -24143,6 +24490,7 @@ class $StockTransfersTable extends StockTransfers
     toOutletId,
     toOutletName,
     transferMode,
+    initiationType,
     status,
     requiresApproval,
     notes,
@@ -24244,6 +24592,15 @@ class $StockTransfersTable extends StockTransfers
         transferMode.isAcceptableOrUnknown(
           data['transfer_mode']!,
           _transferModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('initiation_type')) {
+      context.handle(
+        _initiationTypeMeta,
+        initiationType.isAcceptableOrUnknown(
+          data['initiation_type']!,
+          _initiationTypeMeta,
         ),
       );
     }
@@ -24472,6 +24829,10 @@ class $StockTransfersTable extends StockTransfers
         DriftSqlType.string,
         data['${effectivePrefix}transfer_mode'],
       )!,
+      initiationType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}initiation_type'],
+      )!,
       status: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}status'],
@@ -24594,6 +24955,7 @@ class StockTransferRow extends DataClass
   final String toOutletId;
   final String? toOutletName;
   final String transferMode;
+  final String initiationType;
   final String status;
   final bool requiresApproval;
   final String? notes;
@@ -24628,6 +24990,7 @@ class StockTransferRow extends DataClass
     required this.toOutletId,
     this.toOutletName,
     required this.transferMode,
+    required this.initiationType,
     required this.status,
     required this.requiresApproval,
     this.notes,
@@ -24669,6 +25032,7 @@ class StockTransferRow extends DataClass
       map['to_outlet_name'] = Variable<String>(toOutletName);
     }
     map['transfer_mode'] = Variable<String>(transferMode);
+    map['initiation_type'] = Variable<String>(initiationType);
     map['status'] = Variable<String>(status);
     map['requires_approval'] = Variable<bool>(requiresApproval);
     if (!nullToAbsent || notes != null) {
@@ -24753,6 +25117,7 @@ class StockTransferRow extends DataClass
           ? const Value.absent()
           : Value(toOutletName),
       transferMode: Value(transferMode),
+      initiationType: Value(initiationType),
       status: Value(status),
       requiresApproval: Value(requiresApproval),
       notes: notes == null && nullToAbsent
@@ -24837,6 +25202,7 @@ class StockTransferRow extends DataClass
       toOutletId: serializer.fromJson<String>(json['toOutletId']),
       toOutletName: serializer.fromJson<String?>(json['toOutletName']),
       transferMode: serializer.fromJson<String>(json['transferMode']),
+      initiationType: serializer.fromJson<String>(json['initiationType']),
       status: serializer.fromJson<String>(json['status']),
       requiresApproval: serializer.fromJson<bool>(json['requiresApproval']),
       notes: serializer.fromJson<String?>(json['notes']),
@@ -24876,6 +25242,7 @@ class StockTransferRow extends DataClass
       'toOutletId': serializer.toJson<String>(toOutletId),
       'toOutletName': serializer.toJson<String?>(toOutletName),
       'transferMode': serializer.toJson<String>(transferMode),
+      'initiationType': serializer.toJson<String>(initiationType),
       'status': serializer.toJson<String>(status),
       'requiresApproval': serializer.toJson<bool>(requiresApproval),
       'notes': serializer.toJson<String?>(notes),
@@ -24913,6 +25280,7 @@ class StockTransferRow extends DataClass
     String? toOutletId,
     Value<String?> toOutletName = const Value.absent(),
     String? transferMode,
+    String? initiationType,
     String? status,
     bool? requiresApproval,
     Value<String?> notes = const Value.absent(),
@@ -24949,6 +25317,7 @@ class StockTransferRow extends DataClass
     toOutletId: toOutletId ?? this.toOutletId,
     toOutletName: toOutletName.present ? toOutletName.value : this.toOutletName,
     transferMode: transferMode ?? this.transferMode,
+    initiationType: initiationType ?? this.initiationType,
     status: status ?? this.status,
     requiresApproval: requiresApproval ?? this.requiresApproval,
     notes: notes.present ? notes.value : this.notes,
@@ -25001,6 +25370,9 @@ class StockTransferRow extends DataClass
       transferMode: data.transferMode.present
           ? data.transferMode.value
           : this.transferMode,
+      initiationType: data.initiationType.present
+          ? data.initiationType.value
+          : this.initiationType,
       status: data.status.present ? data.status.value : this.status,
       requiresApproval: data.requiresApproval.present
           ? data.requiresApproval.value
@@ -25074,6 +25446,7 @@ class StockTransferRow extends DataClass
           ..write('toOutletId: $toOutletId, ')
           ..write('toOutletName: $toOutletName, ')
           ..write('transferMode: $transferMode, ')
+          ..write('initiationType: $initiationType, ')
           ..write('status: $status, ')
           ..write('requiresApproval: $requiresApproval, ')
           ..write('notes: $notes, ')
@@ -25113,6 +25486,7 @@ class StockTransferRow extends DataClass
     toOutletId,
     toOutletName,
     transferMode,
+    initiationType,
     status,
     requiresApproval,
     notes,
@@ -25151,6 +25525,7 @@ class StockTransferRow extends DataClass
           other.toOutletId == this.toOutletId &&
           other.toOutletName == this.toOutletName &&
           other.transferMode == this.transferMode &&
+          other.initiationType == this.initiationType &&
           other.status == this.status &&
           other.requiresApproval == this.requiresApproval &&
           other.notes == this.notes &&
@@ -25187,6 +25562,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
   final Value<String> toOutletId;
   final Value<String?> toOutletName;
   final Value<String> transferMode;
+  final Value<String> initiationType;
   final Value<String> status;
   final Value<bool> requiresApproval;
   final Value<String?> notes;
@@ -25222,6 +25598,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
     this.toOutletId = const Value.absent(),
     this.toOutletName = const Value.absent(),
     this.transferMode = const Value.absent(),
+    this.initiationType = const Value.absent(),
     this.status = const Value.absent(),
     this.requiresApproval = const Value.absent(),
     this.notes = const Value.absent(),
@@ -25258,6 +25635,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
     required String toOutletId,
     this.toOutletName = const Value.absent(),
     this.transferMode = const Value.absent(),
+    this.initiationType = const Value.absent(),
     this.status = const Value.absent(),
     this.requiresApproval = const Value.absent(),
     this.notes = const Value.absent(),
@@ -25298,6 +25676,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
     Expression<String>? toOutletId,
     Expression<String>? toOutletName,
     Expression<String>? transferMode,
+    Expression<String>? initiationType,
     Expression<String>? status,
     Expression<bool>? requiresApproval,
     Expression<String>? notes,
@@ -25334,6 +25713,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
       if (toOutletId != null) 'to_outlet_id': toOutletId,
       if (toOutletName != null) 'to_outlet_name': toOutletName,
       if (transferMode != null) 'transfer_mode': transferMode,
+      if (initiationType != null) 'initiation_type': initiationType,
       if (status != null) 'status': status,
       if (requiresApproval != null) 'requires_approval': requiresApproval,
       if (notes != null) 'notes': notes,
@@ -25372,6 +25752,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
     Value<String>? toOutletId,
     Value<String?>? toOutletName,
     Value<String>? transferMode,
+    Value<String>? initiationType,
     Value<String>? status,
     Value<bool>? requiresApproval,
     Value<String?>? notes,
@@ -25408,6 +25789,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
       toOutletId: toOutletId ?? this.toOutletId,
       toOutletName: toOutletName ?? this.toOutletName,
       transferMode: transferMode ?? this.transferMode,
+      initiationType: initiationType ?? this.initiationType,
       status: status ?? this.status,
       requiresApproval: requiresApproval ?? this.requiresApproval,
       notes: notes ?? this.notes,
@@ -25461,6 +25843,9 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
     }
     if (transferMode.present) {
       map['transfer_mode'] = Variable<String>(transferMode.value);
+    }
+    if (initiationType.present) {
+      map['initiation_type'] = Variable<String>(initiationType.value);
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
@@ -25556,6 +25941,7 @@ class StockTransfersCompanion extends UpdateCompanion<StockTransferRow> {
           ..write('toOutletId: $toOutletId, ')
           ..write('toOutletName: $toOutletName, ')
           ..write('transferMode: $transferMode, ')
+          ..write('initiationType: $initiationType, ')
           ..write('status: $status, ')
           ..write('requiresApproval: $requiresApproval, ')
           ..write('notes: $notes, ')
@@ -25676,6 +26062,28 @@ class $StockTransferItemsTable extends StockTransferItems
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _qtyRequestedMeta = const VerificationMeta(
+    'qtyRequested',
+  );
+  @override
+  late final GeneratedColumn<double> qtyRequested = GeneratedColumn<double>(
+    'qty_requested',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fulfillmentNoteMeta = const VerificationMeta(
+    'fulfillmentNote',
+  );
+  @override
+  late final GeneratedColumn<String> fulfillmentNote = GeneratedColumn<String>(
+    'fulfillment_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _qtyReceivedMeta = const VerificationMeta(
     'qtyReceived',
   );
@@ -25765,6 +26173,8 @@ class $StockTransferItemsTable extends StockTransferItems
     barcode,
     uom,
     qty,
+    qtyRequested,
+    fulfillmentNote,
     qtyReceived,
     qtyDifference,
     differenceReason,
@@ -25845,6 +26255,24 @@ class $StockTransferItemsTable extends StockTransferItems
       );
     } else if (isInserting) {
       context.missing(_qtyMeta);
+    }
+    if (data.containsKey('qty_requested')) {
+      context.handle(
+        _qtyRequestedMeta,
+        qtyRequested.isAcceptableOrUnknown(
+          data['qty_requested']!,
+          _qtyRequestedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fulfillment_note')) {
+      context.handle(
+        _fulfillmentNoteMeta,
+        fulfillmentNote.isAcceptableOrUnknown(
+          data['fulfillment_note']!,
+          _fulfillmentNoteMeta,
+        ),
+      );
     }
     if (data.containsKey('qty_received')) {
       context.handle(
@@ -25944,6 +26372,14 @@ class $StockTransferItemsTable extends StockTransferItems
         DriftSqlType.double,
         data['${effectivePrefix}qty'],
       )!,
+      qtyRequested: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}qty_requested'],
+      ),
+      fulfillmentNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fulfillment_note'],
+      ),
       qtyReceived: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}qty_received'],
@@ -25991,6 +26427,8 @@ class StockTransferItemRow extends DataClass
   final String? barcode;
   final String uom;
   final double qty;
+  final double? qtyRequested;
+  final String? fulfillmentNote;
   final double qtyReceived;
   final double qtyDifference;
   final String? differenceReason;
@@ -26007,6 +26445,8 @@ class StockTransferItemRow extends DataClass
     this.barcode,
     required this.uom,
     required this.qty,
+    this.qtyRequested,
+    this.fulfillmentNote,
     required this.qtyReceived,
     required this.qtyDifference,
     this.differenceReason,
@@ -26030,6 +26470,12 @@ class StockTransferItemRow extends DataClass
     }
     map['uom'] = Variable<String>(uom);
     map['qty'] = Variable<double>(qty);
+    if (!nullToAbsent || qtyRequested != null) {
+      map['qty_requested'] = Variable<double>(qtyRequested);
+    }
+    if (!nullToAbsent || fulfillmentNote != null) {
+      map['fulfillment_note'] = Variable<String>(fulfillmentNote);
+    }
     map['qty_received'] = Variable<double>(qtyReceived);
     map['qty_difference'] = Variable<double>(qtyDifference);
     if (!nullToAbsent || differenceReason != null) {
@@ -26062,6 +26508,12 @@ class StockTransferItemRow extends DataClass
           : Value(barcode),
       uom: Value(uom),
       qty: Value(qty),
+      qtyRequested: qtyRequested == null && nullToAbsent
+          ? const Value.absent()
+          : Value(qtyRequested),
+      fulfillmentNote: fulfillmentNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fulfillmentNote),
       qtyReceived: Value(qtyReceived),
       qtyDifference: Value(qtyDifference),
       differenceReason: differenceReason == null && nullToAbsent
@@ -26096,6 +26548,8 @@ class StockTransferItemRow extends DataClass
       barcode: serializer.fromJson<String?>(json['barcode']),
       uom: serializer.fromJson<String>(json['uom']),
       qty: serializer.fromJson<double>(json['qty']),
+      qtyRequested: serializer.fromJson<double?>(json['qtyRequested']),
+      fulfillmentNote: serializer.fromJson<String?>(json['fulfillmentNote']),
       qtyReceived: serializer.fromJson<double>(json['qtyReceived']),
       qtyDifference: serializer.fromJson<double>(json['qtyDifference']),
       differenceReason: serializer.fromJson<String?>(json['differenceReason']),
@@ -26117,6 +26571,8 @@ class StockTransferItemRow extends DataClass
       'barcode': serializer.toJson<String?>(barcode),
       'uom': serializer.toJson<String>(uom),
       'qty': serializer.toJson<double>(qty),
+      'qtyRequested': serializer.toJson<double?>(qtyRequested),
+      'fulfillmentNote': serializer.toJson<String?>(fulfillmentNote),
       'qtyReceived': serializer.toJson<double>(qtyReceived),
       'qtyDifference': serializer.toJson<double>(qtyDifference),
       'differenceReason': serializer.toJson<String?>(differenceReason),
@@ -26136,6 +26592,8 @@ class StockTransferItemRow extends DataClass
     Value<String?> barcode = const Value.absent(),
     String? uom,
     double? qty,
+    Value<double?> qtyRequested = const Value.absent(),
+    Value<String?> fulfillmentNote = const Value.absent(),
     double? qtyReceived,
     double? qtyDifference,
     Value<String?> differenceReason = const Value.absent(),
@@ -26152,6 +26610,10 @@ class StockTransferItemRow extends DataClass
     barcode: barcode.present ? barcode.value : this.barcode,
     uom: uom ?? this.uom,
     qty: qty ?? this.qty,
+    qtyRequested: qtyRequested.present ? qtyRequested.value : this.qtyRequested,
+    fulfillmentNote: fulfillmentNote.present
+        ? fulfillmentNote.value
+        : this.fulfillmentNote,
     qtyReceived: qtyReceived ?? this.qtyReceived,
     qtyDifference: qtyDifference ?? this.qtyDifference,
     differenceReason: differenceReason.present
@@ -26176,6 +26638,12 @@ class StockTransferItemRow extends DataClass
       barcode: data.barcode.present ? data.barcode.value : this.barcode,
       uom: data.uom.present ? data.uom.value : this.uom,
       qty: data.qty.present ? data.qty.value : this.qty,
+      qtyRequested: data.qtyRequested.present
+          ? data.qtyRequested.value
+          : this.qtyRequested,
+      fulfillmentNote: data.fulfillmentNote.present
+          ? data.fulfillmentNote.value
+          : this.fulfillmentNote,
       qtyReceived: data.qtyReceived.present
           ? data.qtyReceived.value
           : this.qtyReceived,
@@ -26207,6 +26675,8 @@ class StockTransferItemRow extends DataClass
           ..write('barcode: $barcode, ')
           ..write('uom: $uom, ')
           ..write('qty: $qty, ')
+          ..write('qtyRequested: $qtyRequested, ')
+          ..write('fulfillmentNote: $fulfillmentNote, ')
           ..write('qtyReceived: $qtyReceived, ')
           ..write('qtyDifference: $qtyDifference, ')
           ..write('differenceReason: $differenceReason, ')
@@ -26228,6 +26698,8 @@ class StockTransferItemRow extends DataClass
     barcode,
     uom,
     qty,
+    qtyRequested,
+    fulfillmentNote,
     qtyReceived,
     qtyDifference,
     differenceReason,
@@ -26248,6 +26720,8 @@ class StockTransferItemRow extends DataClass
           other.barcode == this.barcode &&
           other.uom == this.uom &&
           other.qty == this.qty &&
+          other.qtyRequested == this.qtyRequested &&
+          other.fulfillmentNote == this.fulfillmentNote &&
           other.qtyReceived == this.qtyReceived &&
           other.qtyDifference == this.qtyDifference &&
           other.differenceReason == this.differenceReason &&
@@ -26267,6 +26741,8 @@ class StockTransferItemsCompanion
   final Value<String?> barcode;
   final Value<String> uom;
   final Value<double> qty;
+  final Value<double?> qtyRequested;
+  final Value<String?> fulfillmentNote;
   final Value<double> qtyReceived;
   final Value<double> qtyDifference;
   final Value<String?> differenceReason;
@@ -26284,6 +26760,8 @@ class StockTransferItemsCompanion
     this.barcode = const Value.absent(),
     this.uom = const Value.absent(),
     this.qty = const Value.absent(),
+    this.qtyRequested = const Value.absent(),
+    this.fulfillmentNote = const Value.absent(),
     this.qtyReceived = const Value.absent(),
     this.qtyDifference = const Value.absent(),
     this.differenceReason = const Value.absent(),
@@ -26302,6 +26780,8 @@ class StockTransferItemsCompanion
     this.barcode = const Value.absent(),
     this.uom = const Value.absent(),
     required double qty,
+    this.qtyRequested = const Value.absent(),
+    this.fulfillmentNote = const Value.absent(),
     this.qtyReceived = const Value.absent(),
     this.qtyDifference = const Value.absent(),
     this.differenceReason = const Value.absent(),
@@ -26324,6 +26804,8 @@ class StockTransferItemsCompanion
     Expression<String>? barcode,
     Expression<String>? uom,
     Expression<double>? qty,
+    Expression<double>? qtyRequested,
+    Expression<String>? fulfillmentNote,
     Expression<double>? qtyReceived,
     Expression<double>? qtyDifference,
     Expression<String>? differenceReason,
@@ -26342,6 +26824,8 @@ class StockTransferItemsCompanion
       if (barcode != null) 'barcode': barcode,
       if (uom != null) 'uom': uom,
       if (qty != null) 'qty': qty,
+      if (qtyRequested != null) 'qty_requested': qtyRequested,
+      if (fulfillmentNote != null) 'fulfillment_note': fulfillmentNote,
       if (qtyReceived != null) 'qty_received': qtyReceived,
       if (qtyDifference != null) 'qty_difference': qtyDifference,
       if (differenceReason != null) 'difference_reason': differenceReason,
@@ -26362,6 +26846,8 @@ class StockTransferItemsCompanion
     Value<String?>? barcode,
     Value<String>? uom,
     Value<double>? qty,
+    Value<double?>? qtyRequested,
+    Value<String?>? fulfillmentNote,
     Value<double>? qtyReceived,
     Value<double>? qtyDifference,
     Value<String?>? differenceReason,
@@ -26380,6 +26866,8 @@ class StockTransferItemsCompanion
       barcode: barcode ?? this.barcode,
       uom: uom ?? this.uom,
       qty: qty ?? this.qty,
+      qtyRequested: qtyRequested ?? this.qtyRequested,
+      fulfillmentNote: fulfillmentNote ?? this.fulfillmentNote,
       qtyReceived: qtyReceived ?? this.qtyReceived,
       qtyDifference: qtyDifference ?? this.qtyDifference,
       differenceReason: differenceReason ?? this.differenceReason,
@@ -26417,6 +26905,12 @@ class StockTransferItemsCompanion
     }
     if (qty.present) {
       map['qty'] = Variable<double>(qty.value);
+    }
+    if (qtyRequested.present) {
+      map['qty_requested'] = Variable<double>(qtyRequested.value);
+    }
+    if (fulfillmentNote.present) {
+      map['fulfillment_note'] = Variable<String>(fulfillmentNote.value);
     }
     if (qtyReceived.present) {
       map['qty_received'] = Variable<double>(qtyReceived.value);
@@ -26456,6 +26950,8 @@ class StockTransferItemsCompanion
           ..write('barcode: $barcode, ')
           ..write('uom: $uom, ')
           ..write('qty: $qty, ')
+          ..write('qtyRequested: $qtyRequested, ')
+          ..write('fulfillmentNote: $fulfillmentNote, ')
           ..write('qtyReceived: $qtyReceived, ')
           ..write('qtyDifference: $qtyDifference, ')
           ..write('differenceReason: $differenceReason, ')
@@ -42613,6 +43109,7 @@ typedef $$StockConversionsTableCreateCompanionBuilder =
       Value<String?> toOutletName,
       Value<bool> isCrossOutlet,
       Value<String> conversionMode,
+      Value<String> initiationType,
       Value<String?> allocationMethod,
       Value<String?> templateId,
       Value<String> status,
@@ -42655,6 +43152,7 @@ typedef $$StockConversionsTableUpdateCompanionBuilder =
       Value<String?> toOutletName,
       Value<bool> isCrossOutlet,
       Value<String> conversionMode,
+      Value<String> initiationType,
       Value<String?> allocationMethod,
       Value<String?> templateId,
       Value<String> status,
@@ -42812,6 +43310,11 @@ class $$StockConversionsTableFilterComposer
 
   ColumnFilters<String> get conversionMode => $composableBuilder(
     column: $table.conversionMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get initiationType => $composableBuilder(
+    column: $table.initiationType,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -43065,6 +43568,11 @@ class $$StockConversionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get initiationType => $composableBuilder(
+    column: $table.initiationType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get allocationMethod => $composableBuilder(
     column: $table.allocationMethod,
     builder: (column) => ColumnOrderings(column),
@@ -43260,6 +43768,11 @@ class $$StockConversionsTableAnnotationComposer
 
   GeneratedColumn<String> get conversionMode => $composableBuilder(
     column: $table.conversionMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get initiationType => $composableBuilder(
+    column: $table.initiationType,
     builder: (column) => column,
   );
 
@@ -43487,6 +44000,7 @@ class $$StockConversionsTableTableManager
                 Value<String?> toOutletName = const Value.absent(),
                 Value<bool> isCrossOutlet = const Value.absent(),
                 Value<String> conversionMode = const Value.absent(),
+                Value<String> initiationType = const Value.absent(),
                 Value<String?> allocationMethod = const Value.absent(),
                 Value<String?> templateId = const Value.absent(),
                 Value<String> status = const Value.absent(),
@@ -43527,6 +44041,7 @@ class $$StockConversionsTableTableManager
                 toOutletName: toOutletName,
                 isCrossOutlet: isCrossOutlet,
                 conversionMode: conversionMode,
+                initiationType: initiationType,
                 allocationMethod: allocationMethod,
                 templateId: templateId,
                 status: status,
@@ -43569,6 +44084,7 @@ class $$StockConversionsTableTableManager
                 Value<String?> toOutletName = const Value.absent(),
                 Value<bool> isCrossOutlet = const Value.absent(),
                 Value<String> conversionMode = const Value.absent(),
+                Value<String> initiationType = const Value.absent(),
                 Value<String?> allocationMethod = const Value.absent(),
                 Value<String?> templateId = const Value.absent(),
                 Value<String> status = const Value.absent(),
@@ -43609,6 +44125,7 @@ class $$StockConversionsTableTableManager
                 toOutletName: toOutletName,
                 isCrossOutlet: isCrossOutlet,
                 conversionMode: conversionMode,
+                initiationType: initiationType,
                 allocationMethod: allocationMethod,
                 templateId: templateId,
                 status: status,
@@ -43740,6 +44257,7 @@ typedef $$StockConversionItemsTableCreateCompanionBuilder =
       Value<String?> sourceBarcode,
       Value<String> sourceUom,
       required double sourceQty,
+      Value<double?> requestedSourceQty,
       Value<double?> currentSourceStock,
       Value<double?> currentSourceCost,
       Value<double?> sourceUnitCost,
@@ -43752,6 +44270,7 @@ typedef $$StockConversionItemsTableCreateCompanionBuilder =
       Value<String?> targetBarcode,
       Value<String> targetUom,
       required double targetQty,
+      Value<double?> requestedTargetQty,
       Value<double?> currentTargetStock,
       Value<double?> targetUnitCost,
       Value<double?> targetStockBefore,
@@ -43759,6 +44278,7 @@ typedef $$StockConversionItemsTableCreateCompanionBuilder =
       Value<double> qtyReceived,
       Value<double> qtyDifference,
       Value<String?> differenceReason,
+      Value<String?> fulfillmentNote,
       Value<String?> notes,
       Value<int> rowid,
     });
@@ -43773,6 +44293,7 @@ typedef $$StockConversionItemsTableUpdateCompanionBuilder =
       Value<String?> sourceBarcode,
       Value<String> sourceUom,
       Value<double> sourceQty,
+      Value<double?> requestedSourceQty,
       Value<double?> currentSourceStock,
       Value<double?> currentSourceCost,
       Value<double?> sourceUnitCost,
@@ -43785,6 +44306,7 @@ typedef $$StockConversionItemsTableUpdateCompanionBuilder =
       Value<String?> targetBarcode,
       Value<String> targetUom,
       Value<double> targetQty,
+      Value<double?> requestedTargetQty,
       Value<double?> currentTargetStock,
       Value<double?> targetUnitCost,
       Value<double?> targetStockBefore,
@@ -43792,6 +44314,7 @@ typedef $$StockConversionItemsTableUpdateCompanionBuilder =
       Value<double> qtyReceived,
       Value<double> qtyDifference,
       Value<String?> differenceReason,
+      Value<String?> fulfillmentNote,
       Value<String?> notes,
       Value<int> rowid,
     });
@@ -43878,6 +44401,11 @@ class $$StockConversionItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get requestedSourceQty => $composableBuilder(
+    column: $table.requestedSourceQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get currentSourceStock => $composableBuilder(
     column: $table.currentSourceStock,
     builder: (column) => ColumnFilters(column),
@@ -43938,6 +44466,11 @@ class $$StockConversionItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get requestedTargetQty => $composableBuilder(
+    column: $table.requestedTargetQty,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get currentTargetStock => $composableBuilder(
     column: $table.currentTargetStock,
     builder: (column) => ColumnFilters(column),
@@ -43970,6 +44503,11 @@ class $$StockConversionItemsTableFilterComposer
 
   ColumnFilters<String> get differenceReason => $composableBuilder(
     column: $table.differenceReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -44051,6 +44589,11 @@ class $$StockConversionItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get requestedSourceQty => $composableBuilder(
+    column: $table.requestedSourceQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get currentSourceStock => $composableBuilder(
     column: $table.currentSourceStock,
     builder: (column) => ColumnOrderings(column),
@@ -44111,6 +44654,11 @@ class $$StockConversionItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get requestedTargetQty => $composableBuilder(
+    column: $table.requestedTargetQty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get currentTargetStock => $composableBuilder(
     column: $table.currentTargetStock,
     builder: (column) => ColumnOrderings(column),
@@ -44143,6 +44691,11 @@ class $$StockConversionItemsTableOrderingComposer
 
   ColumnOrderings<String> get differenceReason => $composableBuilder(
     column: $table.differenceReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -44218,6 +44771,11 @@ class $$StockConversionItemsTableAnnotationComposer
   GeneratedColumn<double> get sourceQty =>
       $composableBuilder(column: $table.sourceQty, builder: (column) => column);
 
+  GeneratedColumn<double> get requestedSourceQty => $composableBuilder(
+    column: $table.requestedSourceQty,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get currentSourceStock => $composableBuilder(
     column: $table.currentSourceStock,
     builder: (column) => column,
@@ -44274,6 +44832,11 @@ class $$StockConversionItemsTableAnnotationComposer
   GeneratedColumn<double> get targetQty =>
       $composableBuilder(column: $table.targetQty, builder: (column) => column);
 
+  GeneratedColumn<double> get requestedTargetQty => $composableBuilder(
+    column: $table.requestedTargetQty,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get currentTargetStock => $composableBuilder(
     column: $table.currentTargetStock,
     builder: (column) => column,
@@ -44306,6 +44869,11 @@ class $$StockConversionItemsTableAnnotationComposer
 
   GeneratedColumn<String> get differenceReason => $composableBuilder(
     column: $table.differenceReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
     builder: (column) => column,
   );
 
@@ -44381,6 +44949,7 @@ class $$StockConversionItemsTableTableManager
                 Value<String?> sourceBarcode = const Value.absent(),
                 Value<String> sourceUom = const Value.absent(),
                 Value<double> sourceQty = const Value.absent(),
+                Value<double?> requestedSourceQty = const Value.absent(),
                 Value<double?> currentSourceStock = const Value.absent(),
                 Value<double?> currentSourceCost = const Value.absent(),
                 Value<double?> sourceUnitCost = const Value.absent(),
@@ -44393,6 +44962,7 @@ class $$StockConversionItemsTableTableManager
                 Value<String?> targetBarcode = const Value.absent(),
                 Value<String> targetUom = const Value.absent(),
                 Value<double> targetQty = const Value.absent(),
+                Value<double?> requestedTargetQty = const Value.absent(),
                 Value<double?> currentTargetStock = const Value.absent(),
                 Value<double?> targetUnitCost = const Value.absent(),
                 Value<double?> targetStockBefore = const Value.absent(),
@@ -44400,6 +44970,7 @@ class $$StockConversionItemsTableTableManager
                 Value<double> qtyReceived = const Value.absent(),
                 Value<double> qtyDifference = const Value.absent(),
                 Value<String?> differenceReason = const Value.absent(),
+                Value<String?> fulfillmentNote = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StockConversionItemsCompanion(
@@ -44412,6 +44983,7 @@ class $$StockConversionItemsTableTableManager
                 sourceBarcode: sourceBarcode,
                 sourceUom: sourceUom,
                 sourceQty: sourceQty,
+                requestedSourceQty: requestedSourceQty,
                 currentSourceStock: currentSourceStock,
                 currentSourceCost: currentSourceCost,
                 sourceUnitCost: sourceUnitCost,
@@ -44424,6 +44996,7 @@ class $$StockConversionItemsTableTableManager
                 targetBarcode: targetBarcode,
                 targetUom: targetUom,
                 targetQty: targetQty,
+                requestedTargetQty: requestedTargetQty,
                 currentTargetStock: currentTargetStock,
                 targetUnitCost: targetUnitCost,
                 targetStockBefore: targetStockBefore,
@@ -44431,6 +45004,7 @@ class $$StockConversionItemsTableTableManager
                 qtyReceived: qtyReceived,
                 qtyDifference: qtyDifference,
                 differenceReason: differenceReason,
+                fulfillmentNote: fulfillmentNote,
                 notes: notes,
                 rowid: rowid,
               ),
@@ -44445,6 +45019,7 @@ class $$StockConversionItemsTableTableManager
                 Value<String?> sourceBarcode = const Value.absent(),
                 Value<String> sourceUom = const Value.absent(),
                 required double sourceQty,
+                Value<double?> requestedSourceQty = const Value.absent(),
                 Value<double?> currentSourceStock = const Value.absent(),
                 Value<double?> currentSourceCost = const Value.absent(),
                 Value<double?> sourceUnitCost = const Value.absent(),
@@ -44457,6 +45032,7 @@ class $$StockConversionItemsTableTableManager
                 Value<String?> targetBarcode = const Value.absent(),
                 Value<String> targetUom = const Value.absent(),
                 required double targetQty,
+                Value<double?> requestedTargetQty = const Value.absent(),
                 Value<double?> currentTargetStock = const Value.absent(),
                 Value<double?> targetUnitCost = const Value.absent(),
                 Value<double?> targetStockBefore = const Value.absent(),
@@ -44464,6 +45040,7 @@ class $$StockConversionItemsTableTableManager
                 Value<double> qtyReceived = const Value.absent(),
                 Value<double> qtyDifference = const Value.absent(),
                 Value<String?> differenceReason = const Value.absent(),
+                Value<String?> fulfillmentNote = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StockConversionItemsCompanion.insert(
@@ -44476,6 +45053,7 @@ class $$StockConversionItemsTableTableManager
                 sourceBarcode: sourceBarcode,
                 sourceUom: sourceUom,
                 sourceQty: sourceQty,
+                requestedSourceQty: requestedSourceQty,
                 currentSourceStock: currentSourceStock,
                 currentSourceCost: currentSourceCost,
                 sourceUnitCost: sourceUnitCost,
@@ -44488,6 +45066,7 @@ class $$StockConversionItemsTableTableManager
                 targetBarcode: targetBarcode,
                 targetUom: targetUom,
                 targetQty: targetQty,
+                requestedTargetQty: requestedTargetQty,
                 currentTargetStock: currentTargetStock,
                 targetUnitCost: targetUnitCost,
                 targetStockBefore: targetStockBefore,
@@ -44495,6 +45074,7 @@ class $$StockConversionItemsTableTableManager
                 qtyReceived: qtyReceived,
                 qtyDifference: qtyDifference,
                 differenceReason: differenceReason,
+                fulfillmentNote: fulfillmentNote,
                 notes: notes,
                 rowid: rowid,
               ),
@@ -44579,6 +45159,8 @@ typedef $$StockConversionLinesTableCreateCompanionBuilder =
       Value<String?> barcode,
       Value<String> uom,
       required double qty,
+      Value<double?> qtyRequested,
+      Value<String?> fulfillmentNote,
       Value<double?> conversionFactor,
       Value<double?> referencePrice,
       Value<double?> costAllocationRatio,
@@ -44606,6 +45188,8 @@ typedef $$StockConversionLinesTableUpdateCompanionBuilder =
       Value<String?> barcode,
       Value<String> uom,
       Value<double> qty,
+      Value<double?> qtyRequested,
+      Value<String?> fulfillmentNote,
       Value<double?> conversionFactor,
       Value<double?> referencePrice,
       Value<double?> costAllocationRatio,
@@ -44706,6 +45290,16 @@ class $$StockConversionLinesTableFilterComposer
 
   ColumnFilters<double> get qty => $composableBuilder(
     column: $table.qty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyRequested => $composableBuilder(
+    column: $table.qtyRequested,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -44852,6 +45446,16 @@ class $$StockConversionLinesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get qtyRequested => $composableBuilder(
+    column: $table.qtyRequested,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get conversionFactor => $composableBuilder(
     column: $table.conversionFactor,
     builder: (column) => ColumnOrderings(column),
@@ -44978,6 +45582,16 @@ class $$StockConversionLinesTableAnnotationComposer
 
   GeneratedColumn<double> get qty =>
       $composableBuilder(column: $table.qty, builder: (column) => column);
+
+  GeneratedColumn<double> get qtyRequested => $composableBuilder(
+    column: $table.qtyRequested,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<double> get conversionFactor => $composableBuilder(
     column: $table.conversionFactor,
@@ -45108,6 +45722,8 @@ class $$StockConversionLinesTableTableManager
                 Value<String?> barcode = const Value.absent(),
                 Value<String> uom = const Value.absent(),
                 Value<double> qty = const Value.absent(),
+                Value<double?> qtyRequested = const Value.absent(),
+                Value<String?> fulfillmentNote = const Value.absent(),
                 Value<double?> conversionFactor = const Value.absent(),
                 Value<double?> referencePrice = const Value.absent(),
                 Value<double?> costAllocationRatio = const Value.absent(),
@@ -45133,6 +45749,8 @@ class $$StockConversionLinesTableTableManager
                 barcode: barcode,
                 uom: uom,
                 qty: qty,
+                qtyRequested: qtyRequested,
+                fulfillmentNote: fulfillmentNote,
                 conversionFactor: conversionFactor,
                 referencePrice: referencePrice,
                 costAllocationRatio: costAllocationRatio,
@@ -45160,6 +45778,8 @@ class $$StockConversionLinesTableTableManager
                 Value<String?> barcode = const Value.absent(),
                 Value<String> uom = const Value.absent(),
                 required double qty,
+                Value<double?> qtyRequested = const Value.absent(),
+                Value<String?> fulfillmentNote = const Value.absent(),
                 Value<double?> conversionFactor = const Value.absent(),
                 Value<double?> referencePrice = const Value.absent(),
                 Value<double?> costAllocationRatio = const Value.absent(),
@@ -45185,6 +45805,8 @@ class $$StockConversionLinesTableTableManager
                 barcode: barcode,
                 uom: uom,
                 qty: qty,
+                qtyRequested: qtyRequested,
+                fulfillmentNote: fulfillmentNote,
                 conversionFactor: conversionFactor,
                 referencePrice: referencePrice,
                 costAllocationRatio: costAllocationRatio,
@@ -45278,6 +45900,7 @@ typedef $$StockTransfersTableCreateCompanionBuilder =
       required String toOutletId,
       Value<String?> toOutletName,
       Value<String> transferMode,
+      Value<String> initiationType,
       Value<String> status,
       Value<bool> requiresApproval,
       Value<String?> notes,
@@ -45315,6 +45938,7 @@ typedef $$StockTransfersTableUpdateCompanionBuilder =
       Value<String> toOutletId,
       Value<String?> toOutletName,
       Value<String> transferMode,
+      Value<String> initiationType,
       Value<String> status,
       Value<bool> requiresApproval,
       Value<String?> notes,
@@ -45423,6 +46047,11 @@ class $$StockTransfersTableFilterComposer
 
   ColumnFilters<String> get transferMode => $composableBuilder(
     column: $table.transferMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get initiationType => $composableBuilder(
+    column: $table.initiationType,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -45626,6 +46255,11 @@ class $$StockTransfersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get initiationType => $composableBuilder(
+    column: $table.initiationType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get status => $composableBuilder(
     column: $table.status,
     builder: (column) => ColumnOrderings(column),
@@ -45796,6 +46430,11 @@ class $$StockTransfersTableAnnotationComposer
 
   GeneratedColumn<String> get transferMode => $composableBuilder(
     column: $table.transferMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get initiationType => $composableBuilder(
+    column: $table.initiationType,
     builder: (column) => column,
   );
 
@@ -45975,6 +46614,7 @@ class $$StockTransfersTableTableManager
                 Value<String> toOutletId = const Value.absent(),
                 Value<String?> toOutletName = const Value.absent(),
                 Value<String> transferMode = const Value.absent(),
+                Value<String> initiationType = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<bool> requiresApproval = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
@@ -46010,6 +46650,7 @@ class $$StockTransfersTableTableManager
                 toOutletId: toOutletId,
                 toOutletName: toOutletName,
                 transferMode: transferMode,
+                initiationType: initiationType,
                 status: status,
                 requiresApproval: requiresApproval,
                 notes: notes,
@@ -46047,6 +46688,7 @@ class $$StockTransfersTableTableManager
                 required String toOutletId,
                 Value<String?> toOutletName = const Value.absent(),
                 Value<String> transferMode = const Value.absent(),
+                Value<String> initiationType = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<bool> requiresApproval = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
@@ -46082,6 +46724,7 @@ class $$StockTransfersTableTableManager
                 toOutletId: toOutletId,
                 toOutletName: toOutletName,
                 transferMode: transferMode,
+                initiationType: initiationType,
                 status: status,
                 requiresApproval: requiresApproval,
                 notes: notes,
@@ -46180,6 +46823,8 @@ typedef $$StockTransferItemsTableCreateCompanionBuilder =
       Value<String?> barcode,
       Value<String> uom,
       required double qty,
+      Value<double?> qtyRequested,
+      Value<String?> fulfillmentNote,
       Value<double> qtyReceived,
       Value<double> qtyDifference,
       Value<String?> differenceReason,
@@ -46199,6 +46844,8 @@ typedef $$StockTransferItemsTableUpdateCompanionBuilder =
       Value<String?> barcode,
       Value<String> uom,
       Value<double> qty,
+      Value<double?> qtyRequested,
+      Value<String?> fulfillmentNote,
       Value<double> qtyReceived,
       Value<double> qtyDifference,
       Value<String?> differenceReason,
@@ -46283,6 +46930,16 @@ class $$StockTransferItemsTableFilterComposer
 
   ColumnFilters<double> get qty => $composableBuilder(
     column: $table.qty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get qtyRequested => $composableBuilder(
+    column: $table.qtyRequested,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -46389,6 +47046,16 @@ class $$StockTransferItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get qtyRequested => $composableBuilder(
+    column: $table.qtyRequested,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get qtyReceived => $composableBuilder(
     column: $table.qtyReceived,
     builder: (column) => ColumnOrderings(column),
@@ -46479,6 +47146,16 @@ class $$StockTransferItemsTableAnnotationComposer
 
   GeneratedColumn<double> get qty =>
       $composableBuilder(column: $table.qty, builder: (column) => column);
+
+  GeneratedColumn<double> get qtyRequested => $composableBuilder(
+    column: $table.qtyRequested,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fulfillmentNote => $composableBuilder(
+    column: $table.fulfillmentNote,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<double> get qtyReceived => $composableBuilder(
     column: $table.qtyReceived,
@@ -46576,6 +47253,8 @@ class $$StockTransferItemsTableTableManager
                 Value<String?> barcode = const Value.absent(),
                 Value<String> uom = const Value.absent(),
                 Value<double> qty = const Value.absent(),
+                Value<double?> qtyRequested = const Value.absent(),
+                Value<String?> fulfillmentNote = const Value.absent(),
                 Value<double> qtyReceived = const Value.absent(),
                 Value<double> qtyDifference = const Value.absent(),
                 Value<String?> differenceReason = const Value.absent(),
@@ -46593,6 +47272,8 @@ class $$StockTransferItemsTableTableManager
                 barcode: barcode,
                 uom: uom,
                 qty: qty,
+                qtyRequested: qtyRequested,
+                fulfillmentNote: fulfillmentNote,
                 qtyReceived: qtyReceived,
                 qtyDifference: qtyDifference,
                 differenceReason: differenceReason,
@@ -46612,6 +47293,8 @@ class $$StockTransferItemsTableTableManager
                 Value<String?> barcode = const Value.absent(),
                 Value<String> uom = const Value.absent(),
                 required double qty,
+                Value<double?> qtyRequested = const Value.absent(),
+                Value<String?> fulfillmentNote = const Value.absent(),
                 Value<double> qtyReceived = const Value.absent(),
                 Value<double> qtyDifference = const Value.absent(),
                 Value<String?> differenceReason = const Value.absent(),
@@ -46629,6 +47312,8 @@ class $$StockTransferItemsTableTableManager
                 barcode: barcode,
                 uom: uom,
                 qty: qty,
+                qtyRequested: qtyRequested,
+                fulfillmentNote: fulfillmentNote,
                 qtyReceived: qtyReceived,
                 qtyDifference: qtyDifference,
                 differenceReason: differenceReason,

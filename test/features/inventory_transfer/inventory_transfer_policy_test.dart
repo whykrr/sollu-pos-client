@@ -1,8 +1,10 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/services/outlet_settings_service.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/domain/stock_transfer_models.dart';
@@ -269,6 +271,7 @@ void main() {
           fromOutletId: 'out-1',
           toOutletId: 'out-2',
           transferMode: 'two_step',
+          initiationType: 'push',
           status: StockTransferStatus.pending.value,
           requiresApproval: true,
           requestedBy: 'u-spv',
@@ -287,6 +290,7 @@ void main() {
           fromOutletId: 'out-1',
           toOutletId: 'out-2',
           transferMode: 'two_step',
+          initiationType: 'push',
           status: StockTransferStatus.inTransit.value,
           requiresApproval: true,
           requestedBy: 'u-other',
@@ -304,6 +308,7 @@ void main() {
           fromOutletId: 'out-1',
           toOutletId: 'out-2',
           transferMode: 'two_step',
+          initiationType: 'push',
           status: StockTransferStatus.inTransit.value,
           requiresApproval: true,
           requestedBy: 'u-spv',
@@ -322,6 +327,7 @@ void main() {
           fromOutletId: 'out-1',
           toOutletId: 'out-2',
           transferMode: 'direct',
+          initiationType: 'push',
           status: StockTransferStatus.completed.value,
           requiresApproval: false,
           itemsCount: 1,
@@ -380,6 +386,98 @@ void main() {
 
         expect((await db.select(db.stockTransfers).get()), isEmpty);
         expect((await db.select(db.stockTransferItems).get()), isEmpty);
+      },
+    );
+
+    test(
+      'Pull stock request policy enforces strict lock, pull-aware SoD, non-SoD update validation, and Drift v26 columns',
+      () async {
+        final storeStaff = {
+          'id': 'u-store',
+          'name': 'Staff Toko',
+          'is_root_user': false,
+          'permissions': [
+            InventoryTransferPermissions.view,
+            InventoryTransferPermissions.create,
+            InventoryTransferPermissions.update,
+            InventoryTransferPermissions.receive,
+          ],
+        };
+        final policySodOn = InventoryTransferAccessPolicy(
+          activeEmployee: storeStaff,
+          sodSettings: const InventorySodSettings(
+            enabled: true,
+            allowOwnerBypass: false,
+            stockTransferApprovalRule: true,
+            stockTransferReceiveRule: true,
+          ),
+          transferSettings: const InventoryTransferSettings(
+            transferMode: 'two_step',
+            allowStockRequest: true,
+            allowPartialFulfillment: true,
+            showHpp: true,
+          ),
+          enableSupervisorPin: true,
+          isStockFrozen: false,
+        );
+
+        final requestedPull = StockTransferRow(
+          id: 'tf-pull-1',
+          transferNumber: 'TRF-REQ-001',
+          fromOutletId: 'out-gudang',
+          toOutletId: 'out-toko',
+          transferMode: 'two_step',
+          initiationType: StockInitiationType.pull.value,
+          status: StockTransferStatus.requested.value,
+          requiresApproval: true,
+          requestedBy: 'u-store',
+          itemsCount: 1,
+          canViewHpp: true,
+          createdAt: DateTime.now(),
+        );
+
+        // Strict lock: requested & pending cannot be edited even by owner at initiator outlet
+        expect(policySodOn.canEditAtCurrentOutlet(requestedPull, 'out-toko'), isFalse);
+        expect(policySodOn.canAdjustFulfillment(requestedPull), isTrue);
+        expect(policySodOn.hasValidationPermission, isFalse); // SoD ON requires validate
+
+        final rejectedPull = requestedPull.copyWith(status: StockTransferStatus.rejected.value);
+        expect(policySodOn.canEditAtCurrentOutlet(rejectedPull, 'out-toko'), isTrue);
+        expect(policySodOn.canEditAtCurrentOutlet(rejectedPull, 'out-gudang'), isFalse);
+
+        // Pull-aware receive SoD: store requester CAN receive; warehouse shipper CANNOT
+        final inTransitPull = requestedPull.copyWith(
+          status: StockTransferStatus.inTransit.value,
+          approvedBy: const Value('u-wh'),
+          shippedBy: const Value('u-wh'),
+        );
+        expect(policySodOn.isBlockedBySelfReceiveSod(inTransitPull), isFalse);
+
+        // Non-SoD: update qualifies as validation permission
+        final policySodOff = InventoryTransferAccessPolicy(
+          activeEmployee: storeStaff,
+          sodSettings: const InventorySodSettings(enabled: false),
+          transferSettings: const InventoryTransferSettings(
+            allowStockRequest: true,
+            allowPartialFulfillment: false,
+          ),
+          enableSupervisorPin: false,
+          isStockFrozen: false,
+        );
+        expect(policySodOff.hasValidationPermission, isTrue);
+        expect(policySodOff.canAdjustFulfillment(requestedPull), isFalse);
+
+        // Drift v26 schema check
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(db.close);
+        expect(db.schemaVersion, 26);
+        final tfCols = await db.customSelect('PRAGMA table_info(stock_transfers)').get();
+        expect(tfCols.map((r) => r.read<String>('name')).toSet(), contains('initiation_type'));
+        final tfiCols = await db.customSelect('PRAGMA table_info(stock_transfer_items)').get();
+        expect(
+          tfiCols.map((r) => r.read<String>('name')).toSet(),
+          containsAll(['qty_requested', 'fulfillment_note']),
+        );
       },
     );
   });

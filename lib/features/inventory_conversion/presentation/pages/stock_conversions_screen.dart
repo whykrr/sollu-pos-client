@@ -8,11 +8,13 @@ import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/sync/models/sync_models.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_last_time_text.dart';
 import 'package:sollu_pos_client/core/sync/presentation/sync_status_button.dart';
 import 'package:sollu_pos_client/core/sync/providers/sync_providers.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/widgets/inventory/initiation_type_selector.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_action_bar.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_dropdown.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
@@ -46,6 +48,7 @@ class _StockConversionsScreenState
   bool _isLoadingRemote = false;
   bool _hasMoreRemote = false;
   int _remotePage = 1;
+  int? _remoteIncomingRequestsCount;
   bool _isRemoteOfflineFallback = false;
 
   static const _thStyle = TextStyle(
@@ -111,6 +114,9 @@ class _StockConversionsScreenState
       if (result.success) {
         _remotePage = result.currentPage;
         _hasMoreRemote = result.hasMore;
+        if (result.incomingRequestsCount != null) {
+          _remoteIncomingRequestsCount = result.incomingRequestsCount;
+        }
         _isRemoteOfflineFallback = false;
       } else {
         _isRemoteOfflineFallback = true;
@@ -169,6 +175,13 @@ class _StockConversionsScreenState
       }
       if (currentOutletId != null && currentOutletId.isNotEmpty) {
         switch (filter.conversionType) {
+          case StockConversionDirectionFilter.incomingRequests:
+            if (row.fromOutletId != currentOutletId ||
+                !StockInitiationType.fromValue(row.initiationType).isPull ||
+                row.status != StockConversionStatus.requested.value) {
+              return false;
+            }
+            break;
           case StockConversionDirectionFilter.intra:
             if (row.fromOutletId != currentOutletId ||
                 row.toOutletId != currentOutletId) {
@@ -257,6 +270,16 @@ class _StockConversionsScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<Set<String>>>(reverbEntityNudgeStreamProvider, (
+      _,
+      next,
+    ) {
+      final entities = next.value;
+      if (entities != null && entities.contains('stock_conversion')) {
+        _scheduleRemoteFetch(delay: const Duration(milliseconds: 500));
+      }
+    });
+
     final conversionsAsync = ref.watch(localStockConversionsProvider);
     final filter = ref.watch(stockConversionFilterProvider);
     final policy = ref.watch(inventoryConversionPolicyProvider);
@@ -264,10 +287,21 @@ class _StockConversionsScreenState
         ref.read(stockConversionRepositoryProvider).currentOutletId;
 
     final allRows = conversionsAsync.value ?? const <StockConversionRow>[];
+    final localIncomingRequests = allRows
+        .where(
+          (r) =>
+              r.fromOutletId == currentOutletId &&
+              StockInitiationType.fromValue(r.initiationType).isPull &&
+              r.status == StockConversionStatus.requested.value,
+        )
+        .length;
+    final incomingRequestsCount =
+        _remoteIncomingRequestsCount ?? localIncomingRequests;
     final totalCount = allRows.length;
     final pendingOrWaitingCount = allRows
         .where(
           (r) =>
+              r.status == StockConversionStatus.requested.value ||
               r.status == StockConversionStatus.pendingApproval.value ||
               r.status == StockConversionStatus.waitingReceipt.value,
         )
@@ -563,7 +597,11 @@ class _StockConversionsScreenState
               const SizedBox(height: 10),
 
               if (policy.conversionSettings.allowCrossOutlet) ...[
-                _buildDirectionTabs(filter.conversionType),
+                _buildDirectionTabs(
+                filter.conversionType,
+                policy: policy,
+                incomingRequestsCount: incomingRequestsCount,
+              ),
                 const SizedBox(height: 8),
               ],
 
@@ -885,6 +923,9 @@ class _StockConversionsScreenState
             itemBuilder: (context, index) {
               final row = rows[index];
               final status = StockConversionStatus.fromValue(row.status);
+              final isPull = StockInitiationType.fromValue(
+                row.initiationType,
+              ).isPull;
 
               return InkWell(
                 onTap: () => _openDetail(row),
@@ -911,6 +952,10 @@ class _StockConversionsScreenState
                                 ),
                               ),
                             ),
+                            if (isPull) ...[
+                              const SizedBox(width: 6),
+                              const StockRequestBadge(),
+                            ],
                             if (row.isOffline || row.syncStatus != 'synced')
                               Padding(
                                 padding: const EdgeInsets.only(left: 6),
@@ -1014,16 +1059,27 @@ class _StockConversionsScreenState
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            IconButton(
-                              tooltip: 'Lihat Rincian',
-                              onPressed: () => _openDetail(row),
-                              icon: const Icon(
-                                Icons.visibility_outlined,
-                                size: 17,
-                                color: SolluColors.textMuted,
+                            if (status == StockConversionStatus.requested &&
+                                policy.canReviewAtCurrentOutlet(
+                                  row,
+                                  currentOutletId,
+                                ) &&
+                                policy.canShowReviewActions)
+                              TextButton(
+                                onPressed: () => _openDetail(row),
+                                child: const Text('Proses'),
+                              )
+                            else
+                              IconButton(
+                                tooltip: 'Lihat Rincian',
+                                onPressed: () => _openDetail(row),
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  size: 17,
+                                  color: SolluColors.textMuted,
+                                ),
+                                visualDensity: VisualDensity.compact,
                               ),
-                              visualDensity: VisualDensity.compact,
-                            ),
                           ],
                         ),
                       ),
@@ -1085,6 +1141,12 @@ class _StockConversionsScreenState
                           _typeBadge(
                             StockConversionType.fromValue(row.conversionType),
                           ),
+                          if (StockInitiationType.fromValue(
+                            row.initiationType,
+                          ).isPull) ...[
+                            const SizedBox(width: 4),
+                            const StockRequestBadge(),
+                          ],
                         ],
                       ),
                     ),
@@ -1192,31 +1254,52 @@ class _StockConversionsScreenState
     );
   }
 
-  Widget _buildDirectionTabs(StockConversionDirectionFilter active) {
+  Widget _buildDirectionTabs(
+    StockConversionDirectionFilter active, {
+    required InventoryConversionAccessPolicy policy,
+    required int incomingRequestsCount,
+  }) {
+    final showIncomingReqTab =
+        policy.conversionSettings.allowStockRequest ||
+        incomingRequestsCount > 0 ||
+        active == StockConversionDirectionFilter.incomingRequests;
+
     final tabs = [
       (
         type: StockConversionDirectionFilter.all,
         label: 'Semua',
         activeColor: SolluColors.primary,
         dotColor: null,
+        badgeCount: 0,
       ),
+      if (showIncomingReqTab)
+        (
+          type: StockConversionDirectionFilter.incomingRequests,
+          label: 'Permintaan Masuk',
+          activeColor: const Color(0xFF0369A1),
+          dotColor: const Color(0xFF0369A1),
+          badgeCount: incomingRequestsCount,
+        ),
       (
         type: StockConversionDirectionFilter.intra,
         label: 'Dalam Outlet',
         activeColor: SolluColors.info,
         dotColor: null,
+        badgeCount: 0,
       ),
       (
         type: StockConversionDirectionFilter.incoming,
         label: 'Konversi Masuk',
         activeColor: SolluColors.success,
         dotColor: SolluColors.success,
+        badgeCount: 0,
       ),
       (
         type: StockConversionDirectionFilter.outgoing,
         label: 'Konversi Keluar',
         activeColor: SolluColors.warning,
         dotColor: SolluColors.warning,
+        badgeCount: 0,
       ),
     ];
 
@@ -1277,6 +1360,27 @@ class _StockConversionsScreenState
                               : SolluColors.textMuted,
                         ),
                       ),
+                      if (t.badgeCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: SolluColors.danger,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${t.badgeCount}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

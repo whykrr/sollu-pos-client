@@ -1,4 +1,5 @@
 import 'package:sollu_pos_client/core/database/app_database.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
@@ -27,6 +28,7 @@ enum StockTransferSortField {
 
 enum StockTransferDirectionFilter {
   all('all', 'Semua'),
+  incomingRequests('incoming_requests', 'Permintaan Masuk'),
   outgoing('outgoing', 'Mutasi Keluar'),
   incoming('incoming', 'Mutasi Masuk');
 
@@ -198,9 +200,16 @@ class StockTransferWithItems {
   StockTransferMode get modeEnum =>
       StockTransferMode.fromValue(header.transferMode);
 
+  StockInitiationType get initiationTypeEnum =>
+      StockInitiationType.fromValue(header.initiationType);
+
+  bool get isPullRequest => initiationTypeEnum.isPull;
+
   bool get showProgressStepper =>
+      isPullRequest ||
       header.requiresApproval ||
       modeEnum == StockTransferMode.twoStep ||
+      statusEnum == StockTransferStatus.requested ||
       statusEnum == StockTransferStatus.draft ||
       statusEnum == StockTransferStatus.rejected ||
       statusEnum == StockTransferStatus.voided;
@@ -216,6 +225,7 @@ class RemoteTransferFetchResult {
   final int totalRemote;
   final int currentPage;
   final bool hasMore;
+  final int? incomingRequestsCount;
   final String? errorMessage;
 
   const RemoteTransferFetchResult({
@@ -224,6 +234,7 @@ class RemoteTransferFetchResult {
     this.totalRemote = 0,
     this.currentPage = 1,
     this.hasMore = false,
+    this.incomingRequestsCount,
     this.errorMessage,
   });
 }
@@ -286,6 +297,26 @@ class InventoryTransferAccessPolicy {
       activeEmployee?.hasPermission(InventoryTransferPermissions.receive) ??
       false;
 
+  /// When SoD is disabled, `update` also qualifies as validation permission (matches backend policy).
+  bool get hasValidationPermission =>
+      sodSettings.isStockTransferSupervisionEnabled
+          ? canValidateDirectly
+          : (canValidateDirectly || canUpdate);
+
+  String initiatorOutletIdOf(StockTransferRow transfer) =>
+      StockInitiationType.fromValue(transfer.initiationType).isPull
+          ? transfer.toOutletId
+          : transfer.fromOutletId;
+
+  bool canRequestStock(TransferDestinationOutlet? outlet) =>
+      transferSettings.allowStockRequest && outlet != null;
+
+  bool canAdjustFulfillment(StockTransferRow transfer) =>
+      StockInitiationType.fromValue(transfer.initiationType).isPull &&
+      StockTransferStatus.fromValue(transfer.status) ==
+          StockTransferStatus.requested &&
+      transferSettings.allowPartialFulfillment;
+
   /// Dual-Gate AND HPP visibility:
   /// 1) Global Cloud switch `inventory_transfer.show_hpp` must be true.
   /// 2) Active user must hold `inventory.view_cost` (or be Root Owner).
@@ -345,6 +376,13 @@ class InventoryTransferAccessPolicy {
     )) {
       return false;
     }
+    final isPull = StockInitiationType.fromValue(transfer.initiationType).isPull;
+    if (isPull) {
+      return (transfer.shippedBy != null &&
+              transfer.shippedBy == activeEmployeeId) ||
+          (transfer.approvedBy != null &&
+              transfer.approvedBy == activeEmployeeId);
+    }
     return (transfer.shippedBy != null &&
             transfer.shippedBy == activeEmployeeId) ||
         (transfer.requestedBy != null &&
@@ -357,7 +395,7 @@ class InventoryTransferAccessPolicy {
   ) {
     if (currentOutletId != null &&
         currentOutletId.isNotEmpty &&
-        transfer.fromOutletId != currentOutletId) {
+        initiatorOutletIdOf(transfer) != currentOutletId) {
       return false;
     }
     final status = StockTransferStatus.fromValue(transfer.status);
@@ -365,8 +403,8 @@ class InventoryTransferAccessPolicy {
       return canEditRejected(transfer, currentOutletId);
     }
     if (!canUpdate) return false;
-    return status == StockTransferStatus.draft ||
-        status == StockTransferStatus.pending;
+    // Strict immutability: pending & requested are locked until rejected.
+    return status == StockTransferStatus.draft;
   }
 
   /// Whether the active employee can revise (edit & resubmit) a Rejected transfer.
@@ -377,7 +415,7 @@ class InventoryTransferAccessPolicy {
   ) {
     if (currentOutletId != null &&
         currentOutletId.isNotEmpty &&
-        transfer.fromOutletId != currentOutletId) {
+        initiatorOutletIdOf(transfer) != currentOutletId) {
       return false;
     }
     final emp = activeEmployee;
@@ -401,7 +439,7 @@ class InventoryTransferAccessPolicy {
   ) {
     if (currentOutletId != null &&
         currentOutletId.isNotEmpty &&
-        transfer.fromOutletId != currentOutletId) {
+        initiatorOutletIdOf(transfer) != currentOutletId) {
       return false;
     }
     final emp = activeEmployee;
@@ -424,11 +462,19 @@ class InventoryTransferAccessPolicy {
     if (!canDeleteDirectly) return false;
     if (currentOutletId != null &&
         currentOutletId.isNotEmpty &&
-        transfer.fromOutletId != currentOutletId) {
+        initiatorOutletIdOf(transfer) != currentOutletId) {
       return false;
     }
     return StockTransferStatus.fromValue(transfer.status) ==
         StockTransferStatus.draft;
+  }
+
+  bool canReviewAtCurrentOutlet(
+    StockTransferRow transfer,
+    String? currentOutletId,
+  ) {
+    if (currentOutletId == null || currentOutletId.isEmpty) return true;
+    return transfer.fromOutletId == currentOutletId;
   }
 
   bool canReceiveAtCurrentOutlet(
@@ -440,7 +486,7 @@ class InventoryTransferAccessPolicy {
   }
 
   bool get canShowReviewActions =>
-      canValidateDirectly ||
+      hasValidationPermission ||
       enableSupervisorPin ||
       sodSettings.isStockTransferSupervisionEnabled;
 
@@ -456,12 +502,17 @@ class InventoryTransferAccessPolicy {
     String? currentOutletId,
     List<String>? actorOutletIds,
   }) {
-    if (currentOutletId != null &&
-        currentOutletId.isNotEmpty &&
-        transfer.fromOutletId != currentOutletId) {
-      return false;
-    }
     final status = StockTransferStatus.fromValue(transfer.status);
+    if (currentOutletId != null && currentOutletId.isNotEmpty) {
+      final isRequested = status == StockTransferStatus.requested;
+      final allowedOutlet = isRequested
+          ? (transfer.fromOutletId == currentOutletId ||
+              transfer.toOutletId == currentOutletId)
+          : transfer.fromOutletId == currentOutletId;
+      if (!allowedOutlet) {
+        return false;
+      }
+    }
     if (status == StockTransferStatus.draft ||
         status == StockTransferStatus.rejected ||
         status == StockTransferStatus.voided) {
@@ -478,7 +529,7 @@ class InventoryTransferAccessPolicy {
   }
 
   bool needsSupervisorPinForApprove(StockTransferRow transfer) {
-    if (!canValidateDirectly) return true;
+    if (!hasValidationPermission) return true;
     if (isBlockedBySelfApprovalSod(transfer)) return true;
     return false;
   }

@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration {
@@ -462,6 +462,93 @@ class AppDatabase extends _$AppDatabase {
           }
           if (!invNames.contains('category_name')) {
             await m.addColumn(inventories, inventories.categoryName);
+          }
+        }
+        if (from < 26) {
+          final tfCols = await customSelect(
+            "PRAGMA table_info('stock_transfers')",
+          ).get();
+          final tfNames = tfCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!tfNames.contains('initiation_type')) {
+            await m.addColumn(stockTransfers, stockTransfers.initiationType);
+          }
+
+          final tfItemCols = await customSelect(
+            "PRAGMA table_info('stock_transfer_items')",
+          ).get();
+          final tfItemNames = tfItemCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!tfItemNames.contains('qty_requested')) {
+            await m.addColumn(
+              stockTransferItems,
+              stockTransferItems.qtyRequested,
+            );
+          }
+          if (!tfItemNames.contains('fulfillment_note')) {
+            await m.addColumn(
+              stockTransferItems,
+              stockTransferItems.fulfillmentNote,
+            );
+          }
+
+          final convCols = await customSelect(
+            "PRAGMA table_info('stock_conversions')",
+          ).get();
+          final convNames = convCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!convNames.contains('initiation_type')) {
+            await m.addColumn(
+              stockConversions,
+              stockConversions.initiationType,
+            );
+          }
+
+          final convItemCols = await customSelect(
+            "PRAGMA table_info('stock_conversion_items')",
+          ).get();
+          final convItemNames = convItemCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!convItemNames.contains('requested_source_qty')) {
+            await m.addColumn(
+              stockConversionItems,
+              stockConversionItems.requestedSourceQty,
+            );
+          }
+          if (!convItemNames.contains('requested_target_qty')) {
+            await m.addColumn(
+              stockConversionItems,
+              stockConversionItems.requestedTargetQty,
+            );
+          }
+          if (!convItemNames.contains('fulfillment_note')) {
+            await m.addColumn(
+              stockConversionItems,
+              stockConversionItems.fulfillmentNote,
+            );
+          }
+
+          final convLineCols = await customSelect(
+            "PRAGMA table_info('stock_conversion_lines')",
+          ).get();
+          final convLineNames = convLineCols
+              .map((row) => row.read<String>('name'))
+              .toSet();
+          if (!convLineNames.contains('qty_requested')) {
+            await m.addColumn(
+              stockConversionLines,
+              stockConversionLines.qtyRequested,
+            );
+          }
+          if (!convLineNames.contains('fulfillment_note')) {
+            await m.addColumn(
+              stockConversionLines,
+              stockConversionLines.fulfillmentNote,
+            );
           }
         }
       },

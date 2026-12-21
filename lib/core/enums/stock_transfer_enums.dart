@@ -15,6 +15,7 @@ class InventoryTransferPermissions {
 /// Lifecycle status of a StockTransfer document — 1:1 with Laravel `StockTransferStatus`.
 enum StockTransferStatus {
   draft('draft', 'Draf'),
+  requested('requested', 'Diminta'),
   pending('pending', 'Pengajuan'),
   approved('approved', 'Disetujui'),
   inTransit('in_transit', 'Dalam Perjalanan'),
@@ -39,6 +40,8 @@ enum StockTransferStatus {
     switch (this) {
       case StockTransferStatus.draft:
         return SolluColors.neutralDarker;
+      case StockTransferStatus.requested:
+        return const Color(0xFF0369A1);
       case StockTransferStatus.pending:
         return SolluColors.warning;
       case StockTransferStatus.approved:
@@ -57,6 +60,8 @@ enum StockTransferStatus {
     switch (this) {
       case StockTransferStatus.draft:
         return const Color(0xFFF1F5F9);
+      case StockTransferStatus.requested:
+        return const Color(0xFFE0F2FE);
       case StockTransferStatus.pending:
         return const Color(0xFFFEF3C7);
       case StockTransferStatus.approved:
@@ -75,6 +80,8 @@ enum StockTransferStatus {
     switch (this) {
       case StockTransferStatus.draft:
         return SolluColors.border;
+      case StockTransferStatus.requested:
+        return const Color(0xFF7DD3FC);
       case StockTransferStatus.pending:
         return const Color(0xFFFDE68A);
       case StockTransferStatus.approved:

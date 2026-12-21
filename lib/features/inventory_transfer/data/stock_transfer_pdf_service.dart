@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/features/inventory_transfer/domain/stock_transfer_models.dart';
 
 /// Generates A4 Berita Acara / Surat Jalan Mutasi Stok PDF (1:1 parity with `transfer-detail.blade.php`)
@@ -42,8 +43,17 @@ class StockTransferPdfService {
     final mode = detail.modeEnum;
     final dateFmt = DateFormat('dd MMM yyyy HH:mm', 'id_ID');
     final isReceived = detail.isReceived;
+    final isPickingList = status == StockTransferStatus.requested;
+    final effectiveShowHpp = canViewHpp && !isPickingList;
+    final hasPartialQty = detail.items.any(
+      (i) => i.qtyRequested != null && (i.qtyRequested! - i.qty).abs() > 0.0001,
+    );
     final hasDiscrepancy = detail.items.any((i) => i.qtyDifference > 0);
     final totalQty = detail.items.fold<double>(0.0, (s, i) => s + i.qty);
+    final totalRequested = detail.items.fold<double>(
+      0.0,
+      (s, i) => s + (i.qtyRequested ?? i.qty),
+    );
     final totalReceived = detail.items.fold<double>(
       0.0,
       (s, i) => s + i.qtyReceived,
@@ -52,7 +62,7 @@ class StockTransferPdfService {
       0.0,
       (s, i) => s + i.qtyDifference,
     );
-    final totalHppValue = canViewHpp
+    final totalHppValue = effectiveShowHpp
         ? detail.items.fold<double>(
             0.0,
             (s, i) => s + (i.totalCost ?? (i.qty * (i.unitCost ?? 0.0))),
@@ -100,7 +110,9 @@ class StockTransferPdfService {
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
                   pw.Text(
-                    'BUKTI MUTASI STOK',
+                    isPickingList
+                        ? 'PICKING LIST / DAFTAR PENGAMBILAN BARANG'
+                        : 'BUKTI MUTASI STOK',
                     style: pw.TextStyle(
                       fontSize: 13,
                       fontWeight: pw.FontWeight.bold,
@@ -129,6 +141,10 @@ class StockTransferPdfService {
                     _kvLine('Dari Outlet', header.fromOutletName ?? '-'),
                     _kvLine('Ke Outlet', header.toOutletName ?? '-'),
                     _kvLine('Metode Mutasi', mode.label),
+                    _kvLine(
+                      'Jenis Inisiasi',
+                      detail.initiationTypeEnum.label,
+                    ),
                     if (header.notes != null && header.notes!.isNotEmpty)
                       _kvLine('Catatan', header.notes!),
                   ],
@@ -170,24 +186,45 @@ class StockTransferPdfService {
                   _th('No', align: pw.TextAlign.center),
                   _th('Nama Item'),
                   _th('Satuan', align: pw.TextAlign.center),
-                  _th('Qty Kirim', align: pw.TextAlign.right),
+                  if (hasPartialQty)
+                    _th('Qty Diminta', align: pw.TextAlign.right),
+                  _th(
+                    isPickingList ? 'Qty Diminta' : 'Qty Kirim',
+                    align: pw.TextAlign.right,
+                  ),
+                  if (isPickingList) _th('Cek', align: pw.TextAlign.center),
                   if (isReceived) _th('Qty Terima', align: pw.TextAlign.right),
                   if (isReceived && hasDiscrepancy)
                     _th('Selisih', align: pw.TextAlign.right),
-                  if (canViewHpp) _th('HPP / Unit', align: pw.TextAlign.right),
-                  if (canViewHpp) _th('Total Nilai', align: pw.TextAlign.right),
+                  if (effectiveShowHpp)
+                    _th('HPP / Unit', align: pw.TextAlign.right),
+                  if (effectiveShowHpp)
+                    _th('Total Nilai', align: pw.TextAlign.right),
                 ],
               ),
               for (var i = 0; i < detail.items.length; i++)
                 pw.TableRow(
                   children: [
                     _td('${i + 1}', align: pw.TextAlign.center),
-                    _itemCell(detail.items[i].name, detail.items[i].sku),
+                    _itemCell(
+                      detail.items[i].name,
+                      detail.items[i].sku,
+                      note: detail.items[i].fulfillmentNote,
+                    ),
                     _td(detail.items[i].uom, align: pw.TextAlign.center),
+                    if (hasPartialQty)
+                      _td(
+                        formatQty(
+                          detail.items[i].qtyRequested ?? detail.items[i].qty,
+                        ),
+                        align: pw.TextAlign.right,
+                      ),
                     _td(
                       formatQty(detail.items[i].qty),
                       align: pw.TextAlign.right,
                     ),
+                    if (isPickingList)
+                      _td('[ ] _____', align: pw.TextAlign.center),
                     if (isReceived)
                       _td(
                         formatQty(detail.items[i].qtyReceived),
@@ -198,14 +235,14 @@ class StockTransferPdfService {
                         formatQty(detail.items[i].qtyDifference),
                         align: pw.TextAlign.right,
                       ),
-                    if (canViewHpp)
+                    if (effectiveShowHpp)
                       _td(
                         detail.items[i].unitCost != null
                             ? formatRupiah(detail.items[i].unitCost)
                             : '-',
                         align: pw.TextAlign.right,
                       ),
-                    if (canViewHpp)
+                    if (effectiveShowHpp)
                       _td(
                         detail.items[i].unitCost != null
                             ? formatRupiah(
@@ -224,11 +261,18 @@ class StockTransferPdfService {
                   _td(''),
                   _td('TOTAL', bold: true),
                   _td(''),
+                  if (hasPartialQty)
+                    _td(
+                      formatQty(totalRequested),
+                      align: pw.TextAlign.right,
+                      bold: true,
+                    ),
                   _td(
                     formatQty(totalQty),
                     align: pw.TextAlign.right,
                     bold: true,
                   ),
+                  if (isPickingList) _td(''),
                   if (isReceived)
                     _td(
                       formatQty(totalReceived),
@@ -241,8 +285,8 @@ class StockTransferPdfService {
                       align: pw.TextAlign.right,
                       bold: true,
                     ),
-                  if (canViewHpp) _td(''),
-                  if (canViewHpp)
+                  if (effectiveShowHpp) _td(''),
+                  if (effectiveShowHpp)
                     _td(
                       formatRupiah(totalHppValue),
                       align: pw.TextAlign.right,
@@ -310,7 +354,9 @@ class StockTransferPdfService {
         ? 80 * PdfPageFormat.mm
         : 58 * PdfPageFormat.mm;
     final dateFmt = DateFormat('dd/MM/yy HH:mm', 'id_ID');
-    final totalHppValue = canViewHpp
+    final isPickingList = detail.statusEnum == StockTransferStatus.requested;
+    final effectiveShowHpp = canViewHpp && !isPickingList;
+    final totalHppValue = effectiveShowHpp
         ? detail.items.fold<double>(
             0.0,
             (s, i) => s + (i.totalCost ?? (i.qty * (i.unitCost ?? 0.0))),
@@ -333,7 +379,7 @@ class StockTransferPdfService {
               style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
             ),
             pw.Text(
-              'BUKTI MUTASI STOK',
+              isPickingList ? 'PICKING LIST MUTASI' : 'BUKTI MUTASI STOK',
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
             ),
@@ -383,6 +429,32 @@ class StockTransferPdfService {
                         ),
                       ],
                     ),
+                    if (item.qtyRequested != null &&
+                        (item.qtyRequested! - item.qty).abs() > 0.0001)
+                      pw.Text(
+                        'Diminta: ${formatQty(item.qtyRequested)} | Kirim: ${formatQty(item.qty)} ${item.uom}',
+                        style: const pw.TextStyle(
+                          fontSize: 6.8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (item.fulfillmentNote != null &&
+                        item.fulfillmentNote!.isNotEmpty)
+                      pw.Text(
+                        'Ket: ${item.fulfillmentNote}',
+                        style: const pw.TextStyle(
+                          fontSize: 6.6,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    if (isPickingList)
+                      pw.Text(
+                        '[ ] Cek fisik: _______',
+                        style: const pw.TextStyle(
+                          fontSize: 6.8,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
                     if (detail.isReceived)
                       pw.Text(
                         'Diterima: ${formatQty(item.qtyReceived)} ${item.uom}${item.qtyDifference > 0 ? ' (Selisih ${formatQty(item.qtyDifference)})' : ''}',
@@ -391,7 +463,7 @@ class StockTransferPdfService {
                           color: PdfColors.grey700,
                         ),
                       ),
-                    if (canViewHpp && item.unitCost != null)
+                    if (effectiveShowHpp && item.unitCost != null)
                       pw.Text(
                         'HPP: ${formatRupiah(item.unitCost)} | Sub: ${formatRupiah(item.totalCost ?? (item.qty * item.unitCost!))}',
                         style: const pw.TextStyle(
@@ -402,7 +474,7 @@ class StockTransferPdfService {
                   ],
                 ),
               ),
-            if (canViewHpp) ...[
+            if (effectiveShowHpp) ...[
               pw.Divider(thickness: 0.5),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -449,7 +521,7 @@ class StockTransferPdfService {
     );
   }
 
-  static pw.Widget _itemCell(String name, String? sku) {
+  static pw.Widget _itemCell(String name, String? sku, {String? note}) {
     return pw.Padding(
       padding: const pw.EdgeInsets.all(6),
       child: pw.Column(
@@ -463,6 +535,11 @@ class StockTransferPdfService {
             pw.Text(
               'SKU: $sku',
               style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
+            ),
+          if (note != null && note.isNotEmpty)
+            pw.Text(
+              'Catatan Gudang: $note',
+              style: const pw.TextStyle(fontSize: 7.2, color: PdfColors.blueGrey700),
             ),
         ],
       ),

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:sollu_pos_client/core/enums/document_draft_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/enums/stock_transfer_enums.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/widgets/inventory/initiation_type_selector.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/document_draft/domain/document_draft_models.dart';
 import 'package:sollu_pos_client/features/document_draft/presentation/providers/document_draft_providers.dart';
@@ -71,15 +73,17 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
   final TextEditingController _notesCtrl = TextEditingController();
   final List<_TransferFormLine> _lines = [];
   List<TransferDestinationOutlet> _outlets = const [];
-  String? _selectedToOutletId;
+  StockInitiationType _initiationType = StockInitiationType.push;
+  String? _selectedOutletId;
   bool _loadingOutlets = true;
   bool _isSubmitting = false;
   bool _isSavingDraft = false;
   bool _isDirty = false;
   String? _activeDraftId;
-  String? _draftToOutletName;
+  String? _draftOutletName;
 
   bool get _isEdit => widget.existing != null;
+  bool get _isPull => _initiationType.isPull;
 
   @override
   void initState() {
@@ -87,7 +91,10 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
     final existing = widget.existing;
     final initialDraft = widget.initialDraft;
     if (existing != null) {
-      _selectedToOutletId = existing.header.toOutletId;
+      _initiationType = existing.initiationTypeEnum;
+      _selectedOutletId = _initiationType.isPull
+          ? existing.header.fromOutletId
+          : existing.header.toOutletId;
       _notesCtrl.text = existing.header.notes ?? '';
       for (final item in existing.items) {
         _lines.add(
@@ -105,9 +112,19 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
     } else if (initialDraft != null) {
       _activeDraftId = initialDraft.id;
       final p = initialDraft.payload;
-      final toId = p['to_outlet_id']?.toString();
-      _selectedToOutletId = (toId != null && toId.isNotEmpty) ? toId : null;
-      _draftToOutletName = p['to_outlet_name']?.toString();
+      _initiationType = StockInitiationType.fromValue(
+        p['initiation_type']?.toString(),
+      );
+      final targetId = _initiationType.isPull
+          ? p['from_outlet_id']?.toString()
+          : p['to_outlet_id']?.toString();
+      _selectedOutletId = (targetId != null && targetId.isNotEmpty)
+          ? targetId
+          : null;
+      _draftOutletName = (_initiationType.isPull
+              ? p['from_outlet_name']
+              : p['to_outlet_name'])
+          ?.toString();
       _notesCtrl.text = p['notes']?.toString() ?? '';
       final rawItems = p['items'];
       if (rawItems is List) {
@@ -158,18 +175,38 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
     }
   }
 
-  TransferDestinationOutlet? get _selectedDestination {
-    if (_selectedToOutletId == null) return null;
+  TransferDestinationOutlet? get _selectedOutlet {
+    if (_selectedOutletId == null) return null;
     for (final o in _outlets) {
-      if (o.id == _selectedToOutletId) return o;
+      if (o.id == _selectedOutletId) return o;
     }
     return null;
   }
 
+  void _onInitiationTypeChanged(StockInitiationType next) {
+    if (_isEdit || next == _initiationType) return;
+    setState(() {
+      _initiationType = next;
+      _selectedOutletId = null;
+      _draftOutletName = null;
+      for (final l in _lines) {
+        l.dispose();
+      }
+      _lines.clear();
+      _isDirty = true;
+    });
+  }
+
   Future<void> _pickItems() async {
+    if (_isPull && (_selectedOutletId == null || _selectedOutletId!.isEmpty)) {
+      _showError('Pilih outlet penyedia (gudang) terlebih dahulu.');
+      return;
+    }
     final selected = await TransferItemPickerDialog.show(
       context,
       alreadySelectedIds: _lines.map((l) => l.inventoryItemId).toList(),
+      outletId: _isPull ? _selectedOutletId : null,
+      initiationType: _initiationType,
     );
     if (selected == null || selected.isEmpty || !mounted) return;
     setState(() {
@@ -218,12 +255,14 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
       return;
     }
 
-    final fromOutletId = ref.read(currentOutletIdProvider);
-    final destName = _selectedDestination?.name ?? _draftToOutletName;
+    final currentOutletId = ref.read(currentOutletIdProvider);
+    final selectedName = _selectedOutlet?.name ?? _draftOutletName;
     final payload = <String, dynamic>{
-      'from_outlet_id': fromOutletId,
-      'to_outlet_id': _selectedToOutletId,
-      'to_outlet_name': destName,
+      'initiation_type': _initiationType.value,
+      'from_outlet_id': _isPull ? _selectedOutletId : currentOutletId,
+      if (_isPull) 'from_outlet_name': selectedName,
+      'to_outlet_id': _isPull ? currentOutletId : _selectedOutletId,
+      if (!_isPull) 'to_outlet_name': selectedName,
       'notes': _notesCtrl.text.trim(),
       'items': _lines
           .map(
@@ -277,8 +316,12 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
       _showError('Sesi kasir tidak ditemukan.');
       return;
     }
-    if (_selectedToOutletId == null || _selectedToOutletId!.isEmpty) {
-      _showError('Pilih outlet tujuan terlebih dahulu.');
+    if (_selectedOutletId == null || _selectedOutletId!.isEmpty) {
+      _showError(
+        _isPull
+            ? 'Pilih outlet penyedia (gudang) terlebih dahulu.'
+            : 'Pilih outlet tujuan terlebih dahulu.',
+      );
       return;
     }
     if (_lines.isEmpty) {
@@ -302,14 +345,18 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
         ? await repo.updateTransfer(
             id: widget.existing!.header.id,
             actorId: actorId,
-            toOutletId: _selectedToOutletId!,
+            fromOutletId: _isPull ? _selectedOutletId : null,
+            toOutletId: _isPull ? null : _selectedOutletId,
+            initiationType: _initiationType,
             items: payloadItems,
             isDraft: isDraft,
             notes: _notesCtrl.text,
           )
         : await repo.createTransfer(
             actorId: actorId,
-            toOutletId: _selectedToOutletId!,
+            fromOutletId: _isPull ? _selectedOutletId : null,
+            toOutletId: _isPull ? null : _selectedOutletId,
+            initiationType: _initiationType,
             items: payloadItems,
             isDraft: isDraft,
             notes: _notesCtrl.text,
@@ -346,11 +393,10 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
     final currentOutletName =
         ref.watch(outletProfileProvider)?['name']?.toString() ?? 'Outlet Ini';
     final effectiveMode = policy.effectiveModeForDestination(
-      _selectedDestination,
+      _isPull ? null : _selectedOutlet,
     );
-    final isForcedTwoStep = policy.requiresForcedTwoStepForDestination(
-      _selectedDestination,
-    );
+    final isForcedTwoStep =
+        !_isPull && policy.requiresForcedTwoStepForDestination(_selectedOutlet);
     final totalQty = _lines.fold<double>(0.0, (s, l) => s + l.qty);
     final totalHpp = _lines.fold<double>(
       0.0,
@@ -359,14 +405,14 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
 
     final isRevisingRejected =
         _isEdit && widget.existing!.statusEnum == StockTransferStatus.rejected;
-    final primaryLabel = isRevisingRejected
-        ? (policy.requiresSupervisionOnSubmit
-              ? 'Ajukan Ulang'
-              : (effectiveMode == StockTransferMode.twoStep
-                    ? 'Revisi & Kirim Mutasi'
-                    : 'Revisi & Terapkan'))
-        : (_isEdit && widget.existing!.statusEnum == StockTransferStatus.pending
-              ? 'Simpan Perubahan'
+    final primaryLabel = _isPull
+        ? (isRevisingRejected ? 'Ajukan Ulang Permintaan' : 'Kirim Permintaan')
+        : (isRevisingRejected
+              ? (policy.requiresSupervisionOnSubmit
+                    ? 'Ajukan Ulang'
+                    : (effectiveMode == StockTransferMode.twoStep
+                          ? 'Revisi & Kirim Mutasi'
+                          : 'Revisi & Terapkan'))
               : (policy.requiresSupervisionOnSubmit
                     ? 'Ajukan Mutasi'
                     : (effectiveMode == StockTransferMode.twoStep
@@ -396,10 +442,14 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                       children: [
                         Text(
                           isRevisingRejected
-                              ? 'Revisi Mutasi (${widget.existing!.header.transferNumber})'
+                              ? (_isPull
+                                    ? 'Revisi Permintaan (${widget.existing!.header.transferNumber})'
+                                    : 'Revisi Mutasi (${widget.existing!.header.transferNumber})')
                               : (_isEdit
                                     ? 'Edit Mutasi (${widget.existing!.header.transferNumber})'
-                                    : 'Buat Mutasi Stok Baru'),
+                                    : (_isPull
+                                          ? 'Buat Permintaan Stok'
+                                          : 'Buat Mutasi Stok Baru')),
                           style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
@@ -407,7 +457,9 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                           ),
                         ),
                         Text(
-                          'Outlet Asal: $currentOutletName',
+                          _isPull
+                              ? 'Outlet Peminta: $currentOutletName'
+                              : 'Outlet Asal: $currentOutletName',
                           style: const TextStyle(
                             fontSize: 12,
                             color: SolluColors.textMuted,
@@ -462,6 +514,21 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                 const SizedBox(height: 10),
               ],
 
+              if (policy.transferSettings.allowStockRequest || _isPull) ...[
+                InitiationTypeSelector(
+                  value: _initiationType,
+                  enabled: !_isEdit && !_isSubmitting,
+                  pushLabel: 'Kirim Stok',
+                  pullLabel: 'Minta Stok (Request)',
+                  pushDescription:
+                      'Outlet ini mengirim barang langsung ke outlet tujuan.',
+                  pullDescription:
+                      'Outlet ini mengajukan permintaan barang ke Gudang/outlet penyedia. Stok belum dipotong sampai divalidasi Gudang.',
+                  onChanged: _onInitiationTypeChanged,
+                ),
+                const SizedBox(height: 10),
+              ],
+
               // Read-Only Active Global Transfer Method Banner
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -469,14 +536,18 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                   vertical: 9,
                 ),
                 decoration: BoxDecoration(
-                  color: effectiveMode == StockTransferMode.twoStep
-                      ? const Color(0xFFF5F3FF)
-                      : const Color(0xFFF0F9FF),
+                  color: _isPull
+                      ? const Color(0xFFE0F2FE)
+                      : (effectiveMode == StockTransferMode.twoStep
+                            ? const Color(0xFFF5F3FF)
+                            : const Color(0xFFF0F9FF)),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: effectiveMode == StockTransferMode.twoStep
-                        ? const Color(0xFFDDD6FE)
-                        : const Color(0xFFBAE6FD),
+                    color: _isPull
+                        ? const Color(0xFF7DD3FC)
+                        : (effectiveMode == StockTransferMode.twoStep
+                              ? const Color(0xFFDDD6FE)
+                              : const Color(0xFFBAE6FD)),
                   ),
                 ),
                 child: Row(
@@ -491,24 +562,30 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        effectiveMode.label,
+                        _isPull
+                            ? 'Alur Request (Pull)'
+                            : effectiveMode.label,
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: effectiveMode == StockTransferMode.twoStep
-                              ? const Color(0xFF7C3AED)
-                              : SolluColors.info,
+                          color: _isPull
+                              ? const Color(0xFF0369A1)
+                              : (effectiveMode == StockTransferMode.twoStep
+                                    ? const Color(0xFF7C3AED)
+                                    : SolluColors.info),
                         ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        isForcedTwoStep
-                            ? 'Otomatis 2-Langkah karena Anda tidak memiliki akses ke outlet tujuan.'
-                            : (policy.requiresSupervisionOnSubmit
-                                  ? 'Memerlukan persetujuan supervisor sebelum stok berpindah.'
-                                  : 'Mengikuti pengaturan mutasi stok bisnis aktif.'),
+                        _isPull
+                            ? 'Dokumen dikirim ke Gudang dengan status Diminta untuk disiapkan & divalidasi. Tidak dapat diubah kecuali ditolak.'
+                            : (isForcedTwoStep
+                                  ? 'Otomatis 2-Langkah karena Anda tidak memiliki akses ke outlet tujuan.'
+                                  : (policy.requiresSupervisionOnSubmit
+                                        ? 'Memerlukan persetujuan supervisor sebelum stok berpindah.'
+                                        : 'Mengikuti pengaturan mutasi stok bisnis aktif.')),
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: SolluColors.textDark,
@@ -525,9 +602,11 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      initialValue: _selectedToOutletId,
+                      initialValue: _selectedOutletId,
                       decoration: InputDecoration(
-                        labelText: 'Ke Outlet (Tujuan) *',
+                        labelText: _isPull
+                            ? 'Dari Outlet / Gudang Penyedia *'
+                            : 'Ke Outlet (Tujuan) *',
                         isDense: true,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -536,14 +615,16 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                       hint: Text(
                         _loadingOutlets
                             ? 'Memuat outlet...'
-                            : 'Pilih outlet tujuan',
+                            : (_isPull
+                                  ? 'Pilih gudang/outlet penyedia'
+                                  : 'Pilih outlet tujuan'),
                       ),
                       items: _outlets
                           .map(
                             (o) => DropdownMenuItem<String>(
                               value: o.id,
                               child: Text(
-                                '${o.name}${o.isStockFrozen ? ' (Dibekukan)' : ''}${!o.hasAccess ? ' (2-Langkah)' : ''}',
+                                '${o.name}${o.isStockFrozen ? ' (Dibekukan)' : ''}${!_isPull && !o.hasAccess ? ' (2-Langkah)' : ''}',
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -551,7 +632,16 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                           .toList(),
                       onChanged: _isSubmitting
                           ? null
-                          : (val) => setState(() => _selectedToOutletId = val),
+                          : (val) => setState(() {
+                              if (_isPull && val != _selectedOutletId) {
+                                for (final l in _lines) {
+                                  l.dispose();
+                                }
+                                _lines.clear();
+                              }
+                              _selectedOutletId = val;
+                              _isDirty = true;
+                            }),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -645,7 +735,9 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                                           ),
                                         ),
                                         Text(
-                                          'SKU: ${line.sku ?? '-'} • Stok Asal: ${StockTransferPdfService.formatQty(line.currentStock)} ${line.uom}',
+                                          _isPull
+                                              ? 'SKU: ${line.sku ?? '-'} • Stok Gudang: ${StockTransferPdfService.formatQty(line.currentStock)} ${line.uom}'
+                                              : 'SKU: ${line.sku ?? '-'} • Stok Asal: ${StockTransferPdfService.formatQty(line.currentStock)} ${line.uom}',
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: SolluColors.textMuted,
@@ -689,9 +781,9 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.end,
                                       children: [
-                                        const Text(
-                                          'Sisa Asal',
-                                          style: TextStyle(
+                                        Text(
+                                          _isPull ? 'Sisa Gudang' : 'Sisa Asal',
+                                          style: const TextStyle(
                                             fontSize: 10,
                                             color: SolluColors.textMuted,
                                           ),

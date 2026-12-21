@@ -1,5 +1,6 @@
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
@@ -27,6 +28,7 @@ enum StockConversionSortField {
 
 enum StockConversionDirectionFilter {
   all('all', 'Semua'),
+  incomingRequests('incoming_requests', 'Permintaan Masuk'),
   intra('intra', 'Dalam Outlet'),
   outgoing('outgoing', 'Keluar (Kirim)'),
   incoming('incoming', 'Masuk (Terima)');
@@ -725,9 +727,16 @@ class StockConversionWithItems {
   StockConversionMode get modeEnum =>
       StockConversionMode.fromValue(header.conversionMode);
 
+  StockInitiationType get initiationTypeEnum =>
+      StockInitiationType.fromValue(header.initiationType);
+
+  bool get isPullRequest => initiationTypeEnum.isPull;
+
   bool get showProgressStepper =>
+      isPullRequest ||
       header.requiresApproval ||
       modeEnum == StockConversionMode.withReceipt ||
+      statusEnum == StockConversionStatus.requested ||
       statusEnum == StockConversionStatus.waitingReceipt ||
       statusEnum == StockConversionStatus.rejected ||
       statusEnum == StockConversionStatus.voided;
@@ -739,6 +748,7 @@ class RemoteConversionFetchResult {
   final int totalRemote;
   final int currentPage;
   final bool hasMore;
+  final int? incomingRequestsCount;
   final String? errorMessage;
 
   const RemoteConversionFetchResult({
@@ -747,6 +757,7 @@ class RemoteConversionFetchResult {
     this.totalRemote = 0,
     this.currentPage = 1,
     this.hasMore = false,
+    this.incomingRequestsCount,
     this.errorMessage,
   });
 }
@@ -820,6 +831,23 @@ class InventoryConversionAccessPolicy {
       activeEmployee?.hasPermission(InventoryConversionPermissions.receive) ??
       false;
 
+  /// When SoD is disabled, `update` also qualifies as validation permission (matches backend policy).
+  bool get hasValidationPermission =>
+      sodSettings.isStockConversionSupervisionEnabled
+          ? canValidateDirectly
+          : (canValidateDirectly || canUpdate);
+
+  String initiatorOutletIdOf(StockConversionRow conversion) =>
+      StockInitiationType.fromValue(conversion.initiationType).isPull
+          ? conversion.toOutletId
+          : conversion.fromOutletId;
+
+  bool canAdjustFulfillment(StockConversionRow conversion) =>
+      StockInitiationType.fromValue(conversion.initiationType).isPull &&
+      StockConversionStatus.fromValue(conversion.status) ==
+          StockConversionStatus.requested &&
+      conversionSettings.allowPartialFulfillment;
+
   /// Dual-Gate AND HPP visibility:
   /// 1) Global Cloud switch `inventory_conversion.show_hpp` must be true (else hidden for ALL including Owner).
   /// 2) Active user must hold `inventory.view_cost` (or be Root Owner).
@@ -862,8 +890,22 @@ class InventoryConversionAccessPolicy {
     )) {
       return false;
     }
+    final isPull =
+        StockInitiationType.fromValue(conversion.initiationType).isPull;
+    if (isPull) {
+      return conversion.approvedBy != null &&
+          conversion.approvedBy == activeEmployeeId;
+    }
     return conversion.createdBy != null &&
         conversion.createdBy == activeEmployeeId;
+  }
+
+  bool canReviewAtCurrentOutlet(
+    StockConversionRow conversion,
+    String? currentOutletId,
+  ) {
+    if (currentOutletId == null || currentOutletId.isEmpty) return true;
+    return conversion.fromOutletId == currentOutletId;
   }
 
   bool canReceiveAtCurrentOutlet(
@@ -875,7 +917,7 @@ class InventoryConversionAccessPolicy {
   }
 
   bool get canShowReviewActions =>
-      canValidateDirectly ||
+      hasValidationPermission ||
       enableSupervisorPin ||
       sodSettings.isStockConversionSupervisionEnabled;
 
@@ -887,7 +929,7 @@ class InventoryConversionAccessPolicy {
   bool get canShowVoidAction => canDeleteDirectly || enableSupervisorPin;
 
   bool needsSupervisorPinForApprove(StockConversionRow conversion) {
-    if (!canValidateDirectly) return true;
+    if (!hasValidationPermission) return true;
     if (isBlockedBySelfApprovalSod(conversion)) return true;
     return false;
   }
@@ -911,8 +953,19 @@ class InventoryConversionAccessPolicy {
 
   bool canShowVoidActionFor(
     StockConversionRow conversion, {
+    String? currentOutletId,
     List<String>? actorOutletIds,
   }) {
+    final status = StockConversionStatus.fromValue(conversion.status);
+    if (status == StockConversionStatus.requested &&
+        currentOutletId != null &&
+        currentOutletId.isNotEmpty) {
+      if (conversion.fromOutletId != currentOutletId &&
+          conversion.toOutletId != currentOutletId) {
+        return false;
+      }
+      return canShowVoidAction;
+    }
     if (conversion.isCrossOutlet &&
         conversion.status == StockConversionStatus.completed.value) {
       if (!isRootUser &&
@@ -952,7 +1005,7 @@ class InventoryConversionAccessPolicy {
   }) {
     if (currentOutletId != null &&
         currentOutletId.isNotEmpty &&
-        conversion.fromOutletId != currentOutletId) {
+        initiatorOutletIdOf(conversion) != currentOutletId) {
       return false;
     }
     final emp = activeEmployee;
@@ -976,7 +1029,7 @@ class InventoryConversionAccessPolicy {
   }) {
     if (currentOutletId != null &&
         currentOutletId.isNotEmpty &&
-        conversion.fromOutletId != currentOutletId) {
+        initiatorOutletIdOf(conversion) != currentOutletId) {
       return false;
     }
     final emp = activeEmployee;

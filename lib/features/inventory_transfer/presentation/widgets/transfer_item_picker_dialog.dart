@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
@@ -13,21 +14,30 @@ import 'package:sollu_pos_client/features/inventory_transfer/presentation/provid
 /// Multi-select searchable inventory item picker for Stock Transfer (Online V2 search).
 class TransferItemPickerDialog extends ConsumerStatefulWidget {
   final List<String> alreadySelectedIds;
+  final String? outletId;
+  final StockInitiationType initiationType;
 
   const TransferItemPickerDialog({
     super.key,
     this.alreadySelectedIds = const [],
+    this.outletId,
+    this.initiationType = StockInitiationType.push,
   });
 
   static Future<List<TransferableInventoryItem>?> show(
     BuildContext context, {
     List<String> alreadySelectedIds = const [],
+    String? outletId,
+    StockInitiationType initiationType = StockInitiationType.push,
   }) {
     return showDialog<List<TransferableInventoryItem>>(
       context: context,
       barrierDismissible: true,
-      builder: (_) =>
-          TransferItemPickerDialog(alreadySelectedIds: alreadySelectedIds),
+      builder: (_) => TransferItemPickerDialog(
+        alreadySelectedIds: alreadySelectedIds,
+        outletId: outletId,
+        initiationType: initiationType,
+      ),
     );
   }
 
@@ -70,7 +80,13 @@ class _TransferItemPickerDialogState
       final actorId = ref.read(activeEmployeeProvider)?['id']?.toString();
       final res = await ref
           .read(stockTransferRepositoryProvider)
-          .searchTransferableItems(actorId: actorId, query: query, limit: 60);
+          .searchTransferableItems(
+            actorId: actorId,
+            outletId: widget.outletId,
+            initiationType: widget.initiationType,
+            query: query,
+            limit: 60,
+          );
       if (!mounted) return;
       setState(() {
         _items = res;
@@ -119,14 +135,29 @@ class _TransferItemPickerDialogState
             children: [
               Row(
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'Pilih Barang Mutasi Stok',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: SolluColors.textDark,
-                      ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.initiationType.isPull
+                              ? 'Pilih Barang dari Gudang'
+                              : 'Pilih Barang Mutasi Stok',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: SolluColors.textDark,
+                          ),
+                        ),
+                        if (widget.initiationType.isPull)
+                          const Text(
+                            'Menampilkan stok tersedia di outlet penyedia',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: SolluColors.textMuted,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   IconButton(

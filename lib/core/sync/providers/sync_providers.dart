@@ -168,6 +168,12 @@ final syncReverbTriggerProvider = Provider<SyncReverbTrigger>((ref) {
   return trigger;
 });
 
+/// Reactive broadcast stream of entity names from Reverb `pos.catalog.nudge` events.
+final reverbEntityNudgeStreamProvider = StreamProvider<Set<String>>((ref) {
+  final trigger = ref.watch(syncReverbTriggerProvider);
+  return trigger.onEntitiesNudged;
+});
+
 /// Reactive stream of pending & failed outbox items for Sync Center UI.
 final unsyncedOutboxStreamProvider = StreamProvider<List<SyncOutboxEntry>>((
   ref,

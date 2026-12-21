@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sollu_pos_client/core/enums/stock_initiation_type.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
 import 'package:sollu_pos_client/core/widgets/filter/sollu_filter_search.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
@@ -17,6 +18,7 @@ class ConversionItemPickerDialog extends ConsumerStatefulWidget {
   final String title;
   final String role; // 'source' | 'target'
   final String? targetOutletId;
+  final StockInitiationType initiationType;
   final String? excludeItemId;
   final String? selectedItemId;
 
@@ -25,6 +27,7 @@ class ConversionItemPickerDialog extends ConsumerStatefulWidget {
     required this.title,
     required this.role,
     this.targetOutletId,
+    this.initiationType = StockInitiationType.push,
     this.excludeItemId,
     this.selectedItemId,
   });
@@ -34,6 +37,7 @@ class ConversionItemPickerDialog extends ConsumerStatefulWidget {
     required String title,
     String role = 'source',
     String? targetOutletId,
+    StockInitiationType initiationType = StockInitiationType.push,
     String? excludeItemId,
     String? selectedItemId,
   }) {
@@ -44,6 +48,7 @@ class ConversionItemPickerDialog extends ConsumerStatefulWidget {
         title: title,
         role: role,
         targetOutletId: targetOutletId,
+        initiationType: initiationType,
         excludeItemId: excludeItemId,
         selectedItemId: selectedItemId,
       ),
@@ -102,6 +107,7 @@ class _ConversionItemPickerDialogState
             actorId: actorId,
             outletId: widget.targetOutletId,
             role: widget.role,
+            initiationType: widget.initiationType,
             query: q,
             excludeId: widget.excludeItemId,
             limit: 30,

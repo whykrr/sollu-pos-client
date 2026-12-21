@@ -15,6 +15,7 @@ class InventoryConversionPermissions {
 /// Lifecycle status of a StockConversion document — 1:1 with Laravel `StockConversionStatus`.
 enum StockConversionStatus {
   draft('draft', 'Draf'),
+  requested('requested', 'Diminta'),
   pendingApproval('pending_approval', 'Pengajuan'),
   waitingReceipt('waiting_receipt', 'Menunggu Penerimaan'),
   completed('completed', 'Selesai'),
@@ -38,6 +39,8 @@ enum StockConversionStatus {
     switch (this) {
       case StockConversionStatus.draft:
         return SolluColors.neutralDarker;
+      case StockConversionStatus.requested:
+        return const Color(0xFF0369A1);
       case StockConversionStatus.pendingApproval:
         return SolluColors.warning;
       case StockConversionStatus.waitingReceipt:
@@ -55,6 +58,8 @@ enum StockConversionStatus {
     switch (this) {
       case StockConversionStatus.draft:
         return const Color(0xFFF1F5F9);
+      case StockConversionStatus.requested:
+        return const Color(0xFFE0F2FE);
       case StockConversionStatus.pendingApproval:
         return const Color(0xFFFEF3C7);
       case StockConversionStatus.waitingReceipt:
@@ -72,6 +77,8 @@ enum StockConversionStatus {
     switch (this) {
       case StockConversionStatus.draft:
         return SolluColors.border;
+      case StockConversionStatus.requested:
+        return const Color(0xFF7DD3FC);
       case StockConversionStatus.pendingApproval:
         return const Color(0xFFFDE68A);
       case StockConversionStatus.waitingReceipt:

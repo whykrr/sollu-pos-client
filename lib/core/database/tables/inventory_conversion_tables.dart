@@ -17,10 +17,12 @@ class StockConversions extends Table {
       boolean().withDefault(const Constant(false))();
   TextColumn get conversionMode =>
       text().withDefault(const Constant('direct'))(); // direct | with_receipt
+  TextColumn get initiationType =>
+      text().withDefault(const Constant('push'))(); // push | pull
   TextColumn get allocationMethod => text().nullable()(); // conversion_factor | sales_value
   TextColumn get templateId => text().nullable()();
   TextColumn get status =>
-      text().withDefault(const Constant('draft'))(); // draft | pending_approval | waiting_receipt | completed | rejected | voided
+      text().withDefault(const Constant('draft'))(); // draft | requested | pending_approval | waiting_receipt | completed | rejected | voided
   BoolColumn get requiresApproval =>
       boolean().withDefault(const Constant(false))();
   RealColumn get yieldPercentage => real().nullable()();
@@ -69,6 +71,7 @@ class StockConversionItems extends Table {
   TextColumn get sourceBarcode => text().nullable()();
   TextColumn get sourceUom => text().withDefault(const Constant('Pcs'))();
   RealColumn get sourceQty => real()();
+  RealColumn get requestedSourceQty => real().nullable()();
   RealColumn get currentSourceStock => real().nullable()();
   RealColumn get currentSourceCost => real().nullable()();
   RealColumn get sourceUnitCost => real().nullable()();
@@ -82,6 +85,7 @@ class StockConversionItems extends Table {
   TextColumn get targetBarcode => text().nullable()();
   TextColumn get targetUom => text().withDefault(const Constant('Pcs'))();
   RealColumn get targetQty => real()();
+  RealColumn get requestedTargetQty => real().nullable()();
   RealColumn get currentTargetStock => real().nullable()();
   RealColumn get targetUnitCost => real().nullable()();
   RealColumn get targetStockBefore => real().nullable()();
@@ -90,6 +94,7 @@ class StockConversionItems extends Table {
   RealColumn get qtyReceived => real().withDefault(const Constant(0.0))();
   RealColumn get qtyDifference => real().withDefault(const Constant(0.0))();
   TextColumn get differenceReason => text().nullable()();
+  TextColumn get fulfillmentNote => text().nullable()();
   TextColumn get notes => text().nullable()();
 
   @override
@@ -111,6 +116,8 @@ class StockConversionLines extends Table {
   TextColumn get barcode => text().nullable()();
   TextColumn get uom => text().withDefault(const Constant('Pcs'))();
   RealColumn get qty => real()();
+  RealColumn get qtyRequested => real().nullable()();
+  TextColumn get fulfillmentNote => text().nullable()();
   RealColumn get conversionFactor => real().nullable()();
   RealColumn get referencePrice => real().nullable()();
   RealColumn get costAllocationRatio => real().nullable()();

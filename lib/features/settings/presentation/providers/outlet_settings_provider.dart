@@ -134,10 +134,14 @@ class InventorySodSettings {
 /// Value object konfigurasi modul Mutasi Stok yang disinkronkan dari Cloud (`settings.inventory_transfer`).
 class InventoryTransferSettings {
   final String transferMode; // 'direct' | 'two_step'
+  final bool allowStockRequest;
+  final bool allowPartialFulfillment;
   final bool showHpp;
 
   const InventoryTransferSettings({
     this.transferMode = 'direct',
+    this.allowStockRequest = false,
+    this.allowPartialFulfillment = false,
     this.showHpp = true,
   });
 
@@ -149,11 +153,15 @@ class InventoryTransferSettings {
 class InventoryConversionSettings {
   final String workflowMode; // 'direct' | 'with_receipt'
   final bool allowCrossOutlet;
+  final bool allowStockRequest;
+  final bool allowPartialFulfillment;
   final bool showHpp;
 
   const InventoryConversionSettings({
     this.workflowMode = 'direct',
     this.allowCrossOutlet = false,
+    this.allowStockRequest = false,
+    this.allowPartialFulfillment = false,
     this.showHpp = true,
   });
 
@@ -325,6 +333,11 @@ final inventoryTransferSettingsProvider = Provider<InventoryTransferSettings>((r
 
   return InventoryTransferSettings(
     transferMode: transferMode,
+    allowStockRequest: parseBool(raw['allow_stock_request'], fallback: false),
+    allowPartialFulfillment: parseBool(
+      raw['allow_partial_fulfillment'],
+      fallback: false,
+    ),
     showHpp: parseBool(raw['show_hpp'], fallback: true),
   );
 });
@@ -345,10 +358,17 @@ final inventoryConversionSettingsProvider = Provider<InventoryConversionSettings
 
   final rawMode = raw['workflow_mode']?.toString().trim().toLowerCase();
   final workflowMode = rawMode == 'with_receipt' ? 'with_receipt' : 'direct';
+  final allowCrossOutlet = parseBool(raw['allow_cross_outlet'], fallback: false);
 
   return InventoryConversionSettings(
     workflowMode: workflowMode,
-    allowCrossOutlet: parseBool(raw['allow_cross_outlet'], fallback: false),
+    allowCrossOutlet: allowCrossOutlet,
+    allowStockRequest:
+        allowCrossOutlet &&
+        parseBool(raw['allow_stock_request'], fallback: false),
+    allowPartialFulfillment:
+        allowCrossOutlet &&
+        parseBool(raw['allow_partial_fulfillment'], fallback: false),
     showHpp: parseBool(raw['show_hpp'], fallback: true),
   );
 });

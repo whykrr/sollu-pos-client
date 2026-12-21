@@ -13,8 +13,10 @@ class StockTransfers extends Table {
   TextColumn get toOutletName => text().nullable()();
   TextColumn get transferMode =>
       text().withDefault(const Constant('direct'))(); // direct | two_step
+  TextColumn get initiationType =>
+      text().withDefault(const Constant('push'))(); // push | pull
   TextColumn get status =>
-      text().withDefault(const Constant('draft'))(); // draft | pending | approved | in_transit | completed | rejected | void
+      text().withDefault(const Constant('draft'))(); // draft | requested | pending | approved | in_transit | completed | rejected | void
   BoolColumn get requiresApproval =>
       boolean().withDefault(const Constant(false))();
   TextColumn get notes => text().nullable()();
@@ -60,6 +62,8 @@ class StockTransferItems extends Table {
   TextColumn get barcode => text().nullable()();
   TextColumn get uom => text().withDefault(const Constant('Pcs'))();
   RealColumn get qty => real()();
+  RealColumn get qtyRequested => real().nullable()();
+  TextColumn get fulfillmentNote => text().nullable()();
   RealColumn get qtyReceived => real().withDefault(const Constant(0.0))();
   RealColumn get qtyDifference => real().withDefault(const Constant(0.0))();
   TextColumn get differenceReason => text().nullable()();

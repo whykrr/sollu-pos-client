@@ -180,6 +180,7 @@ void main() {
           toOutletId: 'outlet-b',
           isCrossOutlet: true,
           conversionMode: StockConversionMode.withReceipt.value,
+          initiationType: 'push',
           status: StockConversionStatus.waitingReceipt.value,
           requiresApproval: true,
           createdBy: 'u-spv',
@@ -226,6 +227,7 @@ void main() {
           toOutletId: 'outlet-c',
           isCrossOutlet: true,
           conversionMode: StockConversionMode.withReceipt.value,
+          initiationType: 'push',
           status: StockConversionStatus.completed.value,
           requiresApproval: false,
           createdBy: 'u-staff',
@@ -649,6 +651,95 @@ void main() {
           outletName: 'Outlet Pusat',
         );
         expect(pdfO2m.isNotEmpty, isTrue);
+      },
+    );
+
+    test(
+      'Pull stock conversion request policy enforces pull-aware SoD, Drift v26 columns, and Picking List PDF',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(db.close);
+
+        final convCols = await db.customSelect('PRAGMA table_info(stock_conversions)').get();
+        expect(convCols.map((r) => r.read<String>('name')).toSet(), contains('initiation_type'));
+        final ciCols = await db.customSelect('PRAGMA table_info(stock_conversion_items)').get();
+        expect(
+          ciCols.map((r) => r.read<String>('name')).toSet(),
+          containsAll(['requested_source_qty', 'requested_target_qty', 'fulfillment_note']),
+        );
+        final clCols = await db.customSelect('PRAGMA table_info(stock_conversion_lines)').get();
+        expect(
+          clCols.map((r) => r.read<String>('name')).toSet(),
+          containsAll(['qty_requested', 'fulfillment_note']),
+        );
+
+        final requester = {
+          'id': 'u-toko',
+          'name': 'Toko',
+          'is_root_user': false,
+          'permissions': [
+            InventoryConversionPermissions.view,
+            InventoryConversionPermissions.create,
+            InventoryConversionPermissions.update,
+            InventoryConversionPermissions.receive,
+          ],
+        };
+        final policy = InventoryConversionAccessPolicy(
+          activeEmployee: requester,
+          sodSettings: const InventorySodSettings(
+            enabled: true,
+            allowOwnerBypass: false,
+            stockConversionApprovalRule: true,
+            stockConversionReceiveRule: true,
+          ),
+          conversionSettings: const InventoryConversionSettings(
+            workflowMode: 'with_receipt',
+            allowCrossOutlet: true,
+            allowStockRequest: true,
+            allowPartialFulfillment: true,
+            showHpp: true,
+          ),
+          enableSupervisorPin: true,
+          isStockFrozen: false,
+        );
+
+        final waitingPull = StockConversionRow(
+          id: 'conv-pull-1',
+          conversionNumber: 'CNV-REQ-001',
+          conversionType: 'one_to_one',
+          fromOutletId: 'out-gudang',
+          toOutletId: 'out-toko',
+          isCrossOutlet: true,
+          conversionMode: 'with_receipt',
+          initiationType: 'pull',
+          status: StockConversionStatus.waitingReceipt.value,
+          requiresApproval: true,
+          createdBy: 'u-toko',
+          approvedBy: 'u-gudang',
+          itemsCount: 1,
+          canViewHpp: true,
+          createdAt: DateTime.now(),
+          isOffline: false,
+          syncStatus: 'synced',
+        );
+
+        // Requester MAY receive pull conversion; approver cannot
+        expect(policy.isBlockedBySelfReceiveSod(waitingPull), isFalse);
+        expect(
+          policy.canAdjustFulfillment(
+            waitingPull.copyWith(status: StockConversionStatus.requested.value),
+          ),
+          isTrue,
+        );
+        final pickingPdf = await StockConversionPdfService.buildBeritaAcaraPdf(
+          detail: StockConversionWithItems(
+            header: waitingPull.copyWith(status: StockConversionStatus.requested.value),
+            items: const [],
+          ),
+          canViewHpp: true,
+          outletName: 'Gudang Pusat',
+        );
+        expect(pickingPdf.isNotEmpty, isTrue);
       },
     );
   });

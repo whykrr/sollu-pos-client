@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:sollu_pos_client/core/database/app_database.dart';
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
 import 'package:sollu_pos_client/core/theme/sollu_colors.dart';
+import 'package:sollu_pos_client/core/widgets/inventory/initiation_type_selector.dart';
 import 'package:sollu_pos_client/features/auth/presentation/providers/auth_provider.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/presentation/providers/stock_adjustment_providers.dart'
     show authorizeInventoryAction;
@@ -149,11 +150,24 @@ class _ConversionDetailDialogState
     final actorId = policy.activeEmployeeId;
     if (actorId == null || actorId.isEmpty) return;
 
+    List<({String id, double sourceQty, double targetQty, String? fulfillmentNote})>?
+    adjustedItems;
+    List<({String id, double qty, String? fulfillmentNote})>? adjustedLines;
+
+    if (policy.canAdjustFulfillment(detail.header)) {
+      final adjusted = await _promptFulfillmentAdjustment(detail);
+      if (adjusted == null || !mounted) return;
+      adjustedItems = adjusted.items;
+      adjustedLines = adjusted.lines;
+    }
+
     final needsPin = policy.needsSupervisorPinForApprove(detail.header);
     final auth = await authorizeInventoryAction(
       context,
       needsSupervisorPin: needsPin,
-      actionTitle: 'Otorisasi Persetujuan Konversi',
+      actionTitle: detail.statusEnum == StockConversionStatus.requested
+          ? 'Otorisasi Validasi Permintaan Konversi'
+          : 'Otorisasi Persetujuan Konversi',
       requiredPermission: InventoryConversionPermissions.validate,
       excludeEmployeeId: policy.isBlockedBySelfApprovalSod(detail.header)
           ? actorId
@@ -170,6 +184,8 @@ class _ConversionDetailDialogState
           actorId: actorId,
           supervisorId: auth.supervisorId,
           supervisorPin: auth.supervisorPin,
+          adjustedItems: adjustedItems,
+          adjustedLines: adjustedLines,
         );
     if (!mounted) return;
     setState(() => _isProcessing = false);
@@ -180,6 +196,368 @@ class _ConversionDetailDialogState
         backgroundColor: res.success ? SolluColors.success : SolluColors.danger,
       ),
     );
+  }
+
+  Future<
+    ({
+      List<({String id, double sourceQty, double targetQty, String? fulfillmentNote})>?
+      items,
+      List<({String id, double qty, String? fulfillmentNote})>? lines,
+    })?
+  >
+  _promptFulfillmentAdjustment(StockConversionWithItems detail) async {
+    final isOneToOne = detail.typeEnum == StockConversionType.oneToOne;
+    final srcCtrls = <String, TextEditingController>{};
+    final tgtCtrls = <String, TextEditingController>{};
+    final lineCtrls = <String, TextEditingController>{};
+    final noteCtrls = <String, TextEditingController>{};
+
+    if (isOneToOne) {
+      for (final item in detail.items) {
+        srcCtrls[item.id] = TextEditingController(
+          text: StockConversionPdfService.formatQty(
+            item.requestedSourceQty ?? item.sourceQty,
+          ),
+        );
+        tgtCtrls[item.id] = TextEditingController(
+          text: StockConversionPdfService.formatQty(
+            item.requestedTargetQty ?? item.targetQty,
+          ),
+        );
+        noteCtrls[item.id] = TextEditingController(
+          text: item.fulfillmentNote ?? '',
+        );
+      }
+    } else {
+      for (final line in detail.lines) {
+        lineCtrls[line.id] = TextEditingController(
+          text: StockConversionPdfService.formatQty(
+            line.qtyRequested ?? line.qty,
+          ),
+        );
+        noteCtrls[line.id] = TextEditingController(
+          text: line.fulfillmentNote ?? '',
+        );
+      }
+    }
+
+    String? validationError;
+    final res =
+        await showDialog<
+          ({
+            List<
+              ({
+                String id,
+                double sourceQty,
+                double targetQty,
+                String? fulfillmentNote,
+              })
+            >?
+            items,
+            List<({String id, double qty, String? fulfillmentNote})>? lines,
+          })
+        >(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => StatefulBuilder(
+            builder: (ctx, setModalState) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              title: const Text(
+                'Validasi & Penyesuaian Pemenuhan Konversi',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              content: SizedBox(
+                width: 560,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Anda dapat menurunkan kuantitas apabila stok gudang terbatas (0 < Qty ≤ Qty Diminta). Alokasi HPP akan dihitung ulang otomatis oleh server.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SolluColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 340),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: isOneToOne
+                            ? detail.items.length
+                            : detail.lines.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          if (isOneToOne) {
+                            final item = detail.items[idx];
+                            final maxSrc =
+                                item.requestedSourceQty ?? item.sourceQty;
+                            final maxTgt =
+                                item.requestedTargetQty ?? item.targetQty;
+                            return Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: SolluColors.background,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: SolluColors.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${item.sourceName} → ${item.targetName}',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextField(
+                                          controller: srcCtrls[item.id],
+                                          keyboardType:
+                                              const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                          decoration: InputDecoration(
+                                            labelText:
+                                                'Sumber (≤ ${StockConversionPdfService.formatQty(maxSrc)} ${item.sourceUom})',
+                                            isDense: true,
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: tgtCtrls[item.id],
+                                          keyboardType:
+                                              const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                          decoration: InputDecoration(
+                                            labelText:
+                                                'Hasil (≤ ${StockConversionPdfService.formatQty(maxTgt)} ${item.targetUom})',
+                                            isDense: true,
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  TextField(
+                                    controller: noteCtrls[item.id],
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          'Catatan penyesuaian (opsional)',
+                                      isDense: true,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+
+                          final line = detail.lines[idx];
+                          final maxQty = line.qtyRequested ?? line.qty;
+                          return Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: SolluColors.background,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: SolluColors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '[${line.role == 'source' ? 'Sumber' : 'Hasil'}] ${line.name} (Diminta: ${StockConversionPdfService.formatQty(maxQty)} ${line.uom})',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 110,
+                                      child: TextField(
+                                        controller: lineCtrls[line.id],
+                                        keyboardType:
+                                            const TextInputType.numberWithOptions(
+                                              decimal: true,
+                                            ),
+                                        decoration: InputDecoration(
+                                          labelText: 'Qty Proses',
+                                          isDense: true,
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: noteCtrls[line.id],
+                                        decoration: InputDecoration(
+                                          labelText:
+                                              'Catatan penyesuaian (opsional)',
+                                          isDense: true,
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    if (validationError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        validationError!,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: SolluColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (isOneToOne) {
+                      final out =
+                          <
+                            ({
+                              String id,
+                              double sourceQty,
+                              double targetQty,
+                              String? fulfillmentNote,
+                            })
+                          >[];
+                      for (final item in detail.items) {
+                        final maxSrc =
+                            item.requestedSourceQty ?? item.sourceQty;
+                        final maxTgt =
+                            item.requestedTargetQty ?? item.targetQty;
+                        final sQty =
+                            double.tryParse(
+                              srcCtrls[item.id]!.text.replaceAll(',', '.'),
+                            ) ??
+                            0.0;
+                        final tQty =
+                            double.tryParse(
+                              tgtCtrls[item.id]!.text.replaceAll(',', '.'),
+                            ) ??
+                            0.0;
+                        if (sQty <= 0 || sQty > maxSrc + 0.0001) {
+                          setModalState(() {
+                            validationError =
+                                'Qty sumber ${item.sourceName} harus > 0 dan ≤ ${StockConversionPdfService.formatQty(maxSrc)}.';
+                          });
+                          return;
+                        }
+                        if (tQty <= 0 || tQty > maxTgt + 0.0001) {
+                          setModalState(() {
+                            validationError =
+                                'Qty hasil ${item.targetName} harus > 0 dan ≤ ${StockConversionPdfService.formatQty(maxTgt)}.';
+                          });
+                          return;
+                        }
+                        final note = noteCtrls[item.id]!.text.trim();
+                        out.add((
+                          id: item.id,
+                          sourceQty: sQty,
+                          targetQty: tQty,
+                          fulfillmentNote: note.isEmpty ? null : note,
+                        ));
+                      }
+                      Navigator.of(ctx).pop((items: out, lines: null));
+                    } else {
+                      final out =
+                          <({String id, double qty, String? fulfillmentNote})>[];
+                      for (final line in detail.lines) {
+                        final maxQty = line.qtyRequested ?? line.qty;
+                        final parsed =
+                            double.tryParse(
+                              lineCtrls[line.id]!.text.replaceAll(',', '.'),
+                            ) ??
+                            0.0;
+                        if (parsed <= 0 || parsed > maxQty + 0.0001) {
+                          setModalState(() {
+                            validationError =
+                                'Qty ${line.name} harus > 0 dan ≤ ${StockConversionPdfService.formatQty(maxQty)}.';
+                          });
+                          return;
+                        }
+                        final note = noteCtrls[line.id]!.text.trim();
+                        out.add((
+                          id: line.id,
+                          qty: parsed,
+                          fulfillmentNote: note.isEmpty ? null : note,
+                        ));
+                      }
+                      Navigator.of(ctx).pop((items: null, lines: out));
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: SolluColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                  ),
+                  child: const Text('Validasi & Proses'),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    for (final c in srcCtrls.values) {
+      c.dispose();
+    }
+    for (final c in tgtCtrls.values) {
+      c.dispose();
+    }
+    for (final c in lineCtrls.values) {
+      c.dispose();
+    }
+    for (final c in noteCtrls.values) {
+      c.dispose();
+    }
+    return res;
   }
 
   Future<void> _handleReject(StockConversionWithItems detail) async {
@@ -445,14 +823,22 @@ class _ConversionDetailDialogState
                   padding: const EdgeInsets.fromLTRB(20, 14, 12, 12),
                   child: Row(
                     children: [
-                      const Expanded(
-                        child: Text(
-                          'Detail Konversi Stok',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: SolluColors.textDark,
-                          ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Text(
+                              'Detail Konversi Stok',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: SolluColors.textDark,
+                              ),
+                            ),
+                            if (detail.isPullRequest) ...[
+                              const SizedBox(width: 8),
+                              const StockRequestBadge(),
+                            ],
+                          ],
                         ),
                       ),
                       if (h.isOffline)
@@ -583,6 +969,11 @@ class _ConversionDetailDialogState
                       _buildHeaderInfoGrid(h, detail, status, dateFmt),
                       const SizedBox(height: 12),
 
+                      if (_hasFulfillmentAdjustments(detail)) ...[
+                        _buildFulfillmentAdjustmentBanner(detail),
+                        const SizedBox(height: 12),
+                      ],
+
                       if (detail.typeEnum == StockConversionType.oneToMany &&
                           h.yieldPercentage != null) ...[
                         _buildYieldBanner(h.yieldPercentage!),
@@ -678,18 +1069,20 @@ class _ConversionDetailDialogState
                                     color: SolluColors.borderHover,
                                   ),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
+                                    const Icon(
                                       Icons.picture_as_pdf_outlined,
                                       size: 15,
                                       color: SolluColors.textDark,
                                     ),
-                                    SizedBox(width: 6),
+                                    const SizedBox(width: 6),
                                     Text(
-                                      'Unduh PDF',
-                                      style: TextStyle(
+                                      status == StockConversionStatus.requested
+                                          ? 'Picking List'
+                                          : 'Unduh PDF',
+                                      style: const TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
                                         color: SolluColors.textDark,
@@ -728,14 +1121,18 @@ class _ConversionDetailDialogState
                               ),
                             ),
 
-                          if ((status == StockConversionStatus.pendingApproval ||
+                          if ((status == StockConversionStatus.requested ||
+                                  status ==
+                                      StockConversionStatus.pendingApproval ||
                                   status ==
                                       StockConversionStatus.waitingReceipt ||
                                   status == StockConversionStatus.completed) &&
-                              isOriginOutlet &&
+                              (status == StockConversionStatus.requested ||
+                                  isOriginOutlet) &&
                               !h.isOffline &&
                               policy.canShowVoidActionFor(
                                 h,
+                                currentOutletId: currentOutletId,
                                 actorOutletIds: actorOutletIds,
                               ))
                             OutlinedButton.icon(
@@ -789,8 +1186,12 @@ class _ConversionDetailDialogState
                               ),
                             ),
 
-                          if (status == StockConversionStatus.pendingApproval &&
-                              isOriginOutlet &&
+                          if ((status == StockConversionStatus.pendingApproval ||
+                                  status == StockConversionStatus.requested) &&
+                              policy.canReviewAtCurrentOutlet(
+                                h,
+                                currentOutletId,
+                              ) &&
                               policy.canShowReviewActions) ...[
                             OutlinedButton(
                               onPressed: _isProcessing
@@ -821,7 +1222,11 @@ class _ConversionDetailDialogState
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
-                              child: const Text('Setujui'),
+                              child: Text(
+                                status == StockConversionStatus.requested
+                                    ? 'Validasi & Proses'
+                                    : 'Setujui',
+                              ),
                             ),
                           ],
 
@@ -1738,6 +2143,96 @@ class _ConversionDetailDialogState
     );
   }
 
+  bool _hasFulfillmentAdjustments(StockConversionWithItems detail) {
+    if (detail.typeEnum == StockConversionType.oneToOne) {
+      return detail.items.any(
+        (i) =>
+            (i.fulfillmentNote != null && i.fulfillmentNote!.isNotEmpty) ||
+            (i.requestedSourceQty != null &&
+                (i.requestedSourceQty! - i.sourceQty).abs() > 0.0001) ||
+            (i.requestedTargetQty != null &&
+                (i.requestedTargetQty! - i.targetQty).abs() > 0.0001),
+      );
+    }
+    return detail.lines.any(
+      (l) =>
+          (l.fulfillmentNote != null && l.fulfillmentNote!.isNotEmpty) ||
+          (l.qtyRequested != null &&
+              (l.qtyRequested! - l.qty).abs() > 0.0001),
+    );
+  }
+
+  Widget _buildFulfillmentAdjustmentBanner(StockConversionWithItems detail) {
+    final notes = <String>[];
+    if (detail.typeEnum == StockConversionType.oneToOne) {
+      for (final i in detail.items) {
+        final parts = <String>[];
+        if (i.requestedSourceQty != null &&
+            (i.requestedSourceQty! - i.sourceQty).abs() > 0.0001) {
+          parts.add(
+            'Sumber: ${StockConversionPdfService.formatQty(i.requestedSourceQty)} → ${StockConversionPdfService.formatQty(i.sourceQty)} ${i.sourceUom}',
+          );
+        }
+        if (i.requestedTargetQty != null &&
+            (i.requestedTargetQty! - i.targetQty).abs() > 0.0001) {
+          parts.add(
+            'Hasil: ${StockConversionPdfService.formatQty(i.requestedTargetQty)} → ${StockConversionPdfService.formatQty(i.targetQty)} ${i.targetUom}',
+          );
+        }
+        if (i.fulfillmentNote != null && i.fulfillmentNote!.isNotEmpty) {
+          parts.add('Catatan: ${i.fulfillmentNote}');
+        }
+        if (parts.isNotEmpty) {
+          notes.add('${i.sourceName} → ${i.targetName} (${parts.join(' • ')})');
+        }
+      }
+    } else {
+      for (final l in detail.lines) {
+        final parts = <String>[];
+        if (l.qtyRequested != null &&
+            (l.qtyRequested! - l.qty).abs() > 0.0001) {
+          parts.add(
+            '${StockConversionPdfService.formatQty(l.qtyRequested)} → ${StockConversionPdfService.formatQty(l.qty)} ${l.uom}',
+          );
+        }
+        if (l.fulfillmentNote != null && l.fulfillmentNote!.isNotEmpty) {
+          parts.add('Catatan: ${l.fulfillmentNote}');
+        }
+        if (parts.isNotEmpty) {
+          notes.add('${l.name} (${parts.join(' • ')})');
+        }
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE0F2FE),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFF7DD3FC)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Penyesuaian Pemenuhan Gudang',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0369A1),
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final n in notes)
+            Text(
+              '• $n',
+              style: const TextStyle(fontSize: 11.5, color: SolluColors.textDark),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStepper(StockConversionWithItems detail) {
     final status = detail.statusEnum;
     final hasApproval = detail.header.requiresApproval;
@@ -1745,34 +2240,64 @@ class _ConversionDetailDialogState
         detail.modeEnum == StockConversionMode.withReceipt ||
         status == StockConversionStatus.waitingReceipt;
 
-    final steps = <String>[
-      'Draf',
-      if (hasApproval) 'Pengajuan',
-      if (hasReceipt) 'Menunggu Penerimaan',
-      if (status == StockConversionStatus.rejected)
-        'Ditolak'
-      else if (status == StockConversionStatus.voided)
-        'Dibatalkan'
-      else
-        'Selesai',
-    ];
+    final steps = detail.isPullRequest
+        ? <String>[
+            'Diminta',
+            if (hasReceipt) 'Menunggu Penerimaan',
+            if (status == StockConversionStatus.rejected)
+              'Ditolak'
+            else if (status == StockConversionStatus.voided)
+              'Dibatalkan'
+            else
+              'Selesai',
+          ]
+        : <String>[
+            'Draf',
+            if (hasApproval) 'Pengajuan',
+            if (hasReceipt) 'Menunggu Penerimaan',
+            if (status == StockConversionStatus.rejected)
+              'Ditolak'
+            else if (status == StockConversionStatus.voided)
+              'Dibatalkan'
+            else
+              'Selesai',
+          ];
 
     int activeIdx = 0;
-    switch (status) {
-      case StockConversionStatus.draft:
-        activeIdx = 0;
-        break;
-      case StockConversionStatus.pendingApproval:
-        activeIdx = hasApproval ? 1 : 0;
-        break;
-      case StockConversionStatus.waitingReceipt:
-        activeIdx = hasApproval ? 2 : 1;
-        break;
-      case StockConversionStatus.completed:
-      case StockConversionStatus.rejected:
-      case StockConversionStatus.voided:
-        activeIdx = steps.length - 1;
-        break;
+    if (detail.isPullRequest) {
+      switch (status) {
+        case StockConversionStatus.draft:
+        case StockConversionStatus.requested:
+        case StockConversionStatus.pendingApproval:
+          activeIdx = 0;
+          break;
+        case StockConversionStatus.waitingReceipt:
+          activeIdx = hasReceipt ? 1 : 0;
+          break;
+        case StockConversionStatus.completed:
+        case StockConversionStatus.rejected:
+        case StockConversionStatus.voided:
+          activeIdx = steps.length - 1;
+          break;
+      }
+    } else {
+      switch (status) {
+        case StockConversionStatus.draft:
+          activeIdx = 0;
+          break;
+        case StockConversionStatus.requested:
+        case StockConversionStatus.pendingApproval:
+          activeIdx = hasApproval ? 1 : 0;
+          break;
+        case StockConversionStatus.waitingReceipt:
+          activeIdx = hasApproval ? 2 : 1;
+          break;
+        case StockConversionStatus.completed:
+        case StockConversionStatus.rejected:
+        case StockConversionStatus.voided:
+          activeIdx = steps.length - 1;
+          break;
+      }
     }
 
     final isNegativeTerminal =

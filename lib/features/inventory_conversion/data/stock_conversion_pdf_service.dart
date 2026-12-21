@@ -45,7 +45,8 @@ class StockConversionPdfService {
     final isOneToOne = convType == StockConversionType.oneToOne;
     final isOneToMany = convType == StockConversionType.oneToMany;
     final dateFmt = DateFormat('dd MMM yyyy HH:mm', 'id_ID');
-    final showHppCols = canViewHpp;
+    final isPickingList = status == StockConversionStatus.requested;
+    final showHppCols = canViewHpp && !isPickingList;
     final hasReceiptTracking =
         detail.modeEnum == StockConversionMode.withReceipt ||
         status == StockConversionStatus.waitingReceipt ||
@@ -107,7 +108,9 @@ class StockConversionPdfService {
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
                   pw.Text(
-                    'BERITA ACARA KONVERSI STOK',
+                    isPickingList
+                        ? 'PICKING LIST KONVERSI STOK'
+                        : 'BERITA ACARA KONVERSI STOK',
                     style: pw.TextStyle(
                       fontSize: 13,
                       fontWeight: pw.FontWeight.bold,
@@ -141,6 +144,10 @@ class StockConversionPdfService {
                       _kvLine('Metode Alokasi', detail.allocationMethodEnum!.label),
                     _kvLine('Tanggal Dibuat', dateFmt.format(header.createdAt)),
                     _kvLine('Alur Dokumen', detail.modeEnum.label),
+                    _kvLine(
+                      'Jenis Inisiasi',
+                      detail.initiationTypeEnum.label,
+                    ),
                     _kvLine('Status', status.label),
                   ],
                 ),
@@ -201,9 +208,13 @@ class StockConversionPdfService {
                   children: [
                     _th('No', align: pw.TextAlign.center),
                     _th('Barang Sumber'),
-                    _th('Qty Sumber', align: pw.TextAlign.right),
+                    _th(
+                      isPickingList ? 'Qty Diminta' : 'Qty Sumber',
+                      align: pw.TextAlign.right,
+                    ),
                     _th('Barang Tujuan'),
                     _th('Qty Hasil', align: pw.TextAlign.right),
+                    if (isPickingList) _th('Cek', align: pw.TextAlign.center),
                     if (hasReceiptTracking)
                       _th('Diterima', align: pw.TextAlign.right),
                     if (showHppCols)
@@ -234,11 +245,26 @@ class StockConversionPdfService {
                                 color: PdfColors.grey600,
                               ),
                             ),
+                            if (detail.items[i].fulfillmentNote != null &&
+                                detail.items[i].fulfillmentNote!.isNotEmpty)
+                              pw.Text(
+                                'Catatan Gudang: ${detail.items[i].fulfillmentNote}',
+                                style: const pw.TextStyle(
+                                  fontSize: 7.2,
+                                  color: PdfColors.blueGrey700,
+                                ),
+                              ),
                           ],
                         ),
                       ),
                       _td(
-                        '${formatQty(detail.items[i].sourceQty)} ${detail.items[i].sourceUom}',
+                        detail.items[i].requestedSourceQty != null &&
+                                (detail.items[i].requestedSourceQty! -
+                                            detail.items[i].sourceQty)
+                                        .abs() >
+                                    0.0001
+                            ? '${formatQty(detail.items[i].sourceQty)} ${detail.items[i].sourceUom}\n(Diminta: ${formatQty(detail.items[i].requestedSourceQty)})'
+                            : '${formatQty(detail.items[i].sourceQty)} ${detail.items[i].sourceUom}',
                         align: pw.TextAlign.right,
                         bold: true,
                       ),
@@ -265,10 +291,18 @@ class StockConversionPdfService {
                         ),
                       ),
                       _td(
-                        '${formatQty(detail.items[i].targetQty)} ${detail.items[i].targetUom}',
+                        detail.items[i].requestedTargetQty != null &&
+                                (detail.items[i].requestedTargetQty! -
+                                            detail.items[i].targetQty)
+                                        .abs() >
+                                    0.0001
+                            ? '${formatQty(detail.items[i].targetQty)} ${detail.items[i].targetUom}\n(Diminta: ${formatQty(detail.items[i].requestedTargetQty)})'
+                            : '${formatQty(detail.items[i].targetQty)} ${detail.items[i].targetUom}',
                         align: pw.TextAlign.right,
                         bold: true,
                       ),
+                      if (isPickingList)
+                        _td('[ ] _____', align: pw.TextAlign.center),
                       if (hasReceiptTracking)
                         _td(
                           detail.items[i].qtyReceived > 0 ||
@@ -313,6 +347,7 @@ class StockConversionPdfService {
                     _th('No', align: pw.TextAlign.center),
                     _th('Barang Sumber'),
                     _th('Qty Keluar', align: pw.TextAlign.right),
+                    if (isPickingList) _th('Cek', align: pw.TextAlign.center),
                     if (showHppCols) _th('HPP / Unit', align: pw.TextAlign.right),
                     if (showHppCols) _th('Total HPP', align: pw.TextAlign.right),
                   ],
@@ -324,12 +359,21 @@ class StockConversionPdfService {
                       _itemCell(
                         detail.sourceLines[i].name,
                         detail.sourceLines[i].code,
+                        note: detail.sourceLines[i].fulfillmentNote,
                       ),
                       _td(
-                        '${formatQty(detail.sourceLines[i].qty)} ${detail.sourceLines[i].uom}',
+                        detail.sourceLines[i].qtyRequested != null &&
+                                (detail.sourceLines[i].qtyRequested! -
+                                            detail.sourceLines[i].qty)
+                                        .abs() >
+                                    0.0001
+                            ? '${formatQty(detail.sourceLines[i].qty)} ${detail.sourceLines[i].uom}\n(Diminta: ${formatQty(detail.sourceLines[i].qtyRequested)})'
+                            : '${formatQty(detail.sourceLines[i].qty)} ${detail.sourceLines[i].uom}',
                         align: pw.TextAlign.right,
                         bold: true,
                       ),
+                      if (isPickingList)
+                        _td('[ ] _____', align: pw.TextAlign.center),
                       if (showHppCols)
                         _td(
                           formatRupiah(detail.sourceLines[i].unitCost),
@@ -498,6 +542,8 @@ class StockConversionPdfService {
   }) async {
     final is80mm = paperSize == '80mm';
     final pageFormat = is80mm ? PdfPageFormat.roll80 : PdfPageFormat.roll57;
+    final isPickingList = detail.statusEnum == StockConversionStatus.requested;
+    final effectiveShowHpp = canViewHpp && !isPickingList;
     final doc = pw.Document();
     final header = detail.header;
     final dateFmt = DateFormat('dd/MM/yy HH:mm');
@@ -515,7 +561,7 @@ class StockConversionPdfService {
               style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
             ),
             pw.Text(
-              'BUKTI KONVERSI STOK',
+              isPickingList ? 'PICKING LIST KONVERSI' : 'BUKTI KONVERSI STOK',
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
             ),
@@ -568,7 +614,15 @@ class StockConversionPdfService {
                     ),
                   ],
                 ),
-                if (canViewHpp && item.totalSourceCost != null)
+                if (isPickingList)
+                  pw.Text(
+                    '[ ] Cek fisik: _______',
+                    style: const pw.TextStyle(
+                      fontSize: 6.8,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
+                if (effectiveShowHpp && item.totalSourceCost != null)
                   pw.Text(
                     'HPP: ${formatRupiah(item.totalSourceCost)}',
                     style: const pw.TextStyle(
@@ -635,7 +689,7 @@ class StockConversionPdfService {
                         ),
                       ],
                     ),
-                    if (canViewHpp && line.unitCost != null)
+                    if (effectiveShowHpp && line.unitCost != null)
                       pw.Text(
                         'HPP/unit: ${formatRupiah(line.unitCost)}',
                         style: const pw.TextStyle(
@@ -698,7 +752,7 @@ class StockConversionPdfService {
     );
   }
 
-  static pw.Widget _itemCell(String name, String? code) {
+  static pw.Widget _itemCell(String name, String? code, {String? note}) {
     return pw.Padding(
       padding: const pw.EdgeInsets.all(6),
       child: pw.Column(
@@ -712,6 +766,11 @@ class StockConversionPdfService {
             'Kode: ${code ?? '-'}',
             style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
           ),
+          if (note != null && note.isNotEmpty)
+            pw.Text(
+              'Catatan Gudang: $note',
+              style: const pw.TextStyle(fontSize: 7.2, color: PdfColors.blueGrey700),
+            ),
         ],
       ),
     );
