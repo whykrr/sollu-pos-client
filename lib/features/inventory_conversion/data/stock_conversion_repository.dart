@@ -1279,6 +1279,7 @@ class StockConversionRepository {
     String search = '',
     String? templateType,
     bool filterByOutlet = true,
+    String? fromOutletId,
     String? toOutletId,
     bool? isActive,
     int limit = 30,
@@ -1291,6 +1292,8 @@ class StockConversionRepository {
         if (templateType != null && templateType.isNotEmpty)
           'template_type': templateType,
         'filter_by_outlet': filterByOutlet ? '1' : '0',
+        if (fromOutletId != null && fromOutletId.isNotEmpty)
+          'from_outlet_id': fromOutletId,
         if (toOutletId != null && toOutletId.isNotEmpty)
           'to_outlet_id': toOutletId,
         if (isActive != null) 'is_active': isActive ? '1' : '0',

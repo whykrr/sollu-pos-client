@@ -60,6 +60,7 @@ class _FakeStockConversionRepository extends Fake
     String search = '',
     String? templateType,
     bool filterByOutlet = true,
+    String? fromOutletId,
     String? toOutletId,
     bool? isActive,
     int limit = 30,

@@ -197,6 +197,7 @@ void main() {
       toOutletId: 'outlet-b',
       isCrossOutlet: true,
       conversionMode: 'direct',
+      initiationType: 'push',
       status: 'rejected',
       requiresApproval: true,
       createdBy: 'maker-1',
@@ -224,6 +225,7 @@ void main() {
       fromOutletId: 'outlet-a',
       toOutletId: 'outlet-b',
       transferMode: 'direct',
+      initiationType: 'push',
       status: 'rejected',
       requiresApproval: true,
       requestedBy: 'maker-1',
@@ -260,5 +262,134 @@ void main() {
     expect(tfOtherStrict.canDeleteRejected(tf, 'outlet-a'), isFalse);
     expect(tfOtherRelaxed.canEditAtCurrentOutlet(tf, 'outlet-a'), isTrue);
     expect(tfOtherRelaxed.canDeleteRejected(tf, 'outlet-a'), isTrue);
+
+    // Non-root business owner bypasses rejected edit/delete restrictions
+    final ownerNonRoot = <String, dynamic>{
+      'id': 'owner-2',
+      'name': 'Business Owner',
+      'is_root_user': false,
+      'is_owner': true,
+      'permissions': const <String>[],
+    };
+    expect(
+      InventoryAdjustmentAccessPolicy(
+        activeEmployee: ownerNonRoot,
+        sodSettings: strictSod,
+        enableSupervisorPin: false,
+        isStockFrozen: false,
+      ).canEditRejected(adj),
+      isTrue,
+    );
+    expect(
+      InventoryAdjustmentAccessPolicy(
+        activeEmployee: ownerNonRoot,
+        sodSettings: strictSod,
+        enableSupervisorPin: false,
+        isStockFrozen: false,
+      ).canDeleteRejected(adj),
+      isTrue,
+    );
+    final cnvOwner = InventoryConversionAccessPolicy(
+      activeEmployee: ownerNonRoot,
+      sodSettings: strictSod,
+      conversionSettings: const InventoryConversionSettings(),
+      enableSupervisorPin: false,
+      isStockFrozen: false,
+    );
+    expect(cnvOwner.canEditRejected(cnv, currentOutletId: 'outlet-a'), isTrue);
+    expect(cnvOwner.canDeleteRejected(cnv, currentOutletId: 'outlet-a'), isTrue);
+    final tfOwner = InventoryTransferAccessPolicy(
+      activeEmployee: ownerNonRoot,
+      sodSettings: strictSod,
+      transferSettings: const InventoryTransferSettings(),
+      enableSupervisorPin: false,
+      isStockFrozen: false,
+    );
+    expect(tfOwner.canEditAtCurrentOutlet(tf, 'outlet-a'), isTrue);
+    expect(tfOwner.canDeleteRejected(tf, 'outlet-a'), isTrue);
+
+    // Strict button hiding: enableSupervisorPin MUST NOT leak approve/reject/receive
+    final spvWithPinNoValidate = InventoryAdjustmentAccessPolicy(
+      activeEmployee: makerCreateOnly,
+      sodSettings: strictSod,
+      enableSupervisorPin: true,
+      isStockFrozen: false,
+    );
+    expect(
+      spvWithPinNoValidate.canShowReviewActionsFor(
+        adj.copyWith(status: 'pending_approval'),
+      ),
+      isFalse,
+    );
+
+    final cnvMakerWithPin = InventoryConversionAccessPolicy(
+      activeEmployee: {
+        'id': 'maker-1',
+        'name': 'Maker',
+        'is_root_user': false,
+        'permissions': const [
+          InventoryConversionPermissions.validate,
+          InventoryConversionPermissions.receive,
+        ],
+      },
+      sodSettings: const InventorySodSettings(
+        enabled: true,
+        allowOwnerBypass: false,
+        stockConversionApprovalRule: true,
+        stockConversionReceiveRule: true,
+      ),
+      conversionSettings: const InventoryConversionSettings(),
+      enableSupervisorPin: true,
+      isStockFrozen: false,
+    );
+    expect(
+      cnvMakerWithPin.canShowReviewActionsFor(
+        cnv.copyWith(status: 'pending_approval'),
+        'outlet-a',
+      ),
+      isFalse,
+    );
+    expect(
+      cnvMakerWithPin.canShowReceiveActionsFor(
+        cnv.copyWith(status: 'waiting_receipt'),
+        'outlet-b',
+      ),
+      isFalse,
+    );
+
+    final tfMakerWithPin = InventoryTransferAccessPolicy(
+      activeEmployee: {
+        'id': 'maker-1',
+        'name': 'Maker',
+        'is_root_user': false,
+        'permissions': const [
+          InventoryTransferPermissions.validate,
+          InventoryTransferPermissions.receive,
+        ],
+      },
+      sodSettings: const InventorySodSettings(
+        enabled: true,
+        allowOwnerBypass: false,
+        stockTransferApprovalRule: true,
+        stockTransferReceiveRule: true,
+      ),
+      transferSettings: const InventoryTransferSettings(),
+      enableSupervisorPin: true,
+      isStockFrozen: false,
+    );
+    expect(
+      tfMakerWithPin.canShowReviewActionsFor(
+        tf.copyWith(status: 'pending'),
+        'outlet-a',
+      ),
+      isFalse,
+    );
+    expect(
+      tfMakerWithPin.canShowReceiveActionsFor(
+        tf.copyWith(status: 'in_transit'),
+        'outlet-b',
+      ),
+      isFalse,
+    );
   });
 }

@@ -937,7 +937,7 @@ class _StockAdjustmentsScreenState
     InventoryAdjustmentAccessPolicy policy,
   ) {
     if (status == AdjustmentStatus.pendingApproval &&
-        policy.canShowReviewActions &&
+        policy.canShowReviewActionsFor(row) &&
         !row.isOffline) {
       return OutlinedButton.icon(
         onPressed: () => _openDetail(row),

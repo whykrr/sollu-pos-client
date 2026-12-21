@@ -204,12 +204,16 @@ class _AdjustmentDetailDialogState
     );
     if (reason == null || !mounted) return;
 
-    final needsPin = !policy.canValidateDirectly;
+    final needsPin = policy.needsSupervisorPinForApprove(detail.header);
     final auth = await authorizeInventoryAction(
       context,
       needsSupervisorPin: needsPin,
       actionTitle: 'Tolak Penyesuaian Stok',
       requiredPermission: InventoryAdjustmentPermissions.validate,
+      excludeEmployeeId: policy.sodSettings.isStockAdjustmentSupervisionEnabled
+          ? detail.header.createdBy
+          : null,
+      allowOwnerBypass: policy.sodSettings.allowOwnerBypass,
     );
     if (!auth.authorized || !mounted) return;
 
@@ -756,7 +760,7 @@ class _AdjustmentDetailDialogState
 
               // Reject & Approve when PendingApproval (drafts live in Pusat Draf)
               if (status == AdjustmentStatus.pendingApproval &&
-                  policy.canShowReviewActions &&
+                  policy.canShowReviewActionsFor(header) &&
                   !header.isOffline) ...[
                 ElevatedButton.icon(
                   onPressed: _isProcessing

@@ -23,6 +23,8 @@ class _TransferFormLine {
   final String? sku;
   final String uom;
   final double currentStock;
+  final double reservedStock;
+  final double? availableStockOverride;
   final double? averageCost;
   final TextEditingController qtyCtrl;
 
@@ -32,11 +34,16 @@ class _TransferFormLine {
     this.sku,
     required this.uom,
     required this.currentStock,
+    this.reservedStock = 0.0,
+    this.availableStockOverride,
     this.averageCost,
     required double initialQty,
   }) : qtyCtrl = TextEditingController(
          text: StockTransferPdfService.formatQty(initialQty),
        );
+
+  double get availableStock =>
+      availableStockOverride ?? (currentStock - reservedStock);
 
   double get qty => double.tryParse(qtyCtrl.text.replaceAll(',', '.')) ?? 0.0;
 
@@ -222,6 +229,8 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
             sku: item.sku,
             uom: item.uom,
             currentStock: item.currentStock,
+            reservedStock: item.reservedStock,
+            availableStockOverride: item.availableStock,
             averageCost: item.averageCost,
             initialQty: 1.0,
           ),
@@ -332,6 +341,27 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
       if (line.qty <= 0) {
         _showError('Kuantitas transfer untuk ${line.name} harus lebih dari 0.');
         return;
+      }
+    }
+    final allowNegative = ref.read(allowNegativeStockProvider);
+    if (!isDraft && !allowNegative) {
+      final demanded = <String, ({double qty, double avail, String name, String uom})>{};
+      for (final line in _lines) {
+        final prev = demanded[line.inventoryItemId];
+        demanded[line.inventoryItemId] = (
+          qty: (prev?.qty ?? 0.0) + line.qty,
+          avail: prev?.avail ?? line.availableStock,
+          name: line.name,
+          uom: line.uom,
+        );
+      }
+      for (final entry in demanded.values) {
+        if (entry.qty > entry.avail + 0.0001) {
+          _showError(
+            'Stok tidak cukup untuk ${entry.name}! Tersedia ${StockTransferPdfService.formatQty(entry.avail)} ${entry.uom}, diminta ${StockTransferPdfService.formatQty(entry.qty)} ${entry.uom}.',
+          );
+          return;
+        }
       }
     }
 
@@ -711,7 +741,7 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (_, idx) {
                             final line = _lines[idx];
-                            final remaining = line.currentStock - line.qty;
+                            final remaining = line.availableStock - line.qty;
                             return Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
@@ -735,12 +765,12 @@ class _TransferFormDialogState extends ConsumerState<TransferFormDialog> {
                                           ),
                                         ),
                                         Text(
-                                          _isPull
-                                              ? 'SKU: ${line.sku ?? '-'} • Stok Gudang: ${StockTransferPdfService.formatQty(line.currentStock)} ${line.uom}'
-                                              : 'SKU: ${line.sku ?? '-'} • Stok Asal: ${StockTransferPdfService.formatQty(line.currentStock)} ${line.uom}',
-                                          style: const TextStyle(
+                                          '${_isPull ? 'SKU: ${line.sku ?? '-'} • Tersedia Gudang' : 'SKU: ${line.sku ?? '-'} • Tersedia Asal'}: ${StockTransferPdfService.formatQty(line.availableStock)} ${line.uom}${line.reservedStock > 0 ? ' (Terkunci: ${StockTransferPdfService.formatQty(line.reservedStock)})' : ''}',
+                                          style: TextStyle(
                                             fontSize: 11,
-                                            color: SolluColors.textMuted,
+                                            color: line.reservedStock > 0
+                                                ? const Color(0xFFB45309)
+                                                : SolluColors.textMuted,
                                           ),
                                         ),
                                         if (policy.canViewHpp &&

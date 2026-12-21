@@ -283,6 +283,26 @@ class _AdjustmentFormDialogState extends ConsumerState<AdjustmentFormDialog> {
         return 'HPP / Biaya Satuan tidak boleh negatif pada baris #${i + 1}.';
       }
     }
+    final allowNegative = ref.read(allowNegativeStockProvider);
+    if (!allowNegative) {
+      final demanded = <String, ({double qty, double avail, String name, String uom})>{};
+      for (final item in _items) {
+        final delta = item.qtyChange ?? 0.0;
+        if (delta >= 0) continue;
+        final prev = demanded[item.inventoryItemId];
+        demanded[item.inventoryItemId] = (
+          qty: (prev?.qty ?? 0.0) + delta.abs(),
+          avail: prev?.avail ?? item.currentStock,
+          name: item.name,
+          uom: item.uom,
+        );
+      }
+      for (final entry in demanded.values) {
+        if (entry.qty > entry.avail + 0.0001) {
+          return 'Stok tidak cukup untuk ${entry.name}! Tersedia ${StockAdjustmentPdfService.formatQty(entry.avail)} ${entry.uom}, dikurangi ${StockAdjustmentPdfService.formatQty(entry.qty)} ${entry.uom}.';
+        }
+      }
+    }
     return null;
   }
 

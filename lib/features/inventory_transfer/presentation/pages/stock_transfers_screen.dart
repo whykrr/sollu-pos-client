@@ -827,21 +827,19 @@ class _StockTransfersScreenState extends ConsumerState<StockTransfersScreen> {
                         child: Row(
                           children: [
                             if (status == StockTransferStatus.requested &&
-                                policy.canReviewAtCurrentOutlet(
+                                policy.canShowReviewActionsFor(
                                   row,
                                   currentOutletId,
-                                ) &&
-                                policy.canShowReviewActions)
+                                ))
                               TextButton(
                                 onPressed: () => _openDetail(row),
                                 child: const Text('Proses'),
                               )
                             else if (status == StockTransferStatus.inTransit &&
-                                policy.canReceiveAtCurrentOutlet(
+                                policy.canShowReceiveActionsFor(
                                   row,
                                   currentOutletId,
-                                ) &&
-                                policy.canShowReceiveActions)
+                                ))
                               TextButton(
                                 onPressed: () => _openDetail(row),
                                 child: const Text('Terima'),

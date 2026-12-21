@@ -135,6 +135,8 @@ class TransferableInventoryItem {
   final String? barcode;
   final String uom;
   final double currentStock;
+  final double reservedStock;
+  final double? availableStockOverride;
   final double? averageCost;
 
   const TransferableInventoryItem({
@@ -144,10 +146,17 @@ class TransferableInventoryItem {
     this.barcode,
     required this.uom,
     required this.currentStock,
+    this.reservedStock = 0.0,
+    this.availableStockOverride,
     this.averageCost,
   });
 
+  double get availableStock =>
+      availableStockOverride ?? (currentStock - reservedStock);
+
   factory TransferableInventoryItem.fromApiJson(Map<String, dynamic> json) {
+    final current = (json['current_stock'] as num?)?.toDouble() ?? 0.0;
+    final reserved = (json['reserved_stock'] as num?)?.toDouble() ?? 0.0;
     return TransferableInventoryItem(
       inventoryItemId:
           json['id']?.toString() ?? json['inventory_item_id']?.toString() ?? '',
@@ -155,7 +164,9 @@ class TransferableInventoryItem {
       sku: json['sku']?.toString(),
       barcode: json['barcode']?.toString(),
       uom: json['uom']?.toString() ?? 'Pcs',
-      currentStock: (json['current_stock'] as num?)?.toDouble() ?? 0.0,
+      currentStock: current,
+      reservedStock: reserved < 0 ? 0.0 : reserved,
+      availableStockOverride: (json['available_stock'] as num?)?.toDouble(),
       averageCost: (json['average_cost'] as num?)?.toDouble(),
     );
   }
@@ -420,7 +431,7 @@ class InventoryTransferAccessPolicy {
     }
     final emp = activeEmployee;
     if (emp == null) return false;
-    if (emp.isRootUser) return true;
+    if (emp.isOwnerUser) return true;
     final isOwner =
         transfer.requestedBy != null &&
         transfer.requestedBy!.isNotEmpty &&
@@ -444,7 +455,7 @@ class InventoryTransferAccessPolicy {
     }
     final emp = activeEmployee;
     if (emp == null) return false;
-    if (emp.isRootUser) return true;
+    if (emp.isOwnerUser) return true;
     final isOwner =
         transfer.requestedBy != null &&
         transfer.requestedBy!.isNotEmpty &&
@@ -485,15 +496,21 @@ class InventoryTransferAccessPolicy {
     return transfer.toOutletId == currentOutletId;
   }
 
-  bool get canShowReviewActions =>
-      hasValidationPermission ||
-      enableSupervisorPin ||
-      sodSettings.isStockTransferSupervisionEnabled;
+  bool canShowReviewActionsFor(
+    StockTransferRow transfer,
+    String? currentOutletId,
+  ) =>
+      hasValidationPermission &&
+      !isBlockedBySelfApprovalSod(transfer) &&
+      canReviewAtCurrentOutlet(transfer, currentOutletId);
 
-  bool get canShowReceiveActions =>
-      canReceiveDirectly ||
-      enableSupervisorPin ||
-      sodSettings.isStockTransferReceiveSodEnabled;
+  bool canShowReceiveActionsFor(
+    StockTransferRow transfer,
+    String? currentOutletId,
+  ) =>
+      canReceiveDirectly &&
+      !isBlockedBySelfReceiveSod(transfer) &&
+      canReceiveAtCurrentOutlet(transfer, currentOutletId);
 
   bool get canShowVoidAction => canDeleteDirectly || enableSupervisorPin;
 

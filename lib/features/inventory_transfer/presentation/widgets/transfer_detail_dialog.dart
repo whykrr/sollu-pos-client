@@ -882,11 +882,10 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                             ),
                           if ((status == StockTransferStatus.pending ||
                                   status == StockTransferStatus.requested) &&
-                              policy.canReviewAtCurrentOutlet(
+                              policy.canShowReviewActionsFor(
                                 h,
                                 currentOutletId,
-                              ) &&
-                              policy.canShowReviewActions) ...[
+                              )) ...[
                             OutlinedButton(
                               onPressed: _isProcessing
                                   ? null
@@ -916,11 +915,10 @@ class _TransferDetailDialogState extends ConsumerState<TransferDetailDialog> {
                             ),
                           ],
                           if (status == StockTransferStatus.inTransit &&
-                              policy.canReceiveAtCurrentOutlet(
+                              policy.canShowReceiveActionsFor(
                                 h,
                                 currentOutletId,
-                              ) &&
-                              policy.canShowReceiveActions)
+                              ))
                             ElevatedButton(
                               onPressed: _isProcessing
                                   ? null

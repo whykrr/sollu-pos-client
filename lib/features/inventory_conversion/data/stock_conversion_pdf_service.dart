@@ -7,27 +7,15 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import 'package:sollu_pos_client/core/enums/stock_conversion_enums.dart';
+import 'package:sollu_pos_client/core/services/inventory_pdf_helper.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 
-/// Generates A4 Berita Acara PDF (1:1 parity with `conversion-detail.blade.php`)
+/// Generates compact A4 Berita Acara PDF (1:1 parity with `conversion-detail.blade.php`)
 /// and compact 58mm/80mm thermal summary while strictly enforcing Dual-Gate HPP visibility.
 class StockConversionPdfService {
-  static String formatQty(double? val) {
-    if (val == null) return '-';
-    if (val == val.roundToDouble()) {
-      return val.toInt().toString();
-    }
-    return val.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
-  }
+  static String formatQty(double? val) => InventoryPdfHelper.formatQty(val);
 
-  static String formatRupiah(double? val) {
-    if (val == null) return '-';
-    return NumberFormat.currency(
-      locale: 'id_ID',
-      symbol: 'Rp ',
-      decimalDigits: 0,
-    ).format(val);
-  }
+  static String formatRupiah(double? val) => InventoryPdfHelper.formatRupiah(val);
 
   /// Build A4 Berita Acara PDF bytes matching Cloud Web DomPDF layout.
   static Future<Uint8List> buildBeritaAcaraPdf({
@@ -69,66 +57,19 @@ class StockConversionPdfService {
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
+        margin: InventoryPdfHelper.compactPageMargin,
+        footer: (context) =>
+            InventoryPdfHelper.buildCompactFooter(context, label: outletName),
         build: (context) => [
-          // Header
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    outletName,
-                    style: pw.TextStyle(
-                      fontSize: 16,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                  if (outletAddress != null && outletAddress.isNotEmpty)
-                    pw.Text(
-                      outletAddress,
-                      style: const pw.TextStyle(
-                        fontSize: 9,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                  if (outletPhone != null && outletPhone.isNotEmpty)
-                    pw.Text(
-                      'Telp: $outletPhone',
-                      style: const pw.TextStyle(
-                        fontSize: 9,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                ],
-              ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(
-                    isPickingList
-                        ? 'PICKING LIST KONVERSI STOK'
-                        : 'BERITA ACARA KONVERSI STOK',
-                    style: pw.TextStyle(
-                      fontSize: 13,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.blue900,
-                    ),
-                  ),
-                  pw.SizedBox(height: 2),
-                  pw.Text(
-                    'Nomor: ${header.conversionNumber}',
-                    style: const pw.TextStyle(fontSize: 10),
-                  ),
-                ],
-              ),
-            ],
+          InventoryPdfHelper.buildCompactHeader(
+            outletName: outletName,
+            outletAddress: outletAddress,
+            outletPhone: outletPhone,
+            title: isPickingList
+                ? 'PICKING LIST KONVERSI STOK'
+                : 'BERITA ACARA KONVERSI STOK',
+            subtitle: 'Nomor: ${header.conversionNumber}',
           ),
-          pw.SizedBox(height: 10),
-          pw.Divider(color: PdfColors.grey400),
-          pw.SizedBox(height: 10),
 
           // Metadata info grid
           pw.Row(
@@ -152,7 +93,7 @@ class StockConversionPdfService {
                   ],
                 ),
               ),
-              pw.SizedBox(width: 16),
+              pw.SizedBox(width: 12),
               pw.Expanded(
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -179,11 +120,11 @@ class StockConversionPdfService {
               ),
             ],
           ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 8),
 
           if (isOneToMany && header.yieldPercentage != null) ...[
             _buildYieldBanner(header.yieldPercentage!),
-            pw.SizedBox(height: 12),
+            pw.SizedBox(height: 7),
           ],
 
           // Items Table (1:1) vs Split Source/Target Tables (N:1 & 1:M)
@@ -477,7 +418,7 @@ class StockConversionPdfService {
             ),
           ],
 
-          pw.SizedBox(height: 36),
+          pw.SizedBox(height: 14),
 
           // Signature blocks
           pw.Row(
@@ -485,13 +426,12 @@ class StockConversionPdfService {
             children: [
               _signatureBox(
                 title: 'Dibuat Oleh,',
-                name: header.creatorName ?? '(................................)',
+                name: header.creatorName ?? '(........................)',
               ),
               if (header.requiresApproval)
                 _signatureBox(
                   title: 'Disetujui Oleh,',
-                  name:
-                      header.approverName ?? '(................................)',
+                  name: header.approverName ?? '(........................)',
                 ),
               _signatureBox(
                 title: 'Diterima Oleh,',
@@ -500,8 +440,8 @@ class StockConversionPdfService {
                     (status == StockConversionStatus.completed
                         ? (header.approverName ??
                               header.creatorName ??
-                              '(................................)')
-                        : '(................................)'),
+                              '(........................)')
+                        : '(........................)'),
               ),
             ],
           ),
@@ -752,89 +692,23 @@ class StockConversionPdfService {
     );
   }
 
-  static pw.Widget _itemCell(String name, String? code, {String? note}) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(
-            name,
-            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.Text(
-            'Kode: ${code ?? '-'}',
-            style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
-          ),
-          if (note != null && note.isNotEmpty)
-            pw.Text(
-              'Catatan Gudang: $note',
-              style: const pw.TextStyle(fontSize: 7.2, color: PdfColors.blueGrey700),
-            ),
-        ],
-      ),
-    );
-  }
+  static pw.Widget _itemCell(String name, String? code, {String? note}) =>
+      InventoryPdfHelper.itemCell(name, 'Kode: ${code ?? '-'}', note: note);
 
-  static pw.Widget _kvLine(String k, String v) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 3),
-      child: pw.RichText(
-        text: pw.TextSpan(
-          style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black),
-          children: [
-            pw.TextSpan(
-              text: '$k: ',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-            ),
-            pw.TextSpan(text: v),
-          ],
-        ),
-      ),
-    );
-  }
+  static pw.Widget _kvLine(String k, String v) =>
+      InventoryPdfHelper.kvLine(k, v);
 
-  static pw.Widget _th(String text, {pw.TextAlign align = pw.TextAlign.left}) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(
-        text,
-        textAlign: align,
-        style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
-      ),
-    );
-  }
+  static pw.Widget _th(String text, {pw.TextAlign align = pw.TextAlign.left}) =>
+      InventoryPdfHelper.th(text, align: align);
 
   static pw.Widget _td(
     String text, {
     pw.TextAlign align = pw.TextAlign.left,
     bool bold = false,
-  }) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(
-        text,
-        textAlign: align,
-        style: pw.TextStyle(
-          fontSize: 8.5,
-          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-        ),
-      ),
-    );
-  }
+  }) => InventoryPdfHelper.td(text, align: align, bold: bold);
 
-  static pw.Widget _signatureBox({required String title, required String name}) {
-    return pw.Column(
-      children: [
-        pw.Text(title, style: const pw.TextStyle(fontSize: 9.5)),
-        pw.SizedBox(height: 46),
-        pw.Container(width: 140, height: 0.8, color: PdfColors.grey700),
-        pw.SizedBox(height: 4),
-        pw.Text(
-          name,
-          style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
-        ),
-      ],
-    );
-  }
+  static pw.Widget _signatureBox({
+    required String title,
+    required String name,
+  }) => InventoryPdfHelper.signatureBox(title: title, name: name, width: 120);
 }

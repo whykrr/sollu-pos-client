@@ -287,15 +287,24 @@ class _TransferItemPickerDialogState
                                           CrossAxisAlignment.end,
                                       children: [
                                         Text(
-                                          '${StockTransferPdfService.formatQty(item.currentStock)} ${item.uom}',
+                                          '${StockTransferPdfService.formatQty(item.availableStock)} ${item.uom}',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
-                                            color: item.currentStock > 0
+                                            color: item.availableStock > 0
                                                 ? SolluColors.success
                                                 : SolluColors.danger,
                                           ),
                                         ),
+                                        if (item.reservedStock > 0)
+                                          Text(
+                                            'Terkunci: ${StockTransferPdfService.formatQty(item.reservedStock)}',
+                                            style: const TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFFB45309),
+                                            ),
+                                          ),
                                         if (policy.canViewHpp &&
                                             item.averageCost != null)
                                           Text(

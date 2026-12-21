@@ -1060,11 +1060,10 @@ class _StockConversionsScreenState
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             if (status == StockConversionStatus.requested &&
-                                policy.canReviewAtCurrentOutlet(
+                                policy.canShowReviewActionsFor(
                                   row,
                                   currentOutletId,
-                                ) &&
-                                policy.canShowReviewActions)
+                                ))
                               TextButton(
                                 onPressed: () => _openDetail(row),
                                 child: const Text('Proses'),

@@ -353,25 +353,40 @@ class _ConversionItemPickerDialogState
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: item.effectiveStock > 0
+                    color: item.availableStock > 0
                         ? const Color(0xFFECFDF5)
                         : const Color(0xFFFEF2F2),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: item.effectiveStock > 0
+                      color: item.availableStock > 0
                           ? const Color(0xFFA7F3D0)
                           : const Color(0xFFFECACA),
                     ),
                   ),
-                  child: Text(
-                    'Stok: ${StockConversionPdfService.formatQty(item.effectiveStock)} ${item.uom}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: item.effectiveStock > 0
-                          ? SolluColors.success
-                          : SolluColors.danger,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Tersedia: ${StockConversionPdfService.formatQty(item.availableStock)} ${item.uom}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: item.availableStock > 0
+                              ? SolluColors.success
+                              : SolluColors.danger,
+                        ),
+                      ),
+                      if (item.reservedStock > 0)
+                        Text(
+                          'Terkunci: ${StockConversionPdfService.formatQty(item.reservedStock)}',
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],

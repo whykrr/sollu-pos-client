@@ -19,6 +19,7 @@ import 'package:sollu_pos_client/features/inventory_conversion/data/stock_conver
 import 'package:sollu_pos_client/features/inventory_conversion/domain/stock_conversion_models.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/providers/stock_conversion_providers.dart';
 import 'package:sollu_pos_client/features/inventory_conversion/presentation/widgets/conversion_item_picker_dialog.dart';
+import 'package:sollu_pos_client/features/settings/presentation/providers/outlet_settings_provider.dart';
 
 class _FormRowControllers {
   final ConversionFormLineItem model;
@@ -602,7 +603,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       m.code = picked.code;
       m.barcode = picked.barcode;
       m.uom = picked.uom;
-      m.currentStock = picked.effectiveStock;
+      m.currentStock = isSource ? picked.availableStock : picked.effectiveStock;
       m.averageCost = picked.averageCost;
       m.sellingPrice = picked.sellingPrice;
     });
@@ -647,10 +648,14 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
   Future<void> _pickMultiTemplate() async {
     final currentOutletId =
         ref.read(stockConversionRepositoryProvider).currentOutletId;
-    final targetOutletId = _isCrossOutlet ? _toOutletId : currentOutletId;
+    final sourceOutletId = _isPull ? _toOutletId : currentOutletId;
+    final targetOutletId = _isPull
+        ? currentOutletId
+        : (_isCrossOutlet ? _toOutletId : currentOutletId);
 
     final selected = await _TemplatePickerModal.show(
       context,
+      fromOutletId: sourceOutletId,
       toOutletId: targetOutletId,
       templateType: _conversionType,
     );
@@ -768,10 +773,14 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
     final row = _rows[index];
     final currentOutletId =
         ref.read(stockConversionRepositoryProvider).currentOutletId;
-    final targetOutletId = _isCrossOutlet ? _toOutletId : currentOutletId;
+    final sourceOutletId = _isPull ? _toOutletId : currentOutletId;
+    final targetOutletId = _isPull
+        ? currentOutletId
+        : (_isCrossOutlet ? _toOutletId : currentOutletId);
 
     final selected = await _TemplatePickerModal.show(
       context,
+      fromOutletId: sourceOutletId,
       toOutletId: targetOutletId,
     );
     if (selected == null || !mounted) return;
@@ -885,7 +894,7 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
       row.model.sourceCode = picked.code;
       row.model.sourceBarcode = picked.barcode;
       row.model.sourceUom = picked.uom;
-      row.model.currentSourceStock = picked.effectiveStock;
+      row.model.currentSourceStock = picked.availableStock;
       row.model.sourceAverageCost = picked.averageCost;
 
       if (row.model.targetInventoryItemId == picked.inventoryItemId) {
@@ -1210,6 +1219,49 @@ class _ConversionFormDialogState extends ConsumerState<ConversionFormDialog> {
           ),
         );
         return;
+      }
+    }
+
+    final allowNegative = ref.read(allowNegativeStockProvider);
+    if (!isDraft && !allowNegative) {
+      final demanded = <String, ({double qty, double avail, String name, String uom})>{};
+      if (_conversionType == StockConversionType.oneToOne) {
+        for (final row in _rows) {
+          final m = row.model;
+          if (!m.hasSource) continue;
+          final prev = demanded[m.sourceInventoryItemId];
+          demanded[m.sourceInventoryItemId] = (
+            qty: (prev?.qty ?? 0.0) + m.sourceQty,
+            avail: prev?.avail ?? m.currentSourceStock,
+            name: m.sourceName,
+            uom: m.sourceUom,
+          );
+        }
+      } else {
+        for (final s in _multiSources) {
+          final m = s.model;
+          if (!m.hasItem) continue;
+          final prev = demanded[m.inventoryItemId];
+          demanded[m.inventoryItemId] = (
+            qty: (prev?.qty ?? 0.0) + m.qty,
+            avail: prev?.avail ?? m.currentStock,
+            name: m.name,
+            uom: m.uom,
+          );
+        }
+      }
+      for (final entry in demanded.values) {
+        if (entry.qty > entry.avail + 0.0001) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Stok tidak cukup untuk ${entry.name}! Tersedia ${StockConversionPdfService.formatQty(entry.avail)} ${entry.uom}, diminta ${StockConversionPdfService.formatQty(entry.qty)} ${entry.uom}.',
+              ),
+              backgroundColor: SolluColors.danger,
+            ),
+          );
+          return;
+        }
       }
     }
 
@@ -3669,16 +3721,19 @@ class _TemplatePickerSelection {
 }
 
 class _TemplatePickerModal extends ConsumerStatefulWidget {
+  final String? fromOutletId;
   final String? toOutletId;
   final StockConversionType? templateType;
 
   const _TemplatePickerModal({
+    this.fromOutletId,
     this.toOutletId,
     this.templateType = StockConversionType.oneToOne,
   });
 
   static Future<_TemplatePickerSelection?> show(
     BuildContext context, {
+    String? fromOutletId,
     String? toOutletId,
     StockConversionType? templateType = StockConversionType.oneToOne,
   }) {
@@ -3686,6 +3741,7 @@ class _TemplatePickerModal extends ConsumerStatefulWidget {
       context: context,
       barrierDismissible: true,
       builder: (_) => _TemplatePickerModal(
+        fromOutletId: fromOutletId,
         toOutletId: toOutletId,
         templateType: templateType,
       ),
@@ -3734,6 +3790,7 @@ class _TemplatePickerModalState extends ConsumerState<_TemplatePickerModal> {
             search: q,
             templateType: widget.templateType?.value,
             filterByOutlet: true,
+            fromOutletId: widget.fromOutletId,
             toOutletId: widget.toOutletId,
             isActive: true,
             limit: 30,

@@ -6,18 +6,13 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import 'package:sollu_pos_client/core/enums/stock_adjustment_enums.dart';
+import 'package:sollu_pos_client/core/services/inventory_pdf_helper.dart';
 import 'package:sollu_pos_client/features/inventory_adjustment/domain/stock_adjustment_models.dart';
 
-/// Generates A4 Berita Acara PDF (parity with `resources/views/pdf/stock-adjustment.blade.php`)
+/// Generates compact A4 Berita Acara PDF (parity with `resources/views/pdf/stock-adjustment.blade.php`)
 /// and provides a compact thermal receipt summary builder.
 class StockAdjustmentPdfService {
-  static String formatQty(double? val) {
-    if (val == null) return '-';
-    if (val == val.roundToDouble()) {
-      return val.toInt().toString();
-    }
-    return val.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
-  }
+  static String formatQty(double? val) => InventoryPdfHelper.formatQty(val);
 
   /// Build A4 Berita Acara PDF bytes matching the Web DomPDF layout.
   static Future<Uint8List> buildBeritaAcaraPdf({
@@ -37,64 +32,17 @@ class StockAdjustmentPdfService {
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
+        margin: InventoryPdfHelper.compactPageMargin,
+        footer: (context) =>
+            InventoryPdfHelper.buildCompactFooter(context, label: outletName),
         build: (context) => [
-          // Header
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    outletName,
-                    style: pw.TextStyle(
-                      fontSize: 16,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                  if (outletAddress != null && outletAddress.isNotEmpty)
-                    pw.Text(
-                      outletAddress,
-                      style: const pw.TextStyle(
-                        fontSize: 9,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                  if (outletPhone != null && outletPhone.isNotEmpty)
-                    pw.Text(
-                      'Telp: $outletPhone',
-                      style: const pw.TextStyle(
-                        fontSize: 9,
-                        color: PdfColors.grey700,
-                      ),
-                    ),
-                ],
-              ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(
-                    'BERITA ACARA PENYESUAIAN STOK',
-                    style: pw.TextStyle(
-                      fontSize: 13,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.blue900,
-                    ),
-                  ),
-                  pw.SizedBox(height: 2),
-                  pw.Text(
-                    'Nomor: ${header.adjustmentNumber}',
-                    style: const pw.TextStyle(fontSize: 10),
-                  ),
-                ],
-              ),
-            ],
+          InventoryPdfHelper.buildCompactHeader(
+            outletName: outletName,
+            outletAddress: outletAddress,
+            outletPhone: outletPhone,
+            title: 'BERITA ACARA PENYESUAIAN STOK',
+            subtitle: 'Nomor: ${header.adjustmentNumber}',
           ),
-          pw.SizedBox(height: 10),
-          pw.Divider(color: PdfColors.grey400),
-          pw.SizedBox(height: 10),
 
           // Metadata info table
           pw.Row(
@@ -110,7 +58,7 @@ class StockAdjustmentPdfService {
                   ],
                 ),
               ),
-              pw.SizedBox(width: 16),
+              pw.SizedBox(width: 12),
               pw.Expanded(
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -128,7 +76,7 @@ class StockAdjustmentPdfService {
               ),
             ],
           ),
-          pw.SizedBox(height: 16),
+          pw.SizedBox(height: 8),
 
           // Items Table
           pw.Table(
@@ -169,27 +117,9 @@ class StockAdjustmentPdfService {
                 pw.TableRow(
                   children: [
                     _td('${i + 1}', align: pw.TextAlign.center),
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.all(6),
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          pw.Text(
-                            detail.items[i].itemName,
-                            style: pw.TextStyle(
-                              fontSize: 9,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                          ),
-                          pw.Text(
-                            'SKU: ${detail.items[i].sku ?? '-'} • ${detail.items[i].uom}',
-                            style: const pw.TextStyle(
-                              fontSize: 8,
-                              color: PdfColors.grey600,
-                            ),
-                          ),
-                        ],
-                      ),
+                    InventoryPdfHelper.itemCell(
+                      detail.items[i].itemName,
+                      'SKU: ${detail.items[i].sku ?? '-'} | ${detail.items[i].uom}',
                     ),
                     _td(AdjustmentReason.labelOf(detail.items[i].reason)),
                     if (showStockCols)
@@ -213,7 +143,7 @@ class StockAdjustmentPdfService {
             ],
           ),
 
-          pw.SizedBox(height: 36),
+          pw.SizedBox(height: 14),
 
           // Signature blocks
           pw.Row(
@@ -221,7 +151,7 @@ class StockAdjustmentPdfService {
             children: [
               _signatureBox(
                 title: 'Dibuat Oleh,',
-                name: header.creatorName ?? '(................................)',
+                name: header.creatorName ?? '(........................)',
               ),
               _signatureBox(
                 title:
@@ -230,8 +160,7 @@ class StockAdjustmentPdfService {
                         status == AdjustmentStatus.voided)
                     ? 'Disetujui / Diproses Oleh,'
                     : 'Mengetahui,',
-                name:
-                    header.approverName ?? '(................................)',
+                name: header.approverName ?? '(........................)',
               ),
             ],
           ),
@@ -364,65 +293,20 @@ class StockAdjustmentPdfService {
     );
   }
 
-  static pw.Widget _kvLine(String k, String v) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 3),
-      child: pw.RichText(
-        text: pw.TextSpan(
-          style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.black),
-          children: [
-            pw.TextSpan(
-              text: '$k: ',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-            ),
-            pw.TextSpan(text: v),
-          ],
-        ),
-      ),
-    );
-  }
+  static pw.Widget _kvLine(String k, String v) =>
+      InventoryPdfHelper.kvLine(k, v);
 
-  static pw.Widget _th(String text, {pw.TextAlign align = pw.TextAlign.left}) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(
-        text,
-        textAlign: align,
-        style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold),
-      ),
-    );
-  }
+  static pw.Widget _th(String text, {pw.TextAlign align = pw.TextAlign.left}) =>
+      InventoryPdfHelper.th(text, align: align);
 
   static pw.Widget _td(
     String text, {
     pw.TextAlign align = pw.TextAlign.left,
     bool bold = false,
-  }) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(
-        text,
-        textAlign: align,
-        style: pw.TextStyle(
-          fontSize: 8.5,
-          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-        ),
-      ),
-    );
-  }
+  }) => InventoryPdfHelper.td(text, align: align, bold: bold);
 
-  static pw.Widget _signatureBox({required String title, required String name}) {
-    return pw.Column(
-      children: [
-        pw.Text(title, style: const pw.TextStyle(fontSize: 9.5)),
-        pw.SizedBox(height: 46),
-        pw.Container(width: 150, height: 0.8, color: PdfColors.grey700),
-        pw.SizedBox(height: 4),
-        pw.Text(
-          name,
-          style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold),
-        ),
-      ],
-    );
-  }
+  static pw.Widget _signatureBox({
+    required String title,
+    required String name,
+  }) => InventoryPdfHelper.signatureBox(title: title, name: name, width: 135);
 }

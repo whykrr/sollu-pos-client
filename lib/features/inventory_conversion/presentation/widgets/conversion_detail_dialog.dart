@@ -1188,11 +1188,10 @@ class _ConversionDetailDialogState
 
                           if ((status == StockConversionStatus.pendingApproval ||
                                   status == StockConversionStatus.requested) &&
-                              policy.canReviewAtCurrentOutlet(
+                              policy.canShowReviewActionsFor(
                                 h,
                                 currentOutletId,
-                              ) &&
-                              policy.canShowReviewActions) ...[
+                              )) ...[
                             OutlinedButton(
                               onPressed: _isProcessing
                                   ? null
@@ -1232,7 +1231,10 @@ class _ConversionDetailDialogState
 
                           if (status == StockConversionStatus.waitingReceipt &&
                               canReceiveHere &&
-                              policy.canShowReceiveActions)
+                              policy.canShowReceiveActionsFor(
+                                h,
+                                currentOutletId,
+                              ))
                             ElevatedButton.icon(
                               onPressed: _isProcessing || policy.isStockFrozen
                                   ? null
@@ -1466,16 +1468,24 @@ class _ConversionDetailDialogState
               Expanded(child: _metaCell('Dibuat Oleh', h.creatorName ?? '-')),
               const SizedBox(width: 12),
               Expanded(
-                child: (h.approverName != null && h.approverName!.isNotEmpty)
-                    ? _metaCell(
-                        status == StockConversionStatus.rejected
-                            ? 'Ditolak Oleh'
-                            : 'Disetujui / Diterapkan Oleh',
-                        h.approvedAt != null
-                            ? '${h.approverName} (${dateFmt.format(h.approvedAt!)})'
-                            : h.approverName!,
-                      )
-                    : const SizedBox.shrink(),
+                child: status == StockConversionStatus.rejected
+                    ? ((h.rejecterName ?? h.approverName) != null &&
+                              (h.rejecterName ?? h.approverName)!.isNotEmpty
+                          ? _metaCell(
+                              'Ditolak Oleh',
+                              (h.rejectedAt ?? h.approvedAt) != null
+                                  ? '${h.rejecterName ?? h.approverName} (${dateFmt.format((h.rejectedAt ?? h.approvedAt)!)})'
+                                  : (h.rejecterName ?? h.approverName)!,
+                            )
+                          : const SizedBox.shrink())
+                    : ((h.approverName != null && h.approverName!.isNotEmpty)
+                          ? _metaCell(
+                              'Disetujui / Diterapkan Oleh',
+                              h.approvedAt != null
+                                  ? '${h.approverName} (${dateFmt.format(h.approvedAt!)})'
+                                  : h.approverName!,
+                            )
+                          : const SizedBox.shrink()),
               ),
             ],
           ),

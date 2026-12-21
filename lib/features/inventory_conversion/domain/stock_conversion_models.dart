@@ -137,6 +137,8 @@ class ConvertibleInventoryItem {
   final String? barcode;
   final String uom;
   final double effectiveStock;
+  final double reservedStock;
+  final double? availableStockOverride;
   final double sellingPrice;
   final double? averageCost;
 
@@ -147,19 +149,28 @@ class ConvertibleInventoryItem {
     this.barcode,
     required this.uom,
     required this.effectiveStock,
+    this.reservedStock = 0.0,
+    this.availableStockOverride,
     this.sellingPrice = 0.0,
     this.averageCost,
   });
 
+  double get availableStock =>
+      availableStockOverride ?? (effectiveStock - reservedStock);
+
   factory ConvertibleInventoryItem.fromApiJson(Map<String, dynamic> json) {
     final codeRaw = json['code'] ?? json['sku'];
+    final current = (json['current_stock'] as num?)?.toDouble() ?? 0.0;
+    final reserved = (json['reserved_stock'] as num?)?.toDouble() ?? 0.0;
     return ConvertibleInventoryItem(
       inventoryItemId: json['inventory_item_id']?.toString() ?? '',
       name: json['name']?.toString() ?? '-',
       code: codeRaw?.toString(),
       barcode: json['barcode']?.toString(),
       uom: json['uom']?.toString() ?? 'Pcs',
-      effectiveStock: (json['current_stock'] as num?)?.toDouble() ?? 0.0,
+      effectiveStock: current,
+      reservedStock: reserved < 0 ? 0.0 : reserved,
+      availableStockOverride: (json['available_stock'] as num?)?.toDouble(),
       sellingPrice: (json['selling_price'] as num?)?.toDouble() ?? 0.0,
       averageCost: (json['average_cost'] as num?)?.toDouble(),
     );
@@ -916,15 +927,21 @@ class InventoryConversionAccessPolicy {
     return conversion.toOutletId == currentOutletId;
   }
 
-  bool get canShowReviewActions =>
-      hasValidationPermission ||
-      enableSupervisorPin ||
-      sodSettings.isStockConversionSupervisionEnabled;
+  bool canShowReviewActionsFor(
+    StockConversionRow conversion,
+    String? currentOutletId,
+  ) =>
+      hasValidationPermission &&
+      !isBlockedBySelfApprovalSod(conversion) &&
+      canReviewAtCurrentOutlet(conversion, currentOutletId);
 
-  bool get canShowReceiveActions =>
-      canReceiveDirectly ||
-      enableSupervisorPin ||
-      sodSettings.isStockConversionReceiveSodEnabled;
+  bool canShowReceiveActionsFor(
+    StockConversionRow conversion,
+    String? currentOutletId,
+  ) =>
+      canReceiveDirectly &&
+      !isBlockedBySelfReceiveSod(conversion) &&
+      canReceiveAtCurrentOutlet(conversion, currentOutletId);
 
   bool get canShowVoidAction => canDeleteDirectly || enableSupervisorPin;
 
@@ -1010,7 +1027,7 @@ class InventoryConversionAccessPolicy {
     }
     final emp = activeEmployee;
     if (emp == null) return false;
-    if (emp.isRootUser) return true;
+    if (emp.isOwnerUser) return true;
     final isOwner =
         conversion.createdBy != null &&
         conversion.createdBy!.isNotEmpty &&
@@ -1034,7 +1051,7 @@ class InventoryConversionAccessPolicy {
     }
     final emp = activeEmployee;
     if (emp == null) return false;
-    if (emp.isRootUser) return true;
+    if (emp.isOwnerUser) return true;
     final isOwner =
         conversion.createdBy != null &&
         conversion.createdBy!.isNotEmpty &&

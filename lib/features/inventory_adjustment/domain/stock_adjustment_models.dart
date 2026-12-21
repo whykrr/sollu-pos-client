@@ -285,11 +285,10 @@ class InventoryAdjustmentAccessPolicy {
         adjustment.createdBy == activeEmployeeId;
   }
 
-  /// Whether Review/Approve/Reject UI should be visible (either direct permission or PIN fallback).
-  bool get canShowReviewActions =>
-      canValidateDirectly ||
-      enableSupervisorPin ||
-      sodSettings.isStockAdjustmentSupervisionEnabled;
+  /// Whether Review/Approve/Reject UI should be visible strictly for the active user
+  /// (permission + SoD check — never leaked via `enableSupervisorPin`).
+  bool canShowReviewActionsFor(StockAdjustmentRow adjustment) =>
+      canValidateDirectly && !isBlockedBySelfApprovalSod(adjustment);
 
   /// Whether Void UI should be visible (direct permission OR fallback when `enable_supervisor_pin` is ON).
   bool get canShowVoidAction => canDeleteDirectly || enableSupervisorPin;
@@ -317,7 +316,7 @@ class InventoryAdjustmentAccessPolicy {
   bool canEditRejected(StockAdjustmentRow adjustment) {
     final emp = activeEmployee;
     if (emp == null) return false;
-    if (emp.isRootUser) return true;
+    if (emp.isOwnerUser) return true;
     final isOwner =
         adjustment.createdBy != null &&
         adjustment.createdBy!.isNotEmpty &&
@@ -333,7 +332,7 @@ class InventoryAdjustmentAccessPolicy {
   bool canDeleteRejected(StockAdjustmentRow adjustment) {
     final emp = activeEmployee;
     if (emp == null) return false;
-    if (emp.isRootUser) return true;
+    if (emp.isOwnerUser) return true;
     final isOwner =
         adjustment.createdBy != null &&
         adjustment.createdBy!.isNotEmpty &&
